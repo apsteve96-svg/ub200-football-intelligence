@@ -1,5 +1,4 @@
 import sqlite3
-from datetime import datetime, timezone
 
 from ub200_intelligence.migration import import_lassiprono, import_pronos_engine
 from ub200_intelligence.storage import SQLiteStore
