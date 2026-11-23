@@ -10,6 +10,7 @@ from dotenv import load_dotenv
 from .providers.football_data import FootballDataClient
 from .providers.rss_news import RSSNewsCollector
 from .engine import FootballAnalysisEngine
+from .migration import import_lassiprono, import_pronos_engine
 from .storage import SQLiteStore
 
 
@@ -31,6 +32,10 @@ def build_parser() -> argparse.ArgumentParser:
     analyze.add_argument("--competition", default="PL")
     analyze.add_argument("--db", default="data/ub200_intelligence.db")
     analyze.add_argument("--min-history", type=int, default=5)
+    migrate = sub.add_parser("migrate", help="Import legacy LassiProno and/or Pronos Engine football data")
+    migrate.add_argument("--lassiprono-db", default=None)
+    migrate.add_argument("--pronos-engine-db", default=None)
+    migrate.add_argument("--db", default="data/ub200_intelligence.db")
     return parser
 
 
@@ -54,6 +59,24 @@ def main(argv: list[str] | None = None) -> int:
         rows = client.get_standings(args.competition, season=args.season)
         count = store.upsert_standings(rows)
         print(f"Classement : {args.competition} — {count} équipes enregistrées")
+        return 0
+    if args.command == "migrate":
+        if not args.lassiprono_db and not args.pronos_engine_db:
+            print("Indique au moins --lassiprono-db ou --pronos-engine-db.")
+            return 2
+        totals = {"matches": 0, "standings": 0}
+        if args.lassiprono_db:
+            result = import_lassiprono(args.lassiprono_db, store)
+            print(f"LassiProno : {result[\"matches\"]} matchs, {result[\"standings\"]} lignes de classement")
+            for key in totals:
+                totals[key] += result[key]
+        if args.pronos_engine_db:
+            result = import_pronos_engine(args.pronos_engine_db, store)
+            print(f"Pronos Engine : {result[\"matches\"]} matchs")
+            for key in totals:
+                totals[key] += result[key]
+        print(f"Total importé : {totals[\"matches\"]} matchs, {totals[\"standings\"]} lignes de classement")
+        print("Aucune donnée Telegram, clé API, prédiction historique ou cache n’a été importé.")
         return 0
     if args.command == "analyze":
         now = datetime.now(timezone.utc)
