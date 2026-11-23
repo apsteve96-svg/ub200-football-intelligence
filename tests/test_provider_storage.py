@@ -2,7 +2,7 @@ from datetime import date, datetime, timezone
 
 import pytest
 
-from ub200_intelligence.domain import Match
+from ub200_intelligence.domain import Evidence, EvidenceStatus, EvidenceType, Match
 from ub200_intelligence.providers.football_data import FootballDataClient, ProviderError
 from ub200_intelligence.storage import SQLiteStore
 
@@ -59,3 +59,30 @@ def test_sqlite_upsert_is_idempotent(tmp_path):
     assert store.upsert_matches([match]) == 1
     assert store.upsert_matches([match]) == 1
     assert store.count_matches("PL") == 1
+
+
+
+def test_evidence_is_persisted_with_provenance(tmp_path):
+    from datetime import timedelta
+    from ub200_intelligence.storage import SQLiteStore
+
+    store = SQLiteStore(tmp_path / "evidence.db")
+    now = datetime.now(timezone.utc)
+    item = Evidence(
+        evidence_id="article-1",
+        subject_id="fd:1",
+        evidence_type=EvidenceType.INJURY,
+        status=EvidenceStatus.REPORTED,
+        source_name="BBC Sport",
+        source_url="https://example.test/story",
+        published_at=now - timedelta(minutes=10),
+        retrieved_at=now,
+        confidence=0.5,
+        details={"title": "Injury report"},
+    )
+    assert store.upsert_evidence([item]) == 1
+    with store.connect() as con:
+        row = con.execute("SELECT status, source_name, source_url FROM evidence").fetchone()
+    assert row["status"] == "reported"
+    assert row["source_name"] == "BBC Sport"
+    assert row["source_url"] == "https://example.test/story"
