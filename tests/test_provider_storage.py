@@ -47,9 +47,10 @@ def test_provider_rejects_missing_key():
 
 def test_provider_reports_rate_limit_without_leaking_key():
     client = FootballDataClient("do-not-print", session=Session({}, status=429))
-    with pytest.raises(ProviderError, match="429"):
+    with pytest.raises(ProviderError) as exc:
         client.get_standings("PL")
-    assert "do-not-print" not in str(pytest.ExceptionInfo)
+    assert "429" in str(exc.value)
+    assert "do-not-print" not in str(exc.value)
 
 
 def test_sqlite_upsert_is_idempotent(tmp_path):
