@@ -60,6 +60,7 @@ Le nouvel outil peut reprendre les matchs/résultats de LassiProno et Pronos Eng
 Exemple Termux (adapter les chemins si les dossiers locaux portent d'autres noms) :
 
 ```bash
+python -m ub200_intelligence status --db data/ub200_intelligence.db
 python -m ub200_intelligence migrate \
   --lassiprono-db "$HOME/lassiprono/data/lassiprono.db" \
   --pronos-engine-db "$HOME/pronos-engine/pronos.db" \
