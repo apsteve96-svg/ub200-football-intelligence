@@ -88,12 +88,14 @@ def test_import_pronos_engine_preserves_provider_prefix(tmp_path):
         """)
     store = SQLiteStore(tmp_path / "new.db")
     result = import_pronos_engine(source, store)
+    assert import_pronos_engine(source, store) == result
     assert result == {"matches": 1, "standings": 0, "market_snapshots": 1, "news_evidence": 1, "advanced_stats": 1, "team_stat_snapshots": 1}
     with store.connect() as con:
         row = con.execute("SELECT match_id, home_team_id FROM matches").fetchone()
     assert row["match_id"] == "fd:55"
     assert row["home_team_id"] == "fd:1"
     with store.connect() as con:
+        assert con.execute("SELECT COUNT(*) FROM matches").fetchone()[0] == 1
         assert con.execute("SELECT COUNT(*) FROM market_snapshots").fetchone()[0] == 1
         news = con.execute("SELECT subject_id, status, source_name FROM evidence").fetchone()
         assert tuple(news) == ("fd:1", "reported", "BBC Sport")
