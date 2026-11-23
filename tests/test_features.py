@@ -22,7 +22,7 @@ def test_future_and_same_time_matches_are_excluded():
 def test_away_team_rates_are_perspective_correct():
     result = team_rates([match(10, hg=3, ag=1)], team_id="B", before=NOW, shrinkage_matches=0)
     assert result.weighted_goals_for == 1
-    assert result.weighted_goals_against == 3
+    assert result.weighted_goals_against == pytest.approx(3)
 
 
 def test_venue_filter():
