@@ -55,10 +55,11 @@ def test_provider_reports_rate_limit_without_leaking_key():
 
 def test_sqlite_upsert_is_idempotent(tmp_path):
     store = SQLiteStore(tmp_path / "test.db")
-    match = Match("fd:1", "PL", "fd:10", "fd:20", datetime(2026, 11, 24, tzinfo=timezone.utc))
+    match = Match("fd:1", "PL", "fd:10", "fd:20", datetime(2026, 11, 24, tzinfo=timezone.utc), home_team_name="Arsenal", away_team_name="Chelsea")
     assert store.upsert_matches([match]) == 1
     assert store.upsert_matches([match]) == 1
     assert store.count_matches("PL") == 1
+    assert store.list_teams() == {"fd:10": "Arsenal", "fd:20": "Chelsea"}
 
 
 
