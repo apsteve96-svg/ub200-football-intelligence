@@ -52,3 +52,18 @@ python -m ub200_intelligence analyze --competition PL
 ```
 
 Les données sont stockées dans `data/ub200_intelligence.db` par défaut. Les commandes ne publient rien sur Telegram et ne produisent pas de pronostic tant que l'historique, les caractéristiques et les contrôles de qualité ne le permettent pas. Le fournisseur peut limiter les saisons et compétitions selon le forfait de la clé.
+
+## Import des bases historiques
+
+Le nouvel outil peut reprendre les matchs/résultats de LassiProno et Pronos Engine sans importer leurs utilisateurs Telegram, jetons, caches API, journaux ou anciennes prédictions.
+
+Exemple Termux (adapter les chemins si les dossiers locaux portent d'autres noms) :
+
+```bash
+python -m ub200_intelligence migrate \
+  --lassiprono-db "$HOME/lassiprono/data/lassiprono.db" \
+  --pronos-engine-db "$HOME/pronos-engine/pronos.db" \
+  --db data/ub200_intelligence.db
+```
+
+La migration est idempotente sur les identifiants canoniques des matchs. Conserver une copie des bases sources : elles ne sont ni modifiées ni supprimées.
