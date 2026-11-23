@@ -91,8 +91,6 @@ def test_evidence_is_persisted_with_provenance(tmp_path):
 
 
 def test_storage_loads_only_finished_history_before_target(tmp_path):
-    from datetime import timedelta
-
     store = SQLiteStore(tmp_path / "history.db")
     finished = Match(
         "fd:old", "PL", "fd:1", "fd:2",
