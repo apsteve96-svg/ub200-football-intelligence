@@ -108,3 +108,13 @@ def test_storage_loads_only_finished_history_before_target(tmp_path):
     assert history[0].home_goals == 2
     assert store.next_fixture("PL", after=datetime(2026, 11, 23, tzinfo=timezone.utc)).match_id == "fd:next"
     assert store.league_goal_averages(history) == (2.0, 1.0)
+
+
+def test_summary_counts_cover_every_operational_dataset(tmp_path):
+    store = SQLiteStore(tmp_path / "status.db")
+    counts = store.summary_counts()
+    assert set(counts) == {
+        "matches", "teams", "standings", "evidence",
+        "market_snapshots", "advanced_stats", "team_stat_snapshots",
+    }
+    assert all(value == 0 for value in counts.values())
