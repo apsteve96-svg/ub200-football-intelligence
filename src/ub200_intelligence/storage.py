@@ -84,6 +84,7 @@ class SQLiteStore:
         return con
 
     def upsert_matches(self, matches: Iterable[Match]) -> int:
+        matches = list(matches)
         rows = [
             (m.match_id, m.competition_id, m.home_team_id, m.away_team_id,
              m.kickoff.astimezone(timezone.utc).isoformat(), m.status, m.home_score, m.away_score)
