@@ -1,4 +1,5 @@
 """SQLite persistence for normalized core records."""
+import json
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
@@ -39,6 +40,21 @@ CREATE TABLE IF NOT EXISTS standings (
     retrieved_at TEXT NOT NULL,
     PRIMARY KEY (competition_id, season, team_id)
 );
+CREATE TABLE IF NOT EXISTS evidence (
+    evidence_id TEXT NOT NULL,
+    subject_id TEXT NOT NULL,
+    evidence_type TEXT NOT NULL,
+    status TEXT NOT NULL,
+    source_name TEXT NOT NULL,
+    source_url TEXT,
+    published_at TEXT,
+    retrieved_at TEXT NOT NULL,
+    valid_from TEXT,
+    confidence REAL,
+    details_json TEXT NOT NULL,
+    PRIMARY KEY (evidence_id, subject_id)
+);
+CREATE INDEX IF NOT EXISTS idx_evidence_subject_type ON evidence(subject_id, evidence_type, published_at);
 CREATE TABLE IF NOT EXISTS provider_payloads (
     provider TEXT NOT NULL,
     resource_key TEXT NOT NULL,
@@ -108,6 +124,34 @@ class SQLiteStore:
                   lost=excluded.lost, goals_for=excluded.goals_for,
                   goals_against=excluded.goals_against, points=excluded.points,
                   retrieved_at=excluded.retrieved_at""",
+                rows,
+            )
+        return len(rows)
+
+    def upsert_evidence(self, evidence_items: Iterable[object]) -> int:
+        rows = [
+            (item.evidence_id, item.subject_id, item.evidence_type.value, item.status.value,
+             item.source_name, item.source_url,
+             item.published_at.isoformat() if item.published_at else None,
+             item.retrieved_at.isoformat(),
+             item.valid_from.isoformat() if item.valid_from else None,
+             item.confidence, json.dumps(item.details, ensure_ascii=False, sort_keys=True))
+            for item in evidence_items
+        ]
+        if not rows:
+            return 0
+        with self.connect() as con:
+            con.executemany(
+                """INSERT INTO evidence
+                (evidence_id, subject_id, evidence_type, status, source_name, source_url,
+                 published_at, retrieved_at, valid_from, confidence, details_json)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(evidence_id, subject_id) DO UPDATE SET
+                  evidence_type=excluded.evidence_type, status=excluded.status,
+                  source_name=excluded.source_name, source_url=excluded.source_url,
+                  published_at=excluded.published_at, retrieved_at=excluded.retrieved_at,
+                  valid_from=excluded.valid_from, confidence=excluded.confidence,
+                  details_json=excluded.details_json""",
                 rows,
             )
         return len(rows)
