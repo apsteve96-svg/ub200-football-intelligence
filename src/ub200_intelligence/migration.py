@@ -163,17 +163,15 @@ def import_pronos_engine(database_path: str | Path, store: SQLiteStore) -> dict[
         if "online_news" in tables:
             news_columns = {row["name"] for row in con.execute("PRAGMA table_info(online_news)")}
             for row in con.execute("SELECT * FROM online_news"):
-                team_id = row["mentioned_team_id"] if "mentioned_team_id" in news_columns else None
-                team_name = row["mentioned_team"] if "mentioned_team" in news_columns else None
+                team_id = next((row[key] for key in ("mentioned_team_id", "query_team_id", "team_id") if key in news_columns and row[key] is not None), None)
+                team_name = next((row[key] for key in ("mentioned_team", "query_team", "team") if key in news_columns and row[key]), None)
                 if team_id is None:
-                    team_id = row["query_team_id"] if "query_team_id" in news_columns else None
-                    team_name = row["query_team"] if "query_team" in news_columns else team_name
                 if team_id is None:
                     continue
                 title = str(row["title"] or "")
                 link = row["link"] if "link" in news_columns else None
                 published = _date(row["published"] if "published" in news_columns else None)
-                retrieved = _date(row["collected_ts"] if "collected_ts" in news_columns else None)
+                retrieved = _date(row["collected_ts"] if "collected_ts" in news_columns else (row["seen"] if "seen" in news_columns else None))
                 retrieved = retrieved or datetime.now(timezone.utc)
                 source_name = str(row["source"] or "Pronos Engine")
                 identity = str(link or hashlib.sha256(
