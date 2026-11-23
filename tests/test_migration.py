@@ -29,7 +29,7 @@ def test_import_lassiprono_matches_and_standings_only(tmp_path):
         """)
     store = SQLiteStore(tmp_path / "new.db")
     result = import_lassiprono(source, store)
-    assert result == {"matches": 1, "standings": 1}
+    assert result == {"matches": 1, "standings": 1, "market_snapshots": 0, "news_evidence": 0, "advanced_stats": 0}
     assert store.count_matches("PL") == 1
     assert store.list_teams() == {"fd:1": "Arsenal", "fd:2": "Chelsea"}
     with store.connect() as con:
@@ -53,7 +53,7 @@ def test_import_pronos_engine_preserves_provider_prefix(tmp_path):
         """)
     store = SQLiteStore(tmp_path / "new.db")
     result = import_pronos_engine(source, store)
-    assert result == {"matches": 1, "standings": 0}
+    assert result == {"matches": 1, "standings": 0, "market_snapshots": 0, "news_evidence": 0, "advanced_stats": 0}
     with store.connect() as con:
         row = con.execute("SELECT match_id, home_team_id FROM matches").fetchone()
     assert row["match_id"] == "fd:55"
