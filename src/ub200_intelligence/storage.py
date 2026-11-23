@@ -1,8 +1,6 @@
 """SQLite persistence for normalized core records."""
-from __future__ import annotations
-
-import json
 import sqlite3
+from datetime import timezone
 from pathlib import Path
 from typing import Iterable
 
@@ -67,7 +65,7 @@ class SQLiteStore:
     def upsert_matches(self, matches: Iterable[Match]) -> int:
         rows = [
             (m.match_id, m.competition_id, m.home_team_id, m.away_team_id,
-             m.kickoff.astimezone().isoformat(), m.status, m.home_score, m.away_score)
+             m.kickoff.astimezone(timezone.utc).isoformat(), m.status, m.home_score, m.away_score)
             for m in matches
         ]
         if not rows:
