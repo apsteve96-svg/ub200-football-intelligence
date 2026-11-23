@@ -43,6 +43,8 @@ class Match:
     status: str = "scheduled"
     home_score: int | None = None
     away_score: int | None = None
+    home_team_name: str | None = None
+    away_team_name: str | None = None
 
     def __post_init__(self) -> None:
         require_aware(self.kickoff, "kickoff")
