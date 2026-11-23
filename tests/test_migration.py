@@ -29,7 +29,7 @@ def test_import_lassiprono_matches_and_standings_only(tmp_path):
         """)
     store = SQLiteStore(tmp_path / "new.db")
     result = import_lassiprono(source, store)
-    assert result == {"matches": 1, "standings": 1, "market_snapshots": 0, "news_evidence": 0, "advanced_stats": 0}
+    assert result == {"matches": 1, "standings": 1, "market_snapshots": 0, "news_evidence": 0, "advanced_stats": 0, "team_stat_snapshots": 0}
     assert store.count_matches("PL") == 1
     assert store.list_teams() == {"fd:1": "Arsenal", "fd:2": "Chelsea"}
     with store.connect() as con:
@@ -50,11 +50,53 @@ def test_import_pronos_engine_preserves_provider_prefix(tmp_path):
         INSERT INTO matches VALUES
           ('fd:55', 'fd', 'PL', 2026, 11, '2026-11-05T19:00:00Z', 'FINISHED',
            1, 'Arsenal', 2, 'Chelsea', 1, 1, 0, 1, 1.0);
+        CREATE TABLE odds_events (
+          event_id TEXT PRIMARY KEY, league TEXT, commence TEXT, home TEXT, away TEXT, match_id TEXT
+        );
+        CREATE TABLE odds_snapshots (
+          ts REAL, event_id TEXT, market TEXT, outcome TEXT, point REAL,
+          best REAL, avg REAL, fair REAL, n INTEGER
+        );
+        INSERT INTO odds_events VALUES ('ev1','PL','2026-11-05T19:00:00Z','Arsenal','Chelsea','fd:55');
+        INSERT INTO odds_snapshots VALUES (1793905200,'ev1','h2h','H',0,2.1,2.0,0.48,4);
+        CREATE TABLE online_news (
+          id TEXT PRIMARY KEY, seen REAL, published REAL, source TEXT, title TEXT, link TEXT,
+          team_id INTEGER, team TEXT, player TEXT, status TEXT, severity INTEGER, method TEXT
+        );
+        INSERT INTO online_news VALUES (
+          'news1',1793905200,1793900000,'BBC Sport','Arsenal injury update',
+          'https://example.test/news',1,'Arsenal','Player A','out',2,'keywords'
+        );
+        CREATE TABLE advanced_match_stats (
+          match_id TEXT, provider TEXT, provider_fixture_id TEXT, league TEXT, utc_date TEXT,
+          collected_ts REAL, raw_json TEXT, shots INTEGER, xg REAL,
+          PRIMARY KEY(match_id, provider)
+        );
+        INSERT INTO advanced_match_stats VALUES (
+          'fd:55','understat','55','PL','2026-11-05T19:00:00Z',
+          1793905200,'{}',14,1.8
+        );
+        CREATE TABLE team_stats_daily (
+          team_id INTEGER, team_name TEXT, league TEXT, as_of_utc TEXT, as_of_ts REAL,
+          window_matches INTEGER, matches_played INTEGER, goals_for_avg REAL,
+          PRIMARY KEY(team_id, as_of_ts, window_matches)
+        );
+        INSERT INTO team_stats_daily VALUES (
+          1,'Arsenal','PL','2026-11-04T00:00:00Z',1793750400,10,10,1.9
+        );
         """)
     store = SQLiteStore(tmp_path / "new.db")
     result = import_pronos_engine(source, store)
-    assert result == {"matches": 1, "standings": 0, "market_snapshots": 0, "news_evidence": 0, "advanced_stats": 0}
+    assert result == {"matches": 1, "standings": 0, "market_snapshots": 1, "news_evidence": 1, "advanced_stats": 1, "team_stat_snapshots": 1}
     with store.connect() as con:
         row = con.execute("SELECT match_id, home_team_id FROM matches").fetchone()
     assert row["match_id"] == "fd:55"
     assert row["home_team_id"] == "fd:1"
+    with store.connect() as con:
+        assert con.execute("SELECT COUNT(*) FROM market_snapshots").fetchone()[0] == 1
+        news = con.execute("SELECT subject_id, status, source_name FROM evidence").fetchone()
+        assert tuple(news) == ("fd:1", "reported", "BBC Sport")
+        stats = con.execute("SELECT stats_json FROM advanced_stats").fetchone()[0]
+        assert '"xg": 1.8' in stats
+        team_stats = con.execute("SELECT stats_json FROM team_stat_snapshots").fetchone()[0]
+        assert '"goals_for_avg": 1.9' in team_stats
