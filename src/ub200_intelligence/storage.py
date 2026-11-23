@@ -24,6 +24,11 @@ CREATE TABLE IF NOT EXISTS matches (
 CREATE INDEX IF NOT EXISTS idx_matches_competition_kickoff ON matches(competition_id, kickoff);
 CREATE INDEX IF NOT EXISTS idx_matches_home_kickoff ON matches(home_team_id, kickoff);
 CREATE INDEX IF NOT EXISTS idx_matches_away_kickoff ON matches(away_team_id, kickoff);
+CREATE TABLE IF NOT EXISTS teams (
+    team_id TEXT PRIMARY KEY,
+    team_name TEXT NOT NULL,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
 CREATE TABLE IF NOT EXISTS standings (
     competition_id TEXT NOT NULL,
     season INTEGER NOT NULL,
@@ -100,7 +105,26 @@ class SQLiteStore:
                   updated_at=CURRENT_TIMESTAMP""",
                 rows,
             )
+        team_rows = []
+        for match in matches:
+            if match.home_team_name:
+                team_rows.append((match.home_team_id, match.home_team_name))
+            if match.away_team_name:
+                team_rows.append((match.away_team_id, match.away_team_name))
+        if team_rows:
+            with self.connect() as con:
+                con.executemany(
+                    """INSERT INTO teams (team_id, team_name) VALUES (?, ?)
+                    ON CONFLICT(team_id) DO UPDATE SET
+                      team_name=excluded.team_name, updated_at=CURRENT_TIMESTAMP""",
+                    team_rows,
+                )
         return len(rows)
+
+    def list_teams(self) -> dict[str, str]:
+        with self.connect() as con:
+            rows = con.execute("SELECT team_id, team_name FROM teams ORDER BY team_name").fetchall()
+        return {row["team_id"]: row["team_name"] for row in rows}
 
     def upsert_standings(self, standings: Iterable[object]) -> int:
         retrieved_at = datetime.now(timezone.utc).isoformat()
