@@ -67,15 +67,20 @@ def main(argv: list[str] | None = None) -> int:
         totals = {"matches": 0, "standings": 0}
         if args.lassiprono_db:
             result = import_lassiprono(args.lassiprono_db, store)
-            print(f"LassiProno : {result[\"matches\"]} matchs, {result[\"standings\"]} lignes de classement")
+            imported_matches = result["matches"]
+            imported_standings = result["standings"]
+            print(f"LassiProno : {imported_matches} matchs, {imported_standings} lignes de classement")
             for key in totals:
                 totals[key] += result[key]
         if args.pronos_engine_db:
             result = import_pronos_engine(args.pronos_engine_db, store)
-            print(f"Pronos Engine : {result[\"matches\"]} matchs")
+            imported_matches = result["matches"]
+            print(f"Pronos Engine : {imported_matches} matchs")
             for key in totals:
                 totals[key] += result[key]
-        print(f"Total importé : {totals[\"matches\"]} matchs, {totals[\"standings\"]} lignes de classement")
+        imported_matches = totals["matches"]
+        imported_standings = totals["standings"]
+        print(f"Total importé : {imported_matches} matchs, {imported_standings} lignes de classement")
         print("Aucune donnée Telegram, clé API, prédiction historique ou cache n’a été importé.")
         return 0
     if args.command == "analyze":
