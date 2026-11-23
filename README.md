@@ -60,14 +60,10 @@ Le nouvel outil peut reprendre les matchs/résultats de LassiProno et Pronos Eng
 Exemple Termux (adapter les chemins si les dossiers locaux portent d'autres noms) :
 
 ```bash
-python -m ub200_intelligence status --db data/ub200_intelligence.db
-python -m ub200_intelligence migrate \
-  --lassiprono-db "$HOME/lassiprono/data/lassiprono.db" \
-  --pronos-engine-db "$HOME/pronos-engine/pronos.db" \
-  --db data/ub200_intelligence.db
+bash scripts/migrate_legacy.sh
 ```
 
-La migration est idempotente sur les identifiants canoniques des matchs. Conserver une copie des bases sources : elles ne sont ni modifiées ni supprimées.
+Le script détecte les bases par défaut, sauvegarde la base cible avant modification et affiche le bilan de chaque jeu de données. Les chemins peuvent être remplacés avec les variables `LASSIPRONO_DB`, `PRONOS_ENGINE_DB` et `UB200_DB`. La migration est idempotente sur les identifiants canoniques. Les bases sources ne sont ni modifiées ni supprimées.
 
 ## Migration réelle depuis les anciens moteurs
 
