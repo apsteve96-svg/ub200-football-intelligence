@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Iterable
 
 from .domain import Match
+from .features import HistoricalMatch
 
 
 SCHEMA = """
@@ -180,6 +181,74 @@ class SQLiteStore:
                 rows,
             )
         return len(rows)
+
+    def load_history(self, competition_id: str, *, before: datetime) -> list[HistoricalMatch]:
+        if before.tzinfo is None or before.utcoffset() is None:
+            raise ValueError("before must be timezone-aware")
+        with self.connect() as con:
+            rows = con.execute(
+                """SELECT kickoff, home_team_id, away_team_id, home_score, away_score
+                FROM matches
+                WHERE competition_id=? AND lower(status)='finished'
+                  AND home_score IS NOT NULL AND away_score IS NOT NULL
+                ORDER BY kickoff""",
+                (competition_id,),
+            ).fetchall()
+        result = []
+        for row in rows:
+            kickoff = datetime.fromisoformat(row["kickoff"])
+            if kickoff >= before:
+                continue
+            result.append(HistoricalMatch(
+                kickoff=kickoff,
+                home_team_id=row["home_team_id"],
+                away_team_id=row["away_team_id"],
+                home_goals=row["home_score"],
+                away_goals=row["away_score"],
+                competition_id=competition_id,
+            ))
+        return result
+
+    def next_fixture(self, competition_id: str, *, after: datetime) -> Match | None:
+        if after.tzinfo is None or after.utcoffset() is None:
+            raise ValueError("after must be timezone-aware")
+        with self.connect() as con:
+            row = con.execute(
+                """SELECT m.match_id, m.competition_id, m.home_team_id, m.away_team_id,
+                          m.kickoff, m.status, m.home_score, m.away_score,
+                          h.team_name AS home_name, a.team_name AS away_name
+                   FROM matches m
+                   LEFT JOIN teams h ON h.team_id=m.home_team_id
+                   LEFT JOIN teams a ON a.team_id=m.away_team_id
+                   WHERE m.competition_id=? AND lower(m.status) IN ('timed','scheduled')
+                     AND m.kickoff>=?
+                   ORDER BY m.kickoff LIMIT 1""",
+                (competition_id, after.astimezone(timezone.utc).isoformat()),
+            ).fetchone()
+        if row is None:
+            return None
+        return Match(
+            match_id=row["match_id"],
+            competition_id=row["competition_id"],
+            home_team_id=row["home_team_id"],
+            away_team_id=row["away_team_id"],
+            kickoff=datetime.fromisoformat(row["kickoff"]),
+            status=row["status"],
+            home_score=row["home_score"],
+            away_score=row["away_score"],
+            home_team_name=row["home_name"],
+            away_team_name=row["away_name"],
+        )
+
+    @staticmethod
+    def league_goal_averages(history: Iterable[HistoricalMatch]) -> tuple[float, float]:
+        rows = list(history)
+        if not rows:
+            raise ValueError("no historical matches available to estimate league baselines")
+        return (
+            sum(match.home_goals for match in rows) / len(rows),
+            sum(match.away_goals for match in rows) / len(rows),
+        )
 
     def count_matches(self, competition_id: str | None = None) -> int:
         with self.connect() as con:
