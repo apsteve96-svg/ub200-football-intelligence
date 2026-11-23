@@ -44,7 +44,11 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     load_dotenv()
     args = build_parser().parse_args(argv)
-    store = SQLiteStore(Path(args.db))
+    database_path = Path(args.db)
+    if args.command == "status" and not database_path.is_file():
+        print(f"Base absente : {database_path}")
+        return 2
+    store = SQLiteStore(database_path)
     if args.command == "status":
         counts = store.summary_counts()
         print(f"Base locale : {store.path}")
