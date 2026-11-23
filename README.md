@@ -47,6 +47,7 @@ cp .env.example .env
 python -m pip install -e ".[dev]"
 python -m ub200_intelligence collect --competition PL --from 2026-08-01 --to 2026-11-30
 python -m ub200_intelligence standings --competition PL
+python -m ub200_intelligence news
 ```
 
 Les données sont stockées dans `data/ub200_intelligence.db` par défaut. Les commandes ne publient rien sur Telegram et ne produisent pas de pronostic tant que l'historique, les caractéristiques et les contrôles de qualité ne le permettent pas. Le fournisseur peut limiter les saisons et compétitions selon le forfait de la clé.
