@@ -61,6 +61,31 @@ CREATE TABLE IF NOT EXISTS evidence (
     PRIMARY KEY (evidence_id, subject_id)
 );
 CREATE INDEX IF NOT EXISTS idx_evidence_subject_type ON evidence(subject_id, evidence_type, published_at);
+CREATE TABLE IF NOT EXISTS market_snapshots (
+    match_id TEXT NOT NULL,
+    provider_event_id TEXT,
+    captured_at TEXT NOT NULL,
+    market TEXT NOT NULL,
+    selection TEXT NOT NULL,
+    line REAL NOT NULL DEFAULT 0,
+    best_odds REAL,
+    average_odds REAL,
+    fair_probability REAL,
+    bookmaker_count INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (match_id, captured_at, market, selection, line)
+);
+CREATE INDEX IF NOT EXISTS idx_market_match_time ON market_snapshots(match_id, captured_at);
+CREATE TABLE IF NOT EXISTS advanced_stats (
+    match_id TEXT NOT NULL,
+    provider TEXT NOT NULL,
+    provider_fixture_id TEXT,
+    competition_id TEXT,
+    kickoff TEXT,
+    retrieved_at TEXT NOT NULL,
+    stats_json TEXT NOT NULL,
+    raw_json TEXT,
+    PRIMARY KEY (match_id, provider)
+);
 CREATE TABLE IF NOT EXISTS provider_payloads (
     provider TEXT NOT NULL,
     resource_key TEXT NOT NULL,
@@ -178,6 +203,56 @@ class SQLiteStore:
                   published_at=excluded.published_at, retrieved_at=excluded.retrieved_at,
                   valid_from=excluded.valid_from, confidence=excluded.confidence,
                   details_json=excluded.details_json""",
+                rows,
+            )
+        return len(rows)
+
+    def upsert_market_snapshots(self, snapshots: Iterable[dict[str, object]]) -> int:
+        rows = [
+            (item["match_id"], item.get("provider_event_id"), item["captured_at"],
+             item["market"], item["selection"], item.get("line") or 0,
+             item.get("best_odds"), item.get("average_odds"), item.get("fair_probability"),
+             item.get("bookmaker_count") or 0)
+            for item in snapshots
+        ]
+        if not rows:
+            return 0
+        with self.connect() as con:
+            con.executemany(
+                """INSERT INTO market_snapshots
+                (match_id, provider_event_id, captured_at, market, selection, line,
+                 best_odds, average_odds, fair_probability, bookmaker_count)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(match_id, captured_at, market, selection, line) DO UPDATE SET
+                  provider_event_id=excluded.provider_event_id,
+                  best_odds=excluded.best_odds, average_odds=excluded.average_odds,
+                  fair_probability=excluded.fair_probability,
+                  bookmaker_count=excluded.bookmaker_count""",
+                rows,
+            )
+        return len(rows)
+
+    def upsert_advanced_stats(self, stats_items: Iterable[dict[str, object]]) -> int:
+        rows = [
+            (item["match_id"], item["provider"], item.get("provider_fixture_id"),
+             item.get("competition_id"), item.get("kickoff"), item["retrieved_at"],
+             json.dumps(item.get("stats") or {}, ensure_ascii=False, sort_keys=True),
+             item.get("raw_json"))
+            for item in stats_items
+        ]
+        if not rows:
+            return 0
+        with self.connect() as con:
+            con.executemany(
+                """INSERT INTO advanced_stats
+                (match_id, provider, provider_fixture_id, competition_id, kickoff,
+                 retrieved_at, stats_json, raw_json)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(match_id, provider) DO UPDATE SET
+                  provider_fixture_id=excluded.provider_fixture_id,
+                  competition_id=excluded.competition_id, kickoff=excluded.kickoff,
+                  retrieved_at=excluded.retrieved_at, stats_json=excluded.stats_json,
+                  raw_json=excluded.raw_json""",
                 rows,
             )
         return len(rows)
