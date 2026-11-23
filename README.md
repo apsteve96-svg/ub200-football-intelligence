@@ -14,7 +14,7 @@ Le dépôt centralise progressivement les composants éprouvés de `lassiprono` 
 - Aucune publication automatique activée par défaut.
 
 ## État du projet
-Phase initiale : fondations et contrats de données. Les anciens dépôts restent intacts pendant l'intégration.
+État actuel : noyau statistique, collecte football-data.org/RSS, persistance des preuves, import contrôlé des bases LassiProno et Pronos Engine (matchs, classements, historiques de cotes, actualités rapportées, statistiques avancées/xG et snapshots de forme). L'import est idempotent et laisse les bases sources intactes. Les tests CI valident les adaptateurs et migrations ; l'exploitation réelle reste conditionnée à l'exécution de la migration locale et à la configuration des fournisseurs.
 
 ## Installation développeur
 Python 3.11+ recommandé.
@@ -67,3 +67,13 @@ python -m ub200_intelligence migrate \
 ```
 
 La migration est idempotente sur les identifiants canoniques des matchs. Conserver une copie des bases sources : elles ne sont ni modifiées ni supprimées.
+
+## Migration réelle depuis les anciens moteurs
+
+La commande `migrate` importe les données sportives présentes dans les schémas réels des deux projets :
+- LassiProno : matchs, résultats, noms d'équipes et classements.
+- Pronos Engine : matchs, snapshots de cotes horodatés, actualités d'équipe au statut `reported`, statistiques avancées (dont xG quand disponibles) et snapshots historiques de forme.
+
+Les identifiants Telegram, utilisateurs, clés, caches HTTP, journaux d'appels et anciennes prédictions ne sont pas importés. Les actualités héritées ne deviennent jamais des blessures confirmées. Les sources ne sont jamais modifiées.
+
+Après avoir copié les deux bases sur le terminal, exécuter la commande de migration documentée plus bas, puis contrôler chaque compteur avant de lancer une collecte réseau.
