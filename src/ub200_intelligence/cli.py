@@ -8,6 +8,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 from .providers.football_data import FootballDataClient
+from .providers.rss_news import RSSNewsCollector
 from .storage import SQLiteStore
 
 
@@ -23,6 +24,8 @@ def build_parser() -> argparse.ArgumentParser:
     standings.add_argument("--competition", default="PL")
     standings.add_argument("--season", type=int, default=None)
     standings.add_argument("--db", default="data/ub200_intelligence.db")
+    news = sub.add_parser("news", help="Collect RSS football news and store reported evidence")
+    news.add_argument("--db", default="data/ub200_intelligence.db")
     return parser
 
 
@@ -41,9 +44,17 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Matchs insérés/mis à jour : {count}")
         print(f"Total local pour cette compétition : {store.count_matches(args.competition)}")
         return 0
-    rows = client.get_standings(args.competition, season=args.season)
-    count = store.upsert_standings(rows)
-    print(f"Classement : {args.competition} — {count} équipes enregistrées")
+    if args.command == "standings":
+        rows = client.get_standings(args.competition, season=args.season)
+        count = store.upsert_standings(rows)
+        print(f"Classement : {args.competition} — {count} équipes enregistrées")
+        return 0
+    articles = RSSNewsCollector().collect()
+    evidence = RSSNewsCollector.to_evidence(articles, team_names=store.list_teams())
+    count = store.upsert_evidence(evidence)
+    print(f"Articles RSS collectés : {len(articles)}")
+    print(f"Faits rapportés associés à une équipe connue : {count}")
+    print("Important : les articles RSS restent des informations rapportées, jamais des blessures confirmées.")
     return 0
 
 
