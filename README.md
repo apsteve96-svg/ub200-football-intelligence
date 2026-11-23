@@ -36,3 +36,17 @@ Copier `.env.example` vers `.env`. Les secrets restent locaux et ne doivent jama
 
 ## Avertissement
 Les probabilités sont des estimations, pas des garanties. Le projet ne promet aucun gain. Respecter les lois locales, les restrictions d'âge et les principes de jeu responsable.
+
+## Collecte réelle des données
+
+Le premier adaptateur opérationnel utilise football-data.org v4 pour les calendriers, résultats et classements. Il nécessite une clé API compatible avec les compétitions demandées.
+
+```bash
+cp .env.example .env
+# Renseigner FOOTBALL_DATA_API_KEY dans .env, sans la publier
+python -m pip install -e ".[dev]"
+python -m ub200_intelligence collect --competition PL --from 2026-08-01 --to 2026-11-30
+python -m ub200_intelligence standings --competition PL
+```
+
+Les données sont stockées dans `data/ub200_intelligence.db` par défaut. Les commandes ne publient rien sur Telegram et ne produisent pas de pronostic tant que l'historique, les caractéristiques et les contrôles de qualité ne le permettent pas. Le fournisseur peut limiter les saisons et compétitions selon le forfait de la clé.
