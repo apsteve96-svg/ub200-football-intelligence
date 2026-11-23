@@ -107,6 +107,8 @@ class FootballDataClient:
                 status=str(item.get("status", "unknown")).lower(),
                 home_score=hg,
                 away_score=ag,
+                home_team_name=home.get("name"),
+                away_team_name=away.get("name"),
             ))
         return result
 
