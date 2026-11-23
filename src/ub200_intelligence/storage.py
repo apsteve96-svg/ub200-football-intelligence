@@ -356,6 +356,17 @@ class SQLiteStore:
             sum(match.away_goals for match in rows) / len(rows),
         )
 
+    def summary_counts(self) -> dict[str, int]:
+        tables = (
+            "matches", "teams", "standings", "evidence",
+            "market_snapshots", "advanced_stats", "team_stat_snapshots",
+        )
+        with self.connect() as con:
+            return {
+                table: int(con.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0])
+                for table in tables
+            }
+
     def count_matches(self, competition_id: str | None = None) -> int:
         with self.connect() as con:
             if competition_id is None:
