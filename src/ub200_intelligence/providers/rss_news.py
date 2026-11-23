@@ -1,0 +1,120 @@
+"""RSS football news collector. Articles are reported evidence, never official confirmation."""
+from __future__ import annotations
+
+import re
+import unicodedata
+import xml.etree.ElementTree as ET
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
+
+import requests
+
+from ..domain import Evidence, EvidenceStatus, EvidenceType
+
+
+DEFAULT_FEEDS = (
+    ("BBC Sport", "https://feeds.bbci.co.uk/sport/football/rss.xml"),
+    ("Sky Sports", "https://www.skysports.com/rss/11095"),
+    ("The Guardian", "https://www.theguardian.com/football/rss"),
+)
+
+
+class NewsFeedError(RuntimeError):
+    pass
+
+
+@dataclass(frozen=True, slots=True)
+class NewsArticle:
+    article_id: str
+    source_name: str
+    title: str
+    url: str | None
+    published_at: datetime | None
+
+
+def _fold(value: str) -> str:
+    value = unicodedata.normalize("NFKD", value).encode("ascii", "ignore").decode("ascii")
+    return re.sub(r"[^a-z0-9]+", " ", value.lower()).strip()
+
+
+def _parse_date(value: str | None) -> datetime | None:
+    if not value:
+        return None
+    try:
+        parsed = parsedate_to_datetime(value)
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        return parsed.astimezone(timezone.utc)
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+class RSSNewsCollector:
+    def __init__(self, *, feeds=DEFAULT_FEEDS, timeout: float = 15.0, session=None):
+        self.feeds = tuple(feeds)
+        self.timeout = timeout
+        self.session = session or requests.Session()
+        if timeout <= 0:
+            raise ValueError("timeout must be positive")
+
+    def collect(self) -> list[NewsArticle]:
+        articles: dict[str, NewsArticle] = {}
+        for source_name, feed_url in self.feeds:
+            try:
+                response = self.session.get(
+                    feed_url,
+                    headers={"User-Agent": "UB200-Football-Intelligence/0.1"},
+                    timeout=self.timeout,
+                )
+                response.raise_for_status()
+                root = ET.fromstring(response.content)
+            except (requests.RequestException, ET.ParseError) as exc:
+                # A broken feed must not prevent collection from other sources.
+                continue
+            for item in root.findall(".//item"):
+                title = (item.findtext("title") or "").strip()
+                if not title:
+                    continue
+                url = (item.findtext("link") or "").strip() or None
+                published = _parse_date(item.findtext("pubDate"))
+                key = url or f"{source_name}:{_fold(title)}"
+                articles[key] = NewsArticle(
+                    article_id=key,
+                    source_name=source_name,
+                    title=title,
+                    url=url,
+                    published_at=published,
+                )
+        return sorted(articles.values(), key=lambda item: item.published_at or datetime.min.replace(tzinfo=timezone.utc), reverse=True)
+
+    @staticmethod
+    def to_evidence(articles: list[NewsArticle], *, team_names: dict[str, str], retrieved_at: datetime | None = None) -> list[Evidence]:
+        """Attach an article only when a supplied team name is explicitly present in its title."""
+        retrieved_at = retrieved_at or datetime.now(timezone.utc)
+        evidence: list[Evidence] = []
+        patterns = (
+            (EvidenceType.INJURY, ("injury", "injured", "injuries", "hamstring", "ankle", "blessure", "blesse")),
+            (EvidenceType.SUSPENSION, ("suspended", "suspension", "banned", "suspendu")),
+            (EvidenceType.RETURN, ("returns", "return to training", "back in training", "fit again", "retour")),
+        )
+        for article in articles:
+            folded = f" {_fold(article.title)} "
+            kind = next((typ for typ, words in patterns if any(f" {_fold(word)} " in folded for word in words)), EvidenceType.TEAM_NEWS)
+            for team_id, team_name in team_names.items():
+                normalized_name = _fold(team_name)
+                if not normalized_name or f" {normalized_name} " not in folded:
+                    continue
+                evidence.append(Evidence(
+                    evidence_id=article.article_id,
+                    subject_id=team_id,
+                    evidence_type=kind,
+                    status=EvidenceStatus.REPORTED,
+                    source_name=article.source_name,
+                    source_url=article.url,
+                    published_at=article.published_at,
+                    retrieved_at=retrieved_at,
+                    confidence=0.5,
+                    details={"title": article.title, "classification": "rss_keyword"},
+                ))
+        return evidence
