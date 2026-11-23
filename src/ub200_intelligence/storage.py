@@ -86,6 +86,16 @@ CREATE TABLE IF NOT EXISTS advanced_stats (
     raw_json TEXT,
     PRIMARY KEY (match_id, provider)
 );
+CREATE TABLE IF NOT EXISTS team_stat_snapshots (
+    team_id TEXT NOT NULL,
+    team_name TEXT NOT NULL,
+    competition_id TEXT NOT NULL,
+    as_of_utc TEXT NOT NULL,
+    window_matches INTEGER NOT NULL,
+    stats_json TEXT NOT NULL,
+    PRIMARY KEY (team_id, as_of_utc, window_matches)
+);
+CREATE INDEX IF NOT EXISTS idx_team_stat_time ON team_stat_snapshots(competition_id, as_of_utc);
 CREATE TABLE IF NOT EXISTS provider_payloads (
     provider TEXT NOT NULL,
     resource_key TEXT NOT NULL,
@@ -253,6 +263,27 @@ class SQLiteStore:
                   competition_id=excluded.competition_id, kickoff=excluded.kickoff,
                   retrieved_at=excluded.retrieved_at, stats_json=excluded.stats_json,
                   raw_json=excluded.raw_json""",
+                rows,
+            )
+        return len(rows)
+
+    def upsert_team_stat_snapshots(self, snapshots: Iterable[dict[str, object]]) -> int:
+        rows = [
+            (item["team_id"], item["team_name"], item["competition_id"],
+             item["as_of_utc"], item["window_matches"],
+             json.dumps(item.get("stats") or {}, ensure_ascii=False, sort_keys=True))
+            for item in snapshots
+        ]
+        if not rows:
+            return 0
+        with self.connect() as con:
+            con.executemany(
+                """INSERT INTO team_stat_snapshots
+                (team_id, team_name, competition_id, as_of_utc, window_matches, stats_json)
+                VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT(team_id, as_of_utc, window_matches) DO UPDATE SET
+                  team_name=excluded.team_name, competition_id=excluded.competition_id,
+                  stats_json=excluded.stats_json""",
                 rows,
             )
         return len(rows)
