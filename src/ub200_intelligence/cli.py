@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import argparse
-import os
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -35,7 +34,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "collect":
         matches = client.get_matches(args.competition, date_from=args.date_from, date_to=args.date_to)
         count = store.upsert_matches(matches)
-        print(f"Fournisseur : football-data.org")
+        print("Fournisseur : football-data.org")
         print(f"Compétition : {args.competition}")
         print(f"Période UTC : {args.date_from} -> {args.date_to}")
         print(f"Matchs normalisés : {len(matches)}")
