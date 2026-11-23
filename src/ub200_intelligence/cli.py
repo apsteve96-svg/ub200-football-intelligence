@@ -64,24 +64,30 @@ def main(argv: list[str] | None = None) -> int:
         if not args.lassiprono_db and not args.pronos_engine_db:
             print("Indique au moins --lassiprono-db ou --pronos-engine-db.")
             return 2
-        totals = {"matches": 0, "standings": 0}
-        if args.lassiprono_db:
-            result = import_lassiprono(args.lassiprono_db, store)
-            imported_matches = result["matches"]
-            imported_standings = result["standings"]
-            print(f"LassiProno : {imported_matches} matchs, {imported_standings} lignes de classement")
+        totals = {
+            "matches": 0,
+            "standings": 0,
+            "market_snapshots": 0,
+            "news_evidence": 0,
+            "advanced_stats": 0,
+            "team_stat_snapshots": 0,
+        }
+        for label, path, importer in (
+            ("LassiProno", args.lassiprono_db, import_lassiprono),
+            ("Pronos Engine", args.pronos_engine_db, import_pronos_engine),
+        ):
+            if not path:
+                continue
+            result = importer(path, store)
+            print(f"{label} :")
             for key in totals:
-                totals[key] += result[key]
-        if args.pronos_engine_db:
-            result = import_pronos_engine(args.pronos_engine_db, store)
-            imported_matches = result["matches"]
-            print(f"Pronos Engine : {imported_matches} matchs")
-            for key in totals:
-                totals[key] += result[key]
-        imported_matches = totals["matches"]
-        imported_standings = totals["standings"]
-        print(f"Total importé : {imported_matches} matchs, {imported_standings} lignes de classement")
-        print("Aucune donnée Telegram, clé API, prédiction historique ou cache n’a été importé.")
+                totals[key] += result.get(key, 0)
+                print(f"  {key} : {result.get(key, 0)}")
+        print("TOTAL :")
+        for key, value in totals.items():
+            print(f"  {key} : {value}")
+        print("Aucune donnée Telegram, clé API, prédiction historique ou cache n’a été importée.")
+        print("Les bases sources n’ont pas été modifiées.")
         return 0
     if args.command == "analyze":
         now = datetime.now(timezone.utc)
