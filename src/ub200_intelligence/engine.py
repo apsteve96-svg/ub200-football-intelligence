@@ -54,9 +54,10 @@ class FootballAnalysisEngine:
             prior_against=league_away_goals,
         )
         home_all = team_rates(history, team_id=fixture.home_team_id, **common)
-        away_all = team_rates(history, team_id=fixture.away_team_id, **common)
+        away_common = {**common, "prior_for": league_away_goals, "prior_against": league_home_goals}
+        away_all = team_rates(history, team_id=fixture.away_team_id, **away_common)
         home_venue = team_rates(history, team_id=fixture.home_team_id, venue="home", **common)
-        away_venue = team_rates(history, team_id=fixture.away_team_id, venue="away", **common)
+        away_venue = team_rates(history, team_id=fixture.away_team_id, venue="away", **away_common)
 
         reasons = []
         if home_all.matches < self.min_history:
