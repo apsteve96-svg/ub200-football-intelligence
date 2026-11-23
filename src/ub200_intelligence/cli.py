@@ -36,6 +36,8 @@ def build_parser() -> argparse.ArgumentParser:
     migrate.add_argument("--lassiprono-db", default=None)
     migrate.add_argument("--pronos-engine-db", default=None)
     migrate.add_argument("--db", default="data/ub200_intelligence.db")
+    status = sub.add_parser("status", help="Show local dataset coverage without network calls")
+    status.add_argument("--db", default="data/ub200_intelligence.db")
     return parser
 
 
@@ -43,6 +45,12 @@ def main(argv: list[str] | None = None) -> int:
     load_dotenv()
     args = build_parser().parse_args(argv)
     store = SQLiteStore(Path(args.db))
+    if args.command == "status":
+        counts = store.summary_counts()
+        print(f"Base locale : {store.path}")
+        for dataset, count in counts.items():
+            print(f"{dataset:20s} {count:>8d}")
+        return 0
     if args.command == "collect":
         client = FootballDataClient()
         matches = client.get_matches(args.competition, date_from=args.date_from, date_to=args.date_to)
