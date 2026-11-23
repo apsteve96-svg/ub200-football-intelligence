@@ -167,7 +167,6 @@ def import_pronos_engine(database_path: str | Path, store: SQLiteStore) -> dict[
                 team_id = next((row[key] for key in ("mentioned_team_id", "query_team_id", "team_id") if key in news_columns and row[key] is not None), None)
                 team_name = next((row[key] for key in ("mentioned_team", "query_team", "team") if key in news_columns and row[key]), None)
                 if team_id is None:
-                if team_id is None:
                     continue
                 title = str(row["title"] or "")
                 link = row["link"] if "link" in news_columns else None
