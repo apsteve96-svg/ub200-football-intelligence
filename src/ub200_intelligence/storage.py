@@ -1,6 +1,6 @@
 """SQLite persistence for normalized core records."""
 import sqlite3
-from datetime import timezone
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterable
 
@@ -25,7 +25,7 @@ CREATE INDEX IF NOT EXISTS idx_matches_home_kickoff ON matches(home_team_id, kic
 CREATE INDEX IF NOT EXISTS idx_matches_away_kickoff ON matches(away_team_id, kickoff);
 CREATE TABLE IF NOT EXISTS standings (
     competition_id TEXT NOT NULL,
-    season INTEGER,
+    season INTEGER NOT NULL,
     team_id TEXT NOT NULL,
     team_name TEXT NOT NULL,
     position INTEGER NOT NULL,
@@ -82,6 +82,32 @@ class SQLiteStore:
                   kickoff=excluded.kickoff, status=excluded.status,
                   home_score=excluded.home_score, away_score=excluded.away_score,
                   updated_at=CURRENT_TIMESTAMP""",
+                rows,
+            )
+        return len(rows)
+
+    def upsert_standings(self, standings: Iterable[object]) -> int:
+        retrieved_at = datetime.now(timezone.utc).isoformat()
+        rows = [
+            (item.competition_id, item.season or 0, item.team_id, item.team_name,
+             item.position, item.played, item.won, item.draw, item.lost,
+             item.goals_for, item.goals_against, item.points, retrieved_at)
+            for item in standings
+        ]
+        if not rows:
+            return 0
+        with self.connect() as con:
+            con.executemany(
+                """INSERT INTO standings
+                (competition_id, season, team_id, team_name, position, played, won, draw,
+                 lost, goals_for, goals_against, points, retrieved_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(competition_id, season, team_id) DO UPDATE SET
+                  team_name=excluded.team_name, position=excluded.position,
+                  played=excluded.played, won=excluded.won, draw=excluded.draw,
+                  lost=excluded.lost, goals_for=excluded.goals_for,
+                  goals_against=excluded.goals_against, points=excluded.points,
+                  retrieved_at=excluded.retrieved_at""",
                 rows,
             )
         return len(rows)
