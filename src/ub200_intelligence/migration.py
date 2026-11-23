@@ -1,15 +1,17 @@
-"""Safe migration of historical football data from the two legacy project databases.
+"""Safe migration of football data from the two legacy project databases.
 
-Only fixtures/results/team names and standings are imported. Telegram users,
-tokens, API caches, predictions, odds caches and operational logs are excluded.
+Imports fixtures/results, team names, standings, aggregated market snapshots,
+advanced match statistics and reported news. Telegram users, tokens, API caches,
+operational logs and old predictions are deliberately excluded.
 """
 from __future__ import annotations
 
+import hashlib
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .domain import Match
+from .domain import Evidence, EvidenceStatus, EvidenceType, Match
 from .providers.football_data import StandingRow
 from .storage import SQLiteStore
 
@@ -22,13 +24,15 @@ def _tables(connection: sqlite3.Connection) -> set[str]:
     }
 
 
-def _date(value: str | None) -> datetime | None:
-    if not value:
+def _date(value: str | float | int | None) -> datetime | None:
+    if value is None:
         return None
     try:
+        if isinstance(value, (float, int)):
+            return datetime.fromtimestamp(float(value), timezone.utc)
         parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
         return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError, OSError):
         return None
 
 
@@ -88,17 +92,21 @@ def import_lassiprono(database_path: str | Path, store: SQLiteStore) -> dict[str
     return {
         "matches": store.upsert_matches(matches),
         "standings": store.upsert_standings(standings),
+        "market_snapshots": 0,
+        "news_evidence": 0,
+        "advanced_stats": 0,
     }
 
 
 def import_pronos_engine(database_path: str | Path, store: SQLiteStore) -> dict[str, int]:
-    """Import fixtures/results from Pronos Engine's common.py matches schema."""
+    """Import sports data from Pronos Engine's common.py and optional module schemas."""
     path = Path(database_path).expanduser()
     if not path.is_file():
         raise FileNotFoundError(path)
     with sqlite3.connect(path) as con:
         con.row_factory = sqlite3.Row
-        if "matches" not in _tables(con):
+        tables = _tables(con)
+        if "matches" not in tables:
             raise ValueError("Pronos Engine database has no matches table")
         columns = {row["name"] for row in con.execute("PRAGMA table_info(matches)")}
         required = {"match_id", "league", "utc_date", "status", "home_id", "home", "away_id", "away"}
@@ -126,4 +134,94 @@ def import_pronos_engine(database_path: str | Path, store: SQLiteStore) -> dict[
                 home_team_name=row["home"],
                 away_team_name=row["away"],
             ))
-    return {"matches": store.upsert_matches(matches), "standings": 0}
+
+        market_snapshots = []
+        if {"odds_events", "odds_snapshots"}.issubset(tables):
+            query = """SELECT e.event_id, e.match_id, s.ts, s.market, s.outcome,
+                              s.point, s.best, s.avg, s.fair, s.n
+                       FROM odds_snapshots s
+                       JOIN odds_events e ON e.event_id=s.event_id
+                       WHERE e.match_id IS NOT NULL"""
+            for row in con.execute(query):
+                captured = _date(row["ts"])
+                if captured is None:
+                    continue
+                market_snapshots.append({
+                    "match_id": _provider_id(row["match_id"]),
+                    "provider_event_id": row["event_id"],
+                    "captured_at": captured.isoformat(),
+                    "market": str(row["market"]),
+                    "selection": str(row["outcome"]),
+                    "line": row["point"] or 0,
+                    "best_odds": row["best"],
+                    "average_odds": row["avg"],
+                    "fair_probability": row["fair"],
+                    "bookmaker_count": row["n"] or 0,
+                })
+
+        news_evidence = []
+        if "online_news" in tables:
+            news_columns = {row["name"] for row in con.execute("PRAGMA table_info(online_news)")}
+            for row in con.execute("SELECT * FROM online_news"):
+                team_id = row["mentioned_team_id"] if "mentioned_team_id" in news_columns else None
+                team_name = row["mentioned_team"] if "mentioned_team" in news_columns else None
+                if team_id is None:
+                    team_id = row["query_team_id"] if "query_team_id" in news_columns else None
+                    team_name = row["query_team"] if "query_team" in news_columns else team_name
+                if team_id is None:
+                    continue
+                title = str(row["title"] or "")
+                link = row["link"] if "link" in news_columns else None
+                published = _date(row["published"] if "published" in news_columns else None)
+                retrieved = _date(row["collected_ts"] if "collected_ts" in news_columns else None)
+                retrieved = retrieved or datetime.now(timezone.utc)
+                source_name = str(row["source"] or "Pronos Engine")
+                identity = str(link or hashlib.sha256(
+                    f"{source_name}|{title}|{retrieved.isoformat()}".encode()
+                ).hexdigest())
+                relevance = row["relevance"] if "relevance" in news_columns else None
+                legacy_status = row["status"] if "status" in news_columns else None
+                news_evidence.append(Evidence(
+                    evidence_id=f"pronos-news:{identity}",
+                    subject_id=_provider_id(team_id),
+                    evidence_type=EvidenceType.TEAM_NEWS,
+                    status=EvidenceStatus.REPORTED,
+                    source_name=source_name,
+                    source_url=link,
+                    published_at=published,
+                    retrieved_at=retrieved,
+                    details={
+                        "title": title,
+                        "team_name": team_name,
+                        "legacy_status": legacy_status,
+                        "legacy_relevance": relevance,
+                    },
+                ))
+
+        advanced_stats = []
+        if "advanced_match_stats" in tables:
+            stat_columns = {row["name"] for row in con.execute("PRAGMA table_info(advanced_match_stats)")}
+            for row in con.execute("SELECT * FROM advanced_match_stats"):
+                if not row["match_id"] or not row["provider"]:
+                    continue
+                excluded = {"match_id", "provider", "provider_fixture_id", "league", "utc_date", "collected_ts", "raw_json"}
+                stats = {key: row[key] for key in stat_columns - excluded}
+                retrieved = _date(row["collected_ts"] if "collected_ts" in stat_columns else None)
+                advanced_stats.append({
+                    "match_id": _provider_id(row["match_id"]),
+                    "provider": str(row["provider"]),
+                    "provider_fixture_id": row["provider_fixture_id"] if "provider_fixture_id" in stat_columns else None,
+                    "competition_id": row["league"] if "league" in stat_columns else None,
+                    "kickoff": row["utc_date"] if "utc_date" in stat_columns else None,
+                    "retrieved_at": (retrieved or datetime.now(timezone.utc)).isoformat(),
+                    "stats": stats,
+                    "raw_json": row["raw_json"] if "raw_json" in stat_columns else None,
+                })
+
+    return {
+        "matches": store.upsert_matches(matches),
+        "standings": 0,
+        "market_snapshots": store.upsert_market_snapshots(market_snapshots),
+        "news_evidence": store.upsert_evidence(news_evidence),
+        "advanced_stats": store.upsert_advanced_stats(advanced_stats),
+    }
