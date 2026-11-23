@@ -69,7 +69,7 @@ class RSSNewsCollector:
                 )
                 response.raise_for_status()
                 root = ET.fromstring(response.content)
-            except (requests.RequestException, ET.ParseError) as exc:
+            except (requests.RequestException, ET.ParseError):
                 # A broken feed must not prevent collection from other sources.
                 continue
             for item in root.findall(".//item"):
