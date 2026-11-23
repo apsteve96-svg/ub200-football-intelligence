@@ -95,6 +95,7 @@ def import_lassiprono(database_path: str | Path, store: SQLiteStore) -> dict[str
         "market_snapshots": 0,
         "news_evidence": 0,
         "advanced_stats": 0,
+        "team_stat_snapshots": 0,
     }
 
 
@@ -196,6 +197,24 @@ def import_pronos_engine(database_path: str | Path, store: SQLiteStore) -> dict[
                     },
                 ))
 
+        team_stat_snapshots = []
+        if "team_stats_daily" in tables:
+            team_stat_columns = {row["name"] for row in con.execute("PRAGMA table_info(team_stats_daily)")}
+            required_stats = {"team_id", "team_name", "league", "as_of_utc", "window_matches"}
+            if required_stats.issubset(team_stat_columns):
+                excluded = required_stats
+                for row in con.execute("SELECT * FROM team_stats_daily"):
+                    if row["team_id"] is None or not row["as_of_utc"]:
+                        continue
+                    team_stat_snapshots.append({
+                        "team_id": _provider_id(row["team_id"]),
+                        "team_name": str(row["team_name"] or ""),
+                        "competition_id": str(row["league"] or "unknown"),
+                        "as_of_utc": str(row["as_of_utc"]),
+                        "window_matches": int(row["window_matches"]),
+                        "stats": {key: row[key] for key in team_stat_columns - excluded},
+                    })
+
         advanced_stats = []
         if "advanced_match_stats" in tables:
             stat_columns = {row["name"] for row in con.execute("PRAGMA table_info(advanced_match_stats)")}
@@ -222,4 +241,5 @@ def import_pronos_engine(database_path: str | Path, store: SQLiteStore) -> dict[
         "market_snapshots": store.upsert_market_snapshots(market_snapshots),
         "news_evidence": store.upsert_evidence(news_evidence),
         "advanced_stats": store.upsert_advanced_stats(advanced_stats),
+        "team_stat_snapshots": store.upsert_team_stat_snapshots(team_stat_snapshots),
     }
