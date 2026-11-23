@@ -60,12 +60,13 @@ def test_import_pronos_engine_preserves_provider_prefix(tmp_path):
         INSERT INTO odds_events VALUES ('ev1','PL','2026-11-05T19:00:00Z','Arsenal','Chelsea','fd:55');
         INSERT INTO odds_snapshots VALUES (1793905200,'ev1','h2h','H',0,2.1,2.0,0.48,4);
         CREATE TABLE online_news (
-          id TEXT PRIMARY KEY, seen REAL, published REAL, source TEXT, title TEXT, link TEXT,
-          team_id INTEGER, team TEXT, player TEXT, status TEXT, severity INTEGER, method TEXT
+          id TEXT PRIMARY KEY, source TEXT, published REAL, title TEXT, link TEXT,
+          query_team_id INTEGER, query_team TEXT, mentioned_team_id INTEGER, mentioned_team TEXT,
+          status TEXT, relevance REAL, collected_ts REAL
         );
         INSERT INTO online_news VALUES (
-          'news1',1793905200,1793900000,'BBC Sport','Arsenal injury update',
-          'https://example.test/news',1,'Arsenal','Player A','out',2,'keywords'
+          'news1','BBC Sport',1793900000,'Arsenal injury update',
+          'https://example.test/news',1,'Arsenal',1,'Arsenal','out',1.0,1793905200
         );
         CREATE TABLE advanced_match_stats (
           match_id TEXT, provider TEXT, provider_fixture_id TEXT, league TEXT, utc_date TEXT,
