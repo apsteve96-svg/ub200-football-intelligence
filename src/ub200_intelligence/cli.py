@@ -2,13 +2,14 @@
 from __future__ import annotations
 
 import argparse
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from dotenv import load_dotenv
 
 from .providers.football_data import FootballDataClient
 from .providers.rss_news import RSSNewsCollector
+from .engine import FootballAnalysisEngine
 from .storage import SQLiteStore
 
 
@@ -26,6 +27,10 @@ def build_parser() -> argparse.ArgumentParser:
     standings.add_argument("--db", default="data/ub200_intelligence.db")
     news = sub.add_parser("news", help="Collect RSS football news and store reported evidence")
     news.add_argument("--db", default="data/ub200_intelligence.db")
+    analyze = sub.add_parser("analyze", help="Analyze the next fixture using local pre-match history")
+    analyze.add_argument("--competition", default="PL")
+    analyze.add_argument("--db", default="data/ub200_intelligence.db")
+    analyze.add_argument("--min-history", type=int, default=5)
     return parser
 
 
@@ -49,6 +54,34 @@ def main(argv: list[str] | None = None) -> int:
         rows = client.get_standings(args.competition, season=args.season)
         count = store.upsert_standings(rows)
         print(f"Classement : {args.competition} — {count} équipes enregistrées")
+        return 0
+    if args.command == "analyze":
+        now = datetime.now(timezone.utc)
+        fixture = store.next_fixture(args.competition, after=now)
+        if fixture is None:
+            print("Aucun match à venir en base pour cette compétition. Lance d’abord la collecte.")
+            return 2
+        history = store.load_history(args.competition, before=fixture.kickoff)
+        try:
+            league_home, league_away = store.league_goal_averages(history)
+        except ValueError:
+            print("Abstention : aucun historique terminé disponible pour calculer les moyennes de ligue.")
+            return 2
+        result = FootballAnalysisEngine(min_history=args.min_history).analyze(
+            fixture, history, league_home_goals=league_home, league_away_goals=league_away
+        )
+        print(f"Match : {fixture.home_team_name or fixture.home_team_id} - {fixture.away_team_name or fixture.away_team_id}")
+        print(f"Coup d’envoi : {fixture.kickoff.isoformat()}")
+        print(f"Historique : domicile {result.home_history} (à domicile {result.home_venue_history}) ; extérieur {result.away_history} (à l’extérieur {result.away_venue_history})")
+        if not result.ready:
+            print("ABSTENTION : " + ", ".join(result.reasons))
+            return 2
+        probabilities = result.probabilities
+        print(f"Buts attendus : {result.expected_goals_home:.2f} - {result.expected_goals_away:.2f}")
+        print(f"1X2 : domicile {probabilities.home_win:.1%} | nul {probabilities.draw:.1%} | extérieur {probabilities.away_win:.1%}")
+        print(f"BTTS : {probabilities.btts:.1%} | Over 2.5 : {probabilities.over_25:.1%}")
+        print(f"Score modal : {probabilities.most_likely_score[0]}-{probabilities.most_likely_score[1]}")
+        print("Modèle : Dixon-Coles ; pas de cote ni d’avantage de marché inclus dans cette estimation.")
         return 0
     articles = RSSNewsCollector().collect()
     evidence = RSSNewsCollector.to_evidence(articles, team_names=store.list_teams())
