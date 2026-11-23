@@ -87,3 +87,27 @@ def test_evidence_is_persisted_with_provenance(tmp_path):
     assert row["status"] == "reported"
     assert row["source_name"] == "BBC Sport"
     assert row["source_url"] == "https://example.test/story"
+
+
+
+def test_storage_loads_only_finished_history_before_target(tmp_path):
+    from datetime import timedelta
+
+    store = SQLiteStore(tmp_path / "history.db")
+    finished = Match(
+        "fd:old", "PL", "fd:1", "fd:2",
+        datetime(2026, 11, 20, tzinfo=timezone.utc),
+        status="finished", home_score=2, away_score=1,
+        home_team_name="Arsenal", away_team_name="Chelsea",
+    )
+    upcoming = Match(
+        "fd:next", "PL", "fd:1", "fd:3",
+        datetime(2026, 11, 25, tzinfo=timezone.utc),
+        status="timed", home_team_name="Arsenal", away_team_name="Liverpool",
+    )
+    store.upsert_matches([finished, upcoming])
+    history = store.load_history("PL", before=datetime(2026, 11, 25, tzinfo=timezone.utc))
+    assert len(history) == 1
+    assert history[0].home_goals == 2
+    assert store.next_fixture("PL", after=datetime(2026, 11, 23, tzinfo=timezone.utc)).match_id == "fd:next"
+    assert store.league_goal_averages(history) == (2.0, 1.0)
