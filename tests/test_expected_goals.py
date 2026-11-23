@@ -10,7 +10,7 @@ def rates(gf, ga):
 
 def test_league_average_teams_return_league_baselines():
     result = ExpectedGoalsModel().predict(
-        home_at_home=rates(1.5, 1.2),
+        home_at_home=rates(1.5, 1.1),
         away_away=rates(1.1, 1.5),
         league_home_goals=1.5,
         league_away_goals=1.1,
