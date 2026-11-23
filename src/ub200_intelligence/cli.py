@@ -32,9 +32,9 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     load_dotenv()
     args = build_parser().parse_args(argv)
-    client = FootballDataClient()
     store = SQLiteStore(Path(args.db))
     if args.command == "collect":
+        client = FootballDataClient()
         matches = client.get_matches(args.competition, date_from=args.date_from, date_to=args.date_to)
         count = store.upsert_matches(matches)
         print("Fournisseur : football-data.org")
@@ -45,6 +45,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Total local pour cette compétition : {store.count_matches(args.competition)}")
         return 0
     if args.command == "standings":
+        client = FootballDataClient()
         rows = client.get_standings(args.competition, season=args.season)
         count = store.upsert_standings(rows)
         print(f"Classement : {args.competition} — {count} équipes enregistrées")
