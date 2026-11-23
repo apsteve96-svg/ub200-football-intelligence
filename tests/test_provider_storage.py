@@ -64,7 +64,6 @@ def test_sqlite_upsert_is_idempotent(tmp_path):
 
 
 def test_evidence_is_persisted_with_provenance(tmp_path):
-    from datetime import timedelta
     from ub200_intelligence.storage import SQLiteStore
 
     store = SQLiteStore(tmp_path / "evidence.db")
