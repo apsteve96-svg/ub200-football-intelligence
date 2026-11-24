@@ -43,7 +43,7 @@ class MetricoolPublisher:
     @staticmethod
     def _plain_text(message: str) -> str:
         value = re.sub(
-            r'<a\\s+href="([^"]+)"[^>]*>(.*?)</a>',
+            r'<a\s+href="([^"]+)"[^>]*>(.*?)</a>',
             lambda match: f"{match.group(2)} — {match.group(1)}",
             message,
             flags=re.IGNORECASE | re.DOTALL,
