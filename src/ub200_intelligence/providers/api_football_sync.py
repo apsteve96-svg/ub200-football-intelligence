@@ -155,7 +155,54 @@ def sync_competition(
     date_to: date,
 ) -> dict[str, Any]:
     """Refresh daily structured data and return fresh season stats keyed by local team ID."""
-    season = today.year
+    league_rows, league_cached, league_retrieved_at = _cached(
+        store, f"league-info:{competition}",
+        20.0,
+        lambda: client.league_info(competition),
+    )
+    if not league_rows:
+        return {
+            "fixtures": 0, "injuries": 0, "evidence_saved": 0,
+            "standings_saved": 0, "team_stats_saved": 0,
+            "team_stats_errors": ["league metadata unavailable"],
+            "external_team_stats": {}, "season": None,
+            "current_season_available": False,
+            "cache": {"league_info": league_cached},
+        }
+    season_rows = league_rows[0].get("seasons") or []
+    current_row = next(
+        (item for item in season_rows if item.get("current") is True),
+        None,
+    )
+    year_row = next(
+        (item for item in season_rows if int(item.get("year") or 0) == today.year),
+        None,
+    )
+    selected_season = current_row or year_row
+    if selected_season is None:
+        latest = max(
+            (int(item.get("year") or 0) for item in season_rows),
+            default=0,
+        )
+        return {
+            "fixtures": 0, "injuries": 0, "evidence_saved": 0,
+            "standings_saved": 0, "team_stats_saved": 0,
+            "team_stats_errors": [f"current season {today.year} not covered; latest available={latest or 'unknown'}"],
+            "external_team_stats": {}, "season": latest or None,
+            "current_season_available": False,
+            "cache": {"league_info": league_cached},
+        }
+    season = int(selected_season.get("year") or today.year)
+    if season != today.year:
+        return {
+            "fixtures": 0, "injuries": 0, "evidence_saved": 0,
+            "standings_saved": 0, "team_stats_saved": 0,
+            "team_stats_errors": [f"API-Football current season is {season}, expected {today.year}; stale season not used"],
+            "external_team_stats": {}, "season": season,
+            "current_season_available": False,
+            "cache": {"league_info": league_cached},
+        }
+    coverage = selected_season.get("coverage") or {}
     fixtures, fixtures_cached, fixtures_retrieved_at = _cached(
         store, f"fixtures:{competition}:{season}:{today.isoformat()}",
         20.0,
@@ -163,16 +210,22 @@ def sync_competition(
             competition, season=season, date_from=today, date_to=date_to
         ),
     )
-    injuries, injuries_cached, injuries_retrieved_at = _cached(
-        store, f"injuries:{competition}:{season}:{today.isoformat()}",
-        20.0,
-        lambda: client.injuries(competition, season=season),
-    )
-    standings, standings_cached, standings_retrieved_at = _cached(
-        store, f"standings:{competition}:{season}",
-        20.0,
-        lambda: client.standings(competition, season=season),
-    )
+    if (coverage.get("injuries") is False):
+        injuries, injuries_cached, injuries_retrieved_at = [], True, league_retrieved_at
+    else:
+        injuries, injuries_cached, injuries_retrieved_at = _cached(
+            store, f"injuries:{competition}:{season}:{today.isoformat()}",
+            20.0,
+            lambda: client.injuries(competition, season=season),
+        )
+    if coverage.get("standings") is False:
+        standings, standings_cached, standings_retrieved_at = [], True, league_retrieved_at
+    else:
+        standings, standings_cached, standings_retrieved_at = _cached(
+            store, f"standings:{competition}:{season}",
+            20.0,
+            lambda: client.standings(competition, season=season),
+        )
 
     injury_retrieved_at = datetime.fromisoformat(injuries_retrieved_at)
     if injury_retrieved_at.tzinfo is None:
@@ -272,6 +325,8 @@ def sync_competition(
 
     return {
         "fixtures": len(fixtures),
+        "season": season,
+        "current_season_available": True,
         "injuries": len(evidence),
         "evidence_saved": evidence_saved,
         "standings_saved": standings_saved,
@@ -279,6 +334,7 @@ def sync_competition(
         "team_stats_errors": team_stats_errors,
         "external_team_stats": external_team_stats,
         "cache": {
+            "league_info": league_cached,
             "fixtures": fixtures_cached,
             "injuries": injuries_cached,
             "standings": standings_cached,
