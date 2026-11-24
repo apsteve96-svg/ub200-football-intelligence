@@ -1,4 +1,5 @@
 name: UB200 scheduled football intelligence cycle
+# Temporary one-run validation after API-Football season entitlement discovery
 
 on:
   workflow_dispatch:
