@@ -18,7 +18,7 @@ TZ = ZoneInfo("Africa/Porto-Novo")
 FIXTURES_CACHE_HOURS = 23.5
 ODDS_CACHE_HOURS = 5.5
 INJURIES_CACHE_HOURS = 5.5
-MAX_ODDS_PAGES = 20
+MAX_ODDS_PAGES = 18
 
 
 def _cached_page_data(
