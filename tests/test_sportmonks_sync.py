@@ -82,7 +82,7 @@ def test_sportmonks_sync_persists_current_absences_and_match_statistics(tmp_path
 
 
 def test_sportmonks_sync_reuses_cached_fixture_and_absence_details(tmp_path):
-    now = datetime(2026, 11, 24, 12, tzinfo=timezone.utc)
+    now = datetime.now(timezone.utc)
     store = SQLiteStore(tmp_path / "sportmonks-cache.db")
     store.upsert_matches([Match(
         "fd:700", "PL", "fd:arsenal", "fd:chelsea",
