@@ -137,13 +137,19 @@ class SportmonksClient(_JSONClient):
             },
         )
 
-    def team(self, team_id: int, *, include: str = "sidelined;statistics") -> ProviderPayload:
+    def team(
+        self, team_id: int, *,
+        include: str = "sidelined.player;sidelined.type;sidelined.sideline;statistics.details.type;statistics.season;activeSeasons",
+        season_id: int | None = None,
+    ) -> ProviderPayload:
         if team_id <= 0:
             raise ValueError("team_id must be positive")
-        return self._get(
-            f"teams/{team_id}",
-            params={"api_token": self.api_key, "include": include},
-        )
+        params = {"api_token": self.api_key, "include": include}
+        if season_id is not None:
+            if season_id <= 0:
+                raise ValueError("season_id must be positive")
+            params["filters"] = f"teamStatisticSeasons:{season_id}"
+        return self._get(f"teams/{team_id}", params=params)
 
     def fixtures(self, *, page: int = 1, per_page: int = 50) -> ProviderPayload:
         if page < 1 or not 1 <= per_page <= 100:
