@@ -1,0 +1,91 @@
+from datetime import date, datetime, timedelta, timezone
+
+from ub200_intelligence.domain import Match
+from ub200_intelligence.providers.api_football import APIFootballPayload
+from ub200_intelligence.providers.api_football_sync import sync_competition
+from ub200_intelligence.storage import SQLiteStore
+
+
+class FakeClient:
+    def __init__(self):
+        self.calls = []
+    def _payload(self, endpoint, data):
+        self.calls.append(endpoint)
+        return APIFootballPayload(endpoint, data, datetime.now(timezone.utc).isoformat(), "90")
+    def fixtures(self, competition, *, season, date_from, date_to):
+        return self._payload("fixtures", [{
+            "fixture": {"id": 9901, "date": "2026-11-27T19:00:00+00:00"},
+            "teams": {
+                "home": {"id": 10, "name": "Arsenal"},
+                "away": {"id": 20, "name": "Chelsea"},
+            },
+        }])
+    def injuries(self, competition, *, season):
+        return self._payload("injuries", [{
+            "fixture": {"id": 9901},
+            "team": {"id": 10, "name": "Arsenal"},
+            "player": {"id": 501, "name": "Player A", "type": "Missing Fixture", "reason": "Knee injury"},
+        }])
+    def standings(self, competition, *, season):
+        return self._payload("standings", [{
+            "league": {"standings": [[{
+                "rank": 1, "team": {"id": 10, "name": "Arsenal"},
+                "all": {"played": 10, "win": 8, "draw": 1, "lose": 1},
+                "goals": {"for": 20, "against": 5}, "points": 25,
+            }]]}
+        }])
+    def team_statistics(self, competition, *, season, team_id):
+        home = team_id == 10
+        return self._payload("teams/statistics", [{
+            "team": {"id": team_id},
+            "statistics": {
+                "fixtures": {"played": {"total": 10}},
+                "goals": {
+                    "for": {"average": {"home": "2.1", "away": "1.2"}},
+                    "against": {"average": {"home": "0.7", "away": "1.5"}},
+                },
+                "corners": {"for": {"total": 50}},
+                "cards": {"yellow": {"total": 20}},
+            },
+        }])
+
+
+def test_sync_persists_injuries_standings_and_uses_team_stats(tmp_path):
+    store = SQLiteStore(tmp_path / "sync.db")
+    kickoff = datetime(2026, 11, 27, 19, tzinfo=timezone.utc)
+    store.upsert_matches([Match(
+        "fd:1", "PL", "fd:10", "fd:20", kickoff, status="timed",
+        home_team_name="Arsenal", away_team_name="Chelsea",
+    )])
+    client = FakeClient()
+    result = sync_competition(
+        store, client, "PL", today=date(2026, 11, 24), date_to=date(2026, 12, 8)
+    )
+    assert result["injuries"] == 1
+    assert result["standings_saved"] == 1
+    assert result["team_stats_saved"] == 2
+    assert result["external_team_stats"]["fd:10"]["home_goals_for"] == 2.1
+    assert result["external_team_stats"]["fd:20"]["away_goals_against"] == 1.5
+    with store.connect() as con:
+        assert con.execute("SELECT COUNT(*) FROM evidence WHERE evidence_type='injury'").fetchone()[0] == 1
+        assert con.execute("SELECT COUNT(*) FROM standings").fetchone()[0] == 1
+        assert con.execute("SELECT COUNT(*) FROM team_stat_snapshots").fetchone()[0] == 2
+
+
+def test_sync_uses_daily_cache_instead_of_repeating_provider_calls(tmp_path):
+    store = SQLiteStore(tmp_path / "cache.db")
+    store.upsert_matches([Match(
+        "fd:1", "PL", "fd:10", "fd:20",
+        datetime(2026, 11, 27, 19, tzinfo=timezone.utc), status="timed",
+        home_team_name="Arsenal", away_team_name="Chelsea",
+    )])
+    client = FakeClient()
+    args = dict(store=store, client=client, competition="PL",
+                today=date(2026, 11, 24), date_to=date(2026, 12, 8))
+    first = sync_competition(**args)
+    call_count = len(client.calls)
+    second = sync_competition(**args)
+    assert len(client.calls) == call_count
+    assert all(second["cache"].values())
+    assert first["team_stats_saved"] == 2
+    assert second["team_stats_saved"] == 2
