@@ -187,12 +187,22 @@ def main() -> int:
 
     if os.getenv("THE_ODDS_API_KEY", "").strip():
         configured += 1
+        def probe_odds_sports():
+            payload = TheOddsAPIClient().sports()
+            soccer = [
+                f"{item.get('key')} ({item.get('title')})"
+                for item in payload.data
+                if str(item.get("key") or "").startswith("soccer_")
+                and item.get("active", True)
+            ]
+            print(f"THE ODDS API SOCCER CATALOGUE — {len(soccer)} sports actifs : {', '.join(soccer)}")
+            return payload
         checks.append(run(
             "The Odds API sports catalogue (endpoint sans quota)",
-            lambda: TheOddsAPIClient().sports(),
+            probe_odds_sports,
             lambda d: isinstance(d, list) and len(d) > 0,
         ))
-        print("INFO — forfait gratuit The Odds API : ne pas supposer la disponibilité des cotes football.")
+        print("INFO — collecte réelle des cotes limitée par marché, calendrier et quota mensuel.")
     else:
         print("NON CONFIGURÉ — The Odds API")
 
