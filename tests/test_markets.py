@@ -1,6 +1,6 @@
 import pytest
 
-from ub200_intelligence.markets import derive_markets, screen_value
+from ub200_intelligence.markets import derive_markets, model_shortlist, screen_value
 
 
 def test_market_probabilities_sum_and_cover_multiple_families():
@@ -32,3 +32,12 @@ def test_value_screen_requires_real_odds_and_limits_correlated_family_count():
 def test_invalid_matrix_rejected():
     with pytest.raises(ValueError):
         derive_markets([[0.4, 0.4], [0.1, 0.2]])
+
+
+
+def test_model_shortlist_selects_one_candidate_without_claiming_value():
+    rows = derive_markets([[0.10, 0.10, 0.05], [0.10, 0.20, 0.10], [0.05, 0.10, 0.20]])
+    selected = model_shortlist(rows, min_probability=0.60, max_probability=0.85)
+    assert len(selected) <= 1
+    assert all(0.60 <= item.probability <= 0.85 for item in selected)
+    assert all(item.offered_odds is None and item.expected_value is None for item in selected)
