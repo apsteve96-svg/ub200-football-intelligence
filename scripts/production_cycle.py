@@ -152,7 +152,7 @@ def main() -> int:
                 min_expected_value=0.03,
                 max_selections=5,
             ) if offered else []
-            shortlist = priced_shortlist or model_shortlist(market_rows)
+            shortlist = priced_shortlist if offered else model_shortlist(market_rows)
             if shortlist:
                 local_date = fixture.kickoff.astimezone(ZoneInfo("Africa/Porto-Novo")).date().isoformat()
                 daily_candidates.setdefault(local_date, []).extend(
