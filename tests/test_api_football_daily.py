@@ -111,7 +111,8 @@ def test_api_football_daily_sync_maps_all_odds_markets_and_injuries(tmp_path):
     assert result["fixtures_api_matched"] == 1
     assert result["odds_events"] == 1
     assert result["odds_pages"] == 2
-    assert result["odds_events_matched"] == 1
+    assert result["odds_events_with_fixture_info"] == 1
+    assert result["odds_matches_local"] == 1
     assert result["odds_saved"] == 10
     assert result["injury_reports_matched"] == 1
     assert result["injury_saved"] == 1
@@ -130,6 +131,7 @@ def test_api_football_daily_sync_maps_all_odds_markets_and_injuries(tmp_path):
     )
     assert evidence["fd:arsenal"][0]["details"]["player_name"] == "Player A"
     assert evidence["fd:arsenal"][0]["details"]["competition"] == "PL"
+    assert evidence["fd:arsenal"][0]["confidence"] == 0.6
 
 
 def test_api_football_daily_sync_caches_all_pages_and_injuries(tmp_path):
