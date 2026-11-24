@@ -158,14 +158,14 @@ def sync_competition(
     season = today.year
     fixtures, fixtures_cached, fixtures_retrieved_at = _cached(
         store, f"fixtures:{competition}:{season}:{today.isoformat()}",
-        5.5,
+        20.0,
         lambda: client.fixtures(
             competition, season=season, date_from=today, date_to=date_to
         ),
     )
     injuries, injuries_cached, injuries_retrieved_at = _cached(
         store, f"injuries:{competition}:{season}:{today.isoformat()}",
-        5.5,
+        20.0,
         lambda: client.injuries(competition, season=season),
     )
     standings, standings_cached, standings_retrieved_at = _cached(
@@ -198,70 +198,78 @@ def sync_competition(
     standing_rows = _standings(standings, competition, season)
     standings_saved = store.upsert_standings(standing_rows) if standing_rows and not standings_cached else 0
 
-    # Enrich only the next fixture's two teams per competition to keep free-tier quota bounded.
+    # Enrich the teams from the first four upcoming fixtures (max eight teams
+    # per league/day), keeping the free-tier request budget predictable.
     local_fixtures = store.upcoming_fixtures(
-        competition, after=datetime.now(timezone.utc), limit=1
+        competition, after=datetime.now(timezone.utc), limit=4
     )
-    local_fixture = local_fixtures[0] if local_fixtures else None
-    api_fixture = None
-    if local_fixture:
+    local_by_name = {_norm(name): team_id for team_id, name in local_teams.items()}
+    teams_to_enrich: dict[int, tuple[str, str]] = {}
+    for local_fixture in local_fixtures:
         local_home = _norm(local_fixture.home_team_name or "")
         local_away = _norm(local_fixture.away_team_name or "")
         for item in fixtures:
-            teams = item.get("teams") or {}
-            home = teams.get("home") or {}
-            away = teams.get("away") or {}
-            if _norm(str(home.get("name") or "")) == local_home and _norm(str(away.get("name") or "")) == local_away:
-                api_fixture = item
-                break
+            api_fixture = item.get("fixture") or {}
+            api_teams = item.get("teams") or {}
+            home = api_teams.get("home") or {}
+            away = api_teams.get("away") or {}
+            if _norm(str(home.get("name") or "")) != local_home:
+                continue
+            if _norm(str(away.get("name") or "")) != local_away:
+                continue
+            try:
+                api_kickoff = datetime.fromisoformat(
+                    str(api_fixture.get("date") or "").replace("Z", "+00:00")
+                )
+                if abs((api_kickoff - local_fixture.kickoff).total_seconds()) > 12 * 3600:
+                    continue
+            except (TypeError, ValueError):
+                continue
+            for side in ("home", "away"):
+                team = api_teams.get(side) or {}
+                api_team_id = team.get("id")
+                team_name = str(team.get("name") or "")
+                local_team_id = local_by_name.get(_norm(team_name))
+                if api_team_id and local_team_id:
+                    teams_to_enrich[int(api_team_id)] = (local_team_id, team_name)
+            break
 
-    external_team_stats: dict[str, dict[str, float]] = {}
+    external_team_stats: dict[str, dict[str, float | None]] = {}
     stats_saved = 0
     team_stats_errors: list[str] = []
-    if api_fixture:
-        teams = api_fixture.get("teams") or {}
-        for side in ("home", "away"):
-            team = teams.get(side) or {}
-            api_team_id = team.get("id")
-            team_name = str(team.get("name") or "")
-            local_team_id = next(
-                (team_id for team_id, name in local_teams.items() if _norm(name) == _norm(team_name)),
-                None,
+    for api_team_id, (local_team_id, team_name) in teams_to_enrich.items():
+        resource_key = f"team-stats:{competition}:{season}:{api_team_id}"
+        try:
+            team_payload, cached, team_retrieved_at = _cached(
+                store, resource_key, 20.0,
+                lambda team_id=api_team_id: client.team_statistics(
+                    competition, season=season, team_id=team_id
+                ),
             )
-            if not api_team_id or not local_team_id:
-                continue
-            resource_key = f"team-stats:{competition}:{season}:{api_team_id}"
-            try:
-                team_payload, cached, team_retrieved_at = _cached(
-                    store, resource_key, 20.0,
-                    lambda team_id=int(api_team_id): client.team_statistics(
-                        competition, season=season, team_id=team_id
-                    ),
-                )
-            except APIFootballError as exc:
-                team_stats_errors.append(f"{team_name}: {type(exc).__name__}")
-                continue
-            if not team_payload:
-                continue
-            root = team_payload[0]
-            statistics = root.get("statistics") or {}
-            played = (statistics.get("fixtures") or {}).get("played") or {}
-            window_matches = int(played.get("total") or 0)
-            if not cached:
-                stats_saved += store.upsert_team_stat_snapshots([{
-                    "team_id": local_team_id,
-                    "team_name": team_name,
-                    "competition_id": competition,
-                    "as_of_utc": team_retrieved_at,
-                    "window_matches": window_matches,
-                    "stats": statistics,
-                }])
-            external_team_stats[local_team_id] = {
-                "home_goals_for": _goal_average(statistics, "for", "home"),
-                "home_goals_against": _goal_average(statistics, "against", "home"),
-                "away_goals_for": _goal_average(statistics, "for", "away"),
-                "away_goals_against": _goal_average(statistics, "against", "away"),
-            }
+        except APIFootballError as exc:
+            team_stats_errors.append(f"{team_name}: {type(exc).__name__}")
+            continue
+        if not team_payload:
+            continue
+        root = team_payload[0]
+        statistics = root.get("statistics") or {}
+        played = (statistics.get("fixtures") or {}).get("played") or {}
+        window_matches = int(played.get("total") or 0)
+        if not cached:
+            stats_saved += store.upsert_team_stat_snapshots([{
+                "team_id": local_team_id,
+                "team_name": team_name,
+                "competition_id": competition,
+                "as_of_utc": team_retrieved_at,
+                "window_matches": window_matches,
+                "stats": statistics,
+            }])
+        external_team_stats[local_team_id] = {
+            "home_goals_for": _goal_average(statistics, "for", "home"),
+            "home_goals_against": _goal_average(statistics, "against", "home"),
+            "away_goals_for": _goal_average(statistics, "for", "away"),
+            "away_goals_against": _goal_average(statistics, "against", "away"),
+        }
 
     return {
         "fixtures": len(fixtures),
