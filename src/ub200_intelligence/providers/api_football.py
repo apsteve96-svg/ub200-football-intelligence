@@ -28,6 +28,7 @@ class APIFootballPayload:
     data: list[dict[str, Any]]
     retrieved_at: str
     requests_remaining: str | None = None
+    paging: dict[str, Any] | None = None
 
 
 class APIFootballClient:
@@ -108,6 +109,7 @@ class APIFootballClient:
             data=rows,
             retrieved_at=datetime.now(timezone.utc).isoformat(),
             requests_remaining=self.requests_remaining,
+            paging=payload.get("paging") if isinstance(payload, dict) else None,
         )
 
     def season_allowed(self, season: int) -> bool:
@@ -154,6 +156,13 @@ class APIFootballClient:
             raise ValueError(f"Unsupported competition: {competition}")
         return self._get("teams/statistics", {
             "league": league, "season": season, "team": team_id,
+        })
+
+    def injuries_by_date(self, match_date: date) -> APIFootballPayload:
+        """Fetch reported player unavailability for fixtures on one date across leagues."""
+        return self._get("injuries", {
+            "date": match_date.isoformat(),
+            "timezone": "Africa/Porto-Novo",
         })
 
     def odds_by_date(self, match_date: date, *, page: int = 1) -> APIFootballPayload:
