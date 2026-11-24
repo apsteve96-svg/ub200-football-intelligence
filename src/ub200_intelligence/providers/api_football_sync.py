@@ -203,29 +203,43 @@ def sync_competition(
             "cache": {"league_info": league_cached},
         }
     coverage = selected_season.get("coverage") or {}
-    fixtures, fixtures_cached, fixtures_retrieved_at = _cached(
-        store, f"fixtures:{competition}:{season}:{today.isoformat()}",
-        20.0,
-        lambda: client.fixtures(
-            competition, season=season, date_from=today, date_to=date_to
-        ),
-    )
-    if (coverage.get("injuries") is False):
+    provider_errors: list[str] = []
+    try:
+        fixtures, fixtures_cached, fixtures_retrieved_at = _cached(
+            store, f"fixtures:{competition}:{season}:{today.isoformat()}",
+            20.0,
+            lambda: client.fixtures(
+                competition, season=season, date_from=today, date_to=date_to
+            ),
+        )
+    except APIFootballError as exc:
+        fixtures, fixtures_cached, fixtures_retrieved_at = [], False, datetime.now(timezone.utc).isoformat()
+        provider_errors.append(f"fixtures: {exc}")
+
+    if coverage.get("injuries") is False:
         injuries, injuries_cached, injuries_retrieved_at = [], True, league_retrieved_at
     else:
-        injuries, injuries_cached, injuries_retrieved_at = _cached(
-            store, f"injuries:{competition}:{season}:{today.isoformat()}",
-            20.0,
-            lambda: client.injuries(competition, season=season),
-        )
+        try:
+            injuries, injuries_cached, injuries_retrieved_at = _cached(
+                store, f"injuries:{competition}:{season}:{today.isoformat()}",
+                20.0,
+                lambda: client.injuries(competition, season=season),
+            )
+        except APIFootballError as exc:
+            injuries, injuries_cached, injuries_retrieved_at = [], False, datetime.now(timezone.utc).isoformat()
+            provider_errors.append(f"injuries: {exc}")
     if coverage.get("standings") is False:
         standings, standings_cached, standings_retrieved_at = [], True, league_retrieved_at
     else:
-        standings, standings_cached, standings_retrieved_at = _cached(
-            store, f"standings:{competition}:{season}",
-            20.0,
-            lambda: client.standings(competition, season=season),
-        )
+        try:
+            standings, standings_cached, standings_retrieved_at = _cached(
+                store, f"standings:{competition}:{season}",
+                20.0,
+                lambda: client.standings(competition, season=season),
+            )
+        except APIFootballError as exc:
+            standings, standings_cached, standings_retrieved_at = [], False, datetime.now(timezone.utc).isoformat()
+            provider_errors.append(f"standings: {exc}")
 
     injury_retrieved_at = datetime.fromisoformat(injuries_retrieved_at)
     if injury_retrieved_at.tzinfo is None:
@@ -332,6 +346,7 @@ def sync_competition(
         "standings_saved": standings_saved,
         "team_stats_saved": stats_saved,
         "team_stats_errors": team_stats_errors,
+        "provider_errors": provider_errors,
         "external_team_stats": external_team_stats,
         "cache": {
             "league_info": league_cached,
