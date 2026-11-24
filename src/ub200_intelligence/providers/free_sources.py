@@ -119,6 +119,24 @@ class SportmonksClient(_JSONClient):
             params={"api_token": self.api_key, "include": include},
         )
 
+    def fixtures_between(
+        self, date_from: str, date_to: str, *, league_ids: list[int],
+        include: str = "participants;sidelined;statistics",
+    ) -> ProviderPayload:
+        if not league_ids or any(int(item) <= 0 for item in league_ids):
+            raise ValueError("positive league_ids are required")
+        if date_to < date_from:
+            raise ValueError("date_to must not precede date_from")
+        return self._get(
+            f"fixtures/between/{date_from}/{date_to}",
+            params={
+                "api_token": self.api_key,
+                "filters": "fixtureLeagues:" + ",".join(str(int(item)) for item in league_ids),
+                "include": include,
+                "per_page": 100,
+            },
+        )
+
     def team(self, team_id: int, *, include: str = "sidelined;statistics") -> ProviderPayload:
         if team_id <= 0:
             raise ValueError("team_id must be positive")
