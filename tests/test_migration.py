@@ -29,7 +29,7 @@ def test_import_lassiprono_matches_and_standings_only(tmp_path):
         """)
     store = SQLiteStore(tmp_path / "new.db")
     result = import_lassiprono(source, store)
-    assert result == {"matches": 1, "standings": 1, "market_snapshots": 0, "news_evidence": 0, "advanced_stats": 0, "team_stat_snapshots": 0}
+    assert result == {"matches": 1, "standings": 1, "market_snapshots": 0, "news_evidence": 0, "advanced_stats": 0, "team_stat_snapshots": 0, "legacy_archive_records": 0}
     assert store.count_matches("PL") == 1
     assert store.list_teams() == {"fd:1": "Arsenal", "fd:2": "Chelsea"}
     with store.connect() as con:
@@ -73,6 +73,16 @@ def test_import_pronos_engine_preserves_provider_prefix(tmp_path):
           link TEXT, team_id INTEGER, team TEXT, player TEXT, status TEXT,
           severity INTEGER, method TEXT
         );
+        CREATE TABLE match_features (match_id TEXT PRIMARY KEY, form REAL, feature_quality REAL);
+        INSERT INTO match_features VALUES ('fd:55', 0.72, 0.91);
+        CREATE TABLE predictions (ts REAL, match_id TEXT, p_h REAL, p_d REAL, p_a REAL);
+        INSERT INTO predictions VALUES (1793905200, 'fd:55', 0.5, 0.25, 0.25);
+        CREATE TABLE picks (ts REAL, match_id TEXT, market TEXT, outcome TEXT, odds REAL);
+        INSERT INTO picks VALUES (1793905200, 'fd:55', '1X2', 'H', 2.1);
+        CREATE TABLE evals (match_id TEXT, ts REAL, w INTEGER);
+        INSERT INTO evals VALUES ('fd:55', 1793905200, 1);
+        CREATE TABLE tips (match_id TEXT, kind TEXT, tip TEXT, prob REAL);
+        INSERT INTO tips VALUES ('fd:55', '1X2', 'Home win', 0.5);
         INSERT INTO news VALUES (
           'legacy-news-2',1793905200,1793900000,'GoogleActus',
           'Arsenal reported injury update','https://example.test/legacy-news',
@@ -99,7 +109,7 @@ def test_import_pronos_engine_preserves_provider_prefix(tmp_path):
     store = SQLiteStore(tmp_path / "new.db")
     result = import_pronos_engine(source, store)
     assert import_pronos_engine(source, store) == result
-    assert result == {"matches": 1, "standings": 0, "market_snapshots": 1, "news_evidence": 2, "advanced_stats": 1, "team_stat_snapshots": 1}
+    assert result == {"matches": 1, "standings": 0, "market_snapshots": 1, "news_evidence": 2, "advanced_stats": 1, "team_stat_snapshots": 1, "legacy_archive_records": 5}
     with store.connect() as con:
         row = con.execute("SELECT match_id, home_team_id FROM matches").fetchone()
     assert row["match_id"] == "fd:55"
@@ -110,6 +120,11 @@ def test_import_pronos_engine_preserves_provider_prefix(tmp_path):
         news = con.execute("SELECT subject_id, status, source_name FROM evidence WHERE source_name='BBC Sport'").fetchone()
         assert tuple(news) == ("fd:1", "reported", "BBC Sport")
         assert con.execute("SELECT COUNT(*) FROM evidence").fetchone()[0] == 2
+        assert con.execute("SELECT COUNT(*) FROM legacy_archive_records").fetchone()[0] == 5
+        archived = con.execute(
+            "SELECT payload_json FROM legacy_archive_records WHERE dataset='match_features'"
+        ).fetchone()[0]
+        assert '"feature_quality": 0.91' in archived
         legacy_news = con.execute(
             "SELECT details_json FROM evidence WHERE source_name='GoogleActus'"
         ).fetchone()[0]
