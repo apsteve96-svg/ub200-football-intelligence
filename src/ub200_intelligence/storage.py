@@ -672,6 +672,13 @@ class SQLiteStore:
         """Claim an idempotent publication; sent/unknown/pending posts are never duplicated."""
         now = datetime.now(timezone.utc).isoformat()
         with self.connect() as con:
+            day_row = con.execute(
+                "SELECT status FROM publication_log WHERE channel_id=? AND publication_date=? "
+                "AND status IN ('sent','pending','unknown') LIMIT 1",
+                (channel_id, publication_date),
+            ).fetchone()
+            if day_row:
+                return False
             row = con.execute(
                 "SELECT status FROM publication_log WHERE publication_id=?",
                 (publication_id,),
