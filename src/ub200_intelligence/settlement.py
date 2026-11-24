@@ -5,7 +5,6 @@ when a real decimal bookmaker price was captured before kickoff.
 """
 from __future__ import annotations
 
-from collections import defaultdict
 from typing import Any
 
 from .storage import SQLiteStore
