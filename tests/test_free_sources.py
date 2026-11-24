@@ -87,3 +87,13 @@ def test_sportmonks_fixture_window_filters_supported_leagues_and_includes_absenc
     assert s.calls[0][0].endswith("/fixtures/between/2026-11-24/2026-12-08")
     assert s.calls[0][1]["params"]["filters"] == "fixtureLeagues:8,82"
     assert s.calls[0][1]["params"]["include"] == "participants;sidelined;statistics"
+
+
+
+def test_sportmonks_team_current_sidelined_and_statistics_filter():
+    s = Session({"data": {"id": 503, "sidelined": [], "statistics": []}})
+    SportmonksClient("secret", session=s).team(503, season_id=2026)
+    assert s.calls[0][0].endswith("/teams/503")
+    assert s.calls[0][1]["params"]["filters"] == "teamStatisticSeasons:2026"
+    assert "sidelined.player" in s.calls[0][1]["params"]["include"]
+    assert "statistics.details.type" in s.calls[0][1]["params"]["include"]
