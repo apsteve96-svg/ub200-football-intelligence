@@ -42,8 +42,10 @@ Le workflow `UB200 scheduled football intelligence cycle` est installé :
 - collecte réelle de PL, PD, SA, BL1 et FL1 via football-data.org ;
 - collecte RSS et association prudente des titres aux équipes ;
 - stockage SQLite persistant entre exécutions via cache GitHub ;
-- export d'un instantané de base en artefact GitHub (14 jours) ;
-- analyse statistique lorsque l'historique minimum est disponible ;
+- export d'un instantané de base en artefact GitHub (90 jours) ;
+- analyse statistique de toutes les rencontres à venir présentes dans la fenêtre collectée (jusqu'à 100 par compétition et par cycle), lorsque l'historique minimum est disponible ;
+- règlement idempotent des sélections dès que le score final officiel est disponible ;
+- bilan de réussite par marché ; ROI calculé uniquement sur les sélections disposant d'une cote bookmaker réellement capturée avant le match ;
 - aucune publication Telegram automatique.
 
 Première exécution réelle réussie le 24 novembre 2026 :
@@ -57,11 +59,12 @@ Ces probabilités sont des sorties du modèle courant, pas une preuve de rentabi
 
 ## Conditions de mise en publication
 
-La publication reste désactivée dans `config/ub200.json`. Ne pas l'activer tant que :
+La publication reste désactivée dans `config/ub200.json`. Le workflow de vérification attend un secret GitHub nommé `BOT_TOKEN` (injecté dans le processus sous `TELEGRAM_BOT_TOKEN`). Ne pas activer la publication tant que :
 1. `BOT_TOKEN` n'est pas valide et que le bot n'est pas administrateur du canal avec le droit de publier ;
 2. la base historique locale de Pronos Engine/LassiProno n'a pas été migrée et contrôlée ;
 3. les performances hors échantillon et la calibration du modèle n'ont pas été évaluées ;
-4. l'anti-doublon, les limites quotidiennes, la reprise après incident et les mentions de jeu responsable n'ont pas été testés.
+4. les cotes bookmaker ne sont pas réellement disponibles et horodatées si une communication de valeur/ROI est envisagée ;
+5. l'anti-doublon, les limites quotidiennes, la reprise après incident et les mentions de jeu responsable n'ont pas été testés.
 
 La réussite de la CI ne signifie pas que Telegram fonctionne. L'ingestion football fonctionne ; la publication reste bloquée par le token Telegram invalide et les critères de validation du modèle.
 
@@ -72,3 +75,18 @@ Le propriétaire indique avoir remplacé le secret GitHub Actions `BOT_TOKEN`. C
 ## Import de l'historique local
 
 La base historique LassiProno/Pronos Engine doit être transmise comme fichier SQLite à part, jamais commitée dans Git. Sur Android/Termux, retrouver d'abord le fichier avec `find ~ -type f -name 'pronos.db' -o -name 'football.db'`. Pour l'envoyer dans ChatGPT, sélectionner le fichier depuis le bouton + de la conversation. Si la taille empêche l'envoi, créer une copie compressée avec `gzip -k /chemin/vers/pronos.db` et joindre le fichier `.gz`. Conserver l'original intact. Après réception, contrôler l'intégrité SQLite et le schéma avant toute migration.
+
+
+## Règlement et métriques des sélections
+
+Le module `ub200_intelligence.settlement` compare les sélections enregistrées aux scores finaux issus de la collecte officielle. Le règlement est idempotent : une sélection déjà réglée n'est pas comptée une seconde fois. Les marchés actuellement pris en charge sont 1X2, double chance, BTTS, totaux de buts, buts par équipe et combinaisons codées dans le moteur. Un marché inconnu reste non réglé au lieu d'être interprété arbitrairement.
+
+Le taux de réussite peut inclure les sélections « modèle seul » sans cote. Le profit et le ROI sont strictement calculés sur les seules sélections dont `offered_odds` contient une cote bookmaker décimale réelle capturée avant le coup d'envoi. Si aucune cote n'est présente, le ROI est non calculable ; les cotes justes théoriques du modèle ne sont jamais utilisées comme prix de pari.
+
+## Limites persistantes connues
+
+- Le cache GitHub Actions est une persistance glissante, pas une sauvegarde durable garantie ; les artefacts expirent après 90 jours.
+- L'intégration réelle des cotes bookmaker n'est pas activée dans le cycle de production. Le catalogue The Odds API ne prouve pas que les marchés football sont disponibles dans le forfait du compte.
+- Les statistiques avancées (corners, cartons, tirs, xG fournisseur) ne sont pas créées artificiellement ; elles restent absentes tant qu'un fournisseur autorisé ne les retourne pas.
+- L'ancien archive SQLite de 7 008 matchs n'est pas présente dans la base de production observée (compteur `legacy_archive_records=0`). Elle doit être importée à partir du fichier original avant de revendiquer la conservation de cet historique.
+- Le Bot API Telegram n'est pas opérationnel tant que le secret GitHub `BOT_TOKEN` n'a pas passé `getMe` et les contrôles de droits du canal.
