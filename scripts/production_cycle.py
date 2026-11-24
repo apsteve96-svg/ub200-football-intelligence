@@ -17,6 +17,7 @@ from ub200_intelligence.markets import derive_markets, model_shortlist
 from ub200_intelligence.providers.football_data import FootballDataClient, ProviderError
 from ub200_intelligence.providers.rss_news import RSSNewsCollector
 from ub200_intelligence.storage import SQLiteStore
+from ub200_intelligence.settlement import report_by_market, settle_pending
 
 
 COMPETITIONS = tuple(
@@ -66,27 +67,41 @@ def main() -> int:
     if corrected_dates:
         print(f"HISTORIQUE — {corrected_dates} dates de sélections réalignées sur les coups d'envoi locaux")
 
+    settlement = settle_pending(store)
+    print(
+        f"RÈGLEMENT — {settlement['newly_settled']} nouveaux résultats ; "
+        f"total={settlement['total_settled']} ; taux de réussite={settlement['hit_rate']:.1%} ; "
+        f"sélections avec cote réelle={settlement['priced_selections']} ; "
+        f"ROI calculable={settlement['roi_percent']:.1f}%"
+    )
+    if settlement["priced_selections"] == 0:
+        print("ROI — non calculable : aucune cote bookmaker réelle n'est enregistrée.")
+
     now = datetime.now(timezone.utc)
     engine = FootballAnalysisEngine(min_history=5, min_venue_history=3)
     ready = abstained = 0
-    daily_candidates: list[tuple[str, str, object]] = []
+    daily_candidates: dict[str, list[tuple[str, object]]] = {}
     for competition in COMPETITIONS:
-        fixture = store.next_fixture(competition, after=now)
-        if fixture is None:
-            continue
-        history = store.load_history(competition, before=fixture.kickoff)
-        try:
-            league_home, league_away = store.league_goal_averages(history)
-        except ValueError:
-            abstained += 1
-            print(f"ABSTENTION — {competition}: historique terminé insuffisant")
-            continue
-        result = engine.analyze(
-            fixture, history,
-            league_home_goals=league_home,
-            league_away_goals=league_away,
-        )
-        if result.ready:
+        fixtures = store.upcoming_fixtures(competition, after=now, limit=100)
+        print(f"FENÊTRE — {competition}: {len(fixtures)} rencontres à analyser")
+        for fixture in fixtures:
+            history = store.load_history(competition, before=fixture.kickoff)
+            try:
+                league_home, league_away = store.league_goal_averages(history)
+            except ValueError:
+                abstained += 1
+                print(f"ABSTENTION — {competition} / {fixture.match_id}: historique terminé insuffisant")
+                continue
+            result = engine.analyze(
+                fixture, history,
+                league_home_goals=league_home,
+                league_away_goals=league_away,
+            )
+            if not result.ready:
+                abstained += 1
+                print(f"ABSTENTION — {competition} / {fixture.match_id}: {','.join(result.reasons)}")
+                continue
+
             ready += 1
             p = result.probabilities
             generated_at = now.isoformat()
@@ -109,35 +124,41 @@ def main() -> int:
             )
             shortlist = model_shortlist(market_rows)
             if shortlist:
-                match_date = fixture.kickoff.astimezone(ZoneInfo("Africa/Porto-Novo")).date().isoformat()
-                daily_candidates.append((match_date, fixture.match_id, shortlist[0]))
+                local_date = fixture.kickoff.astimezone(ZoneInfo("Africa/Porto-Novo")).date().isoformat()
+                daily_candidates.setdefault(local_date, []).append((fixture.match_id, shortlist[0]))
             print(
                 f"ANALYSE PRÊTE — {competition}: {fixture.home_team_name} - "
                 f"{fixture.away_team_name}; 1X2={p.home_win:.3f}/{p.draw:.3f}/{p.away_win:.3f}; "
                 f"{stored_markets} probabilités multi-marchés sauvegardées"
             )
-        else:
-            abstained += 1
-            print(f"ABSTENTION — {competition}: {','.join(result.reasons)}")
 
-    for selection_date, match_id, selection in daily_candidates[:5]:
-        store.upsert_daily_selections(
-            selection_date,
-            match_id,
-            "dixon-coles-multimarket-v1",
-            now.isoformat(),
-            [selection],
-        )
+    for selection_date, candidates in sorted(daily_candidates.items()):
+        candidates.sort(key=lambda pair: pair[1].probability, reverse=True)
+        for match_id, selection in candidates[:5]:
+            store.upsert_daily_selections(
+                selection_date,
+                match_id,
+                "dixon-coles-multimarket-v1",
+                now.isoformat(),
+                [selection],
+            )
+            print(
+                f"SELECTION STATISTIQUE — {selection_date} — {match_id}: {selection.market} / "
+                f"{selection.selection}; p={selection.probability:.1%}; "
+                f"cote juste théorique={selection.fair_odds:.2f}; cote bookmaker indisponible"
+            )
+
+    for row in report_by_market(store):
         print(
-            f"SELECTION STATISTIQUE — {selection_date} — {match_id}: {selection.market} / "
-            f"{selection.selection}; p={selection.probability:.1%}; "
-            f"cote juste théorique={selection.fair_odds:.2f}; cote bookmaker indisponible"
+            f"PERFORMANCE MARCHÉ — {row['market']}: {row['wins']}/{row['settled']} "
+            f"({row['hit_rate']:.1%}) ; cotes réelles={row['priced']} ; "
+            f"profit={row['profit_units']:.2f} unités"
         )
 
     counts = store.summary_counts()
     print("BILAN BASE : " + " | ".join(f"{k}={v}" for k, v in counts.items()))
     print(f"ANALYSES : {ready} prêtes ; {abstained} abstentions")
-    print(f"SHORTLIST : {min(len(daily_candidates), 5)} candidats statistiques sur les prochains matchs ; objectif 3 à 5 si les seuils le permettent")
+    print(f"SHORTLIST : {sum(min(len(items), 5) for items in daily_candidates.values())} candidats statistiques au maximum par date locale ; abstention si les seuils ne sont pas atteints")
     print("MARCHÉS : probabilités et cotes théoriques sauvegardées ; aucune cote bookmaker n'est supposée.")
     print("PUBLICATION : désactivée tant que le Bot API Telegram n'est pas authentifié et autorisé.")
     if not succeeded:
