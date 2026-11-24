@@ -140,6 +140,20 @@ CREATE TABLE IF NOT EXISTS daily_selections (
     status TEXT NOT NULL,
     PRIMARY KEY (selection_date, match_id, model_version, market, selection)
 );
+CREATE TABLE IF NOT EXISTS selection_settlements (
+    selection_date TEXT NOT NULL,
+    match_id TEXT NOT NULL,
+    model_version TEXT NOT NULL,
+    market TEXT NOT NULL,
+    selection TEXT NOT NULL,
+    outcome TEXT NOT NULL,
+    home_score INTEGER NOT NULL,
+    away_score INTEGER NOT NULL,
+    settled_at TEXT NOT NULL,
+    offered_odds REAL,
+    profit_units REAL,
+    PRIMARY KEY (selection_date, match_id, model_version, market, selection)
+);
 CREATE TABLE IF NOT EXISTS legacy_archive_records (
     dataset TEXT NOT NULL,
     record_id TEXT NOT NULL,
@@ -565,7 +579,7 @@ class SQLiteStore:
         tables = (
             "matches", "teams", "standings", "evidence",
             "market_snapshots", "market_probabilities", "model_predictions", "daily_selections",
-            "advanced_stats", "team_stat_snapshots", "legacy_archive_records",
+            "advanced_stats", "team_stat_snapshots", "legacy_archive_records", "selection_settlements",
         )
         with self.connect() as con:
             return {
