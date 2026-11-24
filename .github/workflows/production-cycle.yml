@@ -20,13 +20,13 @@ jobs:
       FOOTBALL_DATA_API_KEY: ${{ secrets.FOOTBALL_DATA_API_KEY }}
       API_FOOTBALL_KEY: ${{ secrets.API_FOOTBALL_KEY }}
       SPORTMONKS_API_KEY: ${{ secrets.SPORTMONKS_API_KEY }}
+      THE_ODDS_API_KEY: ${{ secrets.THE_ODDS_API_KEY }}
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       TELEGRAM_BOT_TOKEN_LEGACY: ${{ secrets.BOT_TOKEN }}
       UB200_DB_PATH: data/ub200_intelligence.db
       UB200_HISTORY_DAYS: "365"
       UB200_FUTURE_DAYS: "14"
-      UB200_COMPETITIONS: PL,PD,SA,BL1,FL1
-      UB200_ENABLE_ODDS_COLLECTION: ${{ vars.UB200_ENABLE_ODDS_COLLECTION || 'false' }}
+      UB200_ENABLE_ODDS_COLLECTION: ${{ vars.UB200_ENABLE_ODDS_COLLECTION || 'true' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
