@@ -1,4 +1,5 @@
 name: UB200 production verification
+# Temporary Sportmonks sidelined/statistics probe
 
 on:
   workflow_dispatch:
