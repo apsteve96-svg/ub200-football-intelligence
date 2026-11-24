@@ -255,6 +255,24 @@ def main() -> int:
                     generated_at,
                     market_rows,
                 )
+                risk_evidence = store.recent_team_risk_evidence(
+                    [fixture.home_team_id, fixture.away_team_id],
+                    since=(datetime.now(timezone.utc) - timedelta(days=7)).isoformat(),
+                )
+                if risk_evidence:
+                    affected = ", ".join(
+                        sorted(
+                            match_labels.get(team_id, team_id)
+                            for team_id in risk_evidence
+                        )
+                    )
+                    abstained += 1
+                    print(
+                        f"ABSTENTION — {fixture.match_id}: indisponibilité/blessure "
+                        f"signalée récemment par RSS ({affected}); sélection suspendue "
+                        "jusqu'à corroboration."
+                    )
+                    continue
                 offered = odds_by_match.get(fixture.match_id, {})
                 priced_shortlist = screen_value(
                     market_rows, offered,
