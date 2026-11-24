@@ -46,6 +46,9 @@ def test_odds_api_normalizes_real_quotes_without_claiming_fair_probability():
     client = TheOddsAPIClient("not-logged", session=session)
     rows = client.get_snapshots("PL", [fixture], "2026-11-27T12:00:00+00:00")
     assert len(rows) == 5
+    assert client.events_received == 1
+    assert client.events_matched == 1
+    assert client.snapshots_generated == 5
     assert {row["market"] for row in rows} == {"1X2", "total_goals"}
     assert next(row for row in rows if row["selection"] == "1")["best_odds"] == 2.0
     assert all(row["fair_probability"] is None for row in rows)
