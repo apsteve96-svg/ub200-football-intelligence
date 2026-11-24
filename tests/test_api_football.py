@@ -71,3 +71,20 @@ def test_league_info_endpoint_uses_competition_id():
     assert result.data[0]["seasons"][0]["year"] == 2026
     assert session.calls[0][1]["params"] == {"id": 39}
     assert set(session.calls[0][1]["headers"]) == {"x-apisports-key"}
+
+
+
+def test_free_plan_error_learns_accessible_season_range():
+    message = "Free plans do not have access to this season, try from 2022 to 2024."
+    client = APIFootballClient(
+        "key",
+        session=Session({"response": [], "errors": {"plan": message}}),
+        min_interval_seconds=0,
+    )
+    with pytest.raises(APIFootballError):
+        client.fixtures(
+            "PL", season=2026,
+            date_from=date(2026, 11, 24), date_to=date(2026, 11, 30),
+        )
+    assert client.season_allowed(2024) is True
+    assert client.season_allowed(2026) is False
