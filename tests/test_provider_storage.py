@@ -212,3 +212,30 @@ def test_recent_team_risk_evidence_filters_fresh_reported_injuries_and_suspensio
     )
     assert [item["evidence_type"] for item in result["team-a"]] == ["injury"]
     assert result["team-a"][0]["details"]["title"] == "Player ruled out"
+
+
+
+def test_latest_market_odds_returns_newest_fresh_bookmaker_quote(tmp_path):
+    store = SQLiteStore(tmp_path / "odds-cache.db")
+    now = datetime.now(timezone.utc)
+    store.upsert_market_snapshots([
+        {
+            "match_id": "fd:1", "provider_event_id": "event-old",
+            "captured_at": (now - timedelta(hours=30)).isoformat(),
+            "market": "1X2", "selection": "1", "best_odds": 2.0,
+            "average_odds": 1.9, "bookmaker_count": 2,
+        },
+        {
+            "match_id": "fd:1", "provider_event_id": "event-new",
+            "captured_at": (now - timedelta(hours=1)).isoformat(),
+            "market": "1X2", "selection": "1", "best_odds": 2.2,
+            "average_odds": 2.1, "bookmaker_count": 3,
+        },
+    ])
+    result = store.latest_market_odds(
+        ["fd:1"], since=(now - timedelta(hours=26)).isoformat()
+    )
+    assert result["fd:1"][("1X2", "1")] == 2.2
+    assert store.latest_market_odds(
+        ["fd:1"], since=now.isoformat()
+    ) == {}
