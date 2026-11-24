@@ -1,6 +1,13 @@
 name: UB200 scheduled football intelligence cycle
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/production-cycle.yml'
+      - 'scripts/production_cycle.py'
+      - 'src/ub200_intelligence/providers/**'
+      - 'src/ub200_intelligence/storage.py'
   workflow_dispatch:
   schedule:
     - cron: "47 */6 * * *"
