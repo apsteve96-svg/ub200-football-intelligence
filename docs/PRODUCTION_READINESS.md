@@ -36,7 +36,7 @@ Aucune valeur de secret ne doit être imprimée, commitée ou incluse dans les a
 
 ## Veille RSS et données football
 
-Le collecteur RSS récupère six sources : BBC Sport, Sky Sports, The Guardian, ESPN FC, The Athletic et Google News (recherche football/blessures). Le dernier cycle observé a collecté et archivé 351 articles, avec cinq éléments explicitement associés à des équipes. La base contenait alors 393 articles et 10 éléments de preuve.
+Le collecteur RSS récupère onze flux : BBC Sport, Sky Sports, The Guardian, ESPN FC, The Athletic, une recherche Google News générale et cinq recherches Google News propres à la Premier League, La Liga, Serie A, Bundesliga et Ligue 1. Le dernier cycle observé a collecté et archivé 601 articles, avec 45 éléments explicitement associés à des équipes. La base contenait alors 692 articles.
 
 Les articles, résumés, liens, dates et sources sont conservés dans `news_articles`. Les mentions RSS sont classées comme informations rapportées, jamais comme confirmation officielle. Le RSS sert à la veille éditoriale et à la corroboration ; il ne remplace pas les statistiques structurées ni les listes officielles d'indisponibilité.
 
@@ -52,15 +52,16 @@ Le cache de ces réponses est limité à 20 heures. Les statistiques d'équipe s
 
 ## Base et cycle récent
 
-Dernier cycle observé : run GitHub Actions `45495708704`.
+Dernier cycle observé : run GitHub Actions `45496731898`.
 
 - 1 826 matchs historiques enregistrés ;
 - 110 équipes ;
 - 351 articles RSS archivés pendant ce cycle ;
 - cinq compétitions demandées ;
-- football-data.org a rencontré HTTP 429 dès la première compétition ;
-- les analyses, le règlement et les nouvelles sélections ont été suspendus par sécurité ;
-- aucune publication n'a été envoyée.
+- les cinq compétitions ont été collectées via football-data.org ;
+- 108 prédictions statistiques ont été calculées et 42 sélections enregistrées pour les prochaines dates ;
+- API-Football n'a pas fourni de données de saison courante à cause de la restriction Free ;
+- aucune sélection n'était prévue aujourd'hui ou demain, donc aucun message n'a été envoyé.
 
 La base contient également les probabilités et sélections calculées lors de cycles antérieurs. Les 3 672 probabilités, 108 prédictions et 42 sélections visibles dans ce snapshot ne doivent pas être interprétées comme de nouvelles analyses du cycle en échec.
 
@@ -83,7 +84,7 @@ La configuration de publication est activée, avec un plafond configuré de troi
 4. enregistre un journal idempotent pour éviter les doublons ;
 5. ne publie qu'une sélection du jour ou du lendemain si la collecte est complète.
 
-En cas de timeout ambigu après `sendMessage`, l'état est marqué inconnu et le message n'est pas renvoyé automatiquement, afin d'éviter un doublon. À la dernière vérification disponible, le token Telegram renvoyait encore 401 ; aucune publication réelle n'est donc confirmée.
+En cas de timeout ambigu après `sendMessage`, l'état est marqué inconnu et le message n'est pas renvoyé automatiquement, afin d'éviter un doublon. La dernière vérification a testé séparément les deux secrets : `TELEGRAM_BOT_TOKEN` et `BOT_TOKEN` (ancien) renvoient tous deux HTTP 401 Unauthorized. Aucune publication réelle n'est confirmée.
 
 ## Metricool : portée réelle de la connexion
 
