@@ -315,5 +315,9 @@ def sync_api_football_matchday(
         "injury_evidence": len(evidence),
         "injury_saved": evidence_saved,
         "injury_error": injury_cache.get("error"),
-        "requests_remaining": getattr(client, "requests_remaining", None),
+        "requests_remaining": (
+            getattr(client, "requests_remaining", None)
+            or injury_cache.get("requests_remaining")
+            or odds_cache.get("requests_remaining")
+        ),
     }
