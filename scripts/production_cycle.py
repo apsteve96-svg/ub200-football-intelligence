@@ -16,6 +16,8 @@ from ub200_intelligence.engine import FootballAnalysisEngine
 from ub200_intelligence.markets import derive_markets, model_shortlist, screen_value
 from ub200_intelligence.providers.football_data import FootballDataClient, ProviderError
 from ub200_intelligence.providers.odds_api import TheOddsAPIClient
+from ub200_intelligence.providers.api_football import APIFootballClient, APIFootballError
+from ub200_intelligence.providers.api_football_sync import sync_competition
 from ub200_intelligence.providers.rss_news import RSSNewsCollector
 from ub200_intelligence.storage import SQLiteStore
 from ub200_intelligence.settlement import report_by_market, settle_pending
@@ -64,6 +66,31 @@ def main() -> int:
     evidence = collector.to_evidence(articles, team_names=store.list_teams())
     evidence_count = store.upsert_evidence(evidence)
     print(f"RSS — {len(articles)} articles collectés, {evidence_count} éléments associés à des équipes")
+
+    api_team_stats: dict[str, dict[str, dict[str, float | None]]] = {}
+    if os.getenv("API_FOOTBALL_KEY", "").strip():
+        try:
+            api_client = APIFootballClient()
+            for competition in COMPETITIONS:
+                try:
+                    synced = sync_competition(
+                        store, api_client, competition,
+                        today=today, date_to=date_to,
+                    )
+                    api_team_stats[competition] = synced["external_team_stats"]
+                    print(
+                        f"API-FOOTBALL — {competition}: "
+                        f"{synced['injuries']} indisponibilités enregistrées ; "
+                        f"{synced['standings_saved']} lignes de classement ; "
+                        f"{synced['team_stats_saved']} instantanés statistiques ; "
+                        f"fixtures={synced['fixtures']} ; cache={synced['cache']}"
+                    )
+                except APIFootballError as exc:
+                    print(f"API-FOOTBALL — {competition}: données non actualisées ({exc})")
+        except APIFootballError as exc:
+            print(f"API-FOOTBALL — clé présente mais fournisseur indisponible ({exc})")
+    else:
+        print("API-FOOTBALL — API_FOOTBALL_KEY absente ; enrichissement structuré ignoré.")
     corrected_dates = store.normalize_daily_selection_dates("Africa/Porto-Novo")
     if corrected_dates:
         print(f"HISTORIQUE — {corrected_dates} dates de sélections réalignées sur les coups d'envoi locaux")
@@ -123,6 +150,7 @@ def main() -> int:
                     fixture, history,
                     league_home_goals=league_home,
                     league_away_goals=league_away,
+                    external_team_stats=api_team_stats.get(competition, {}),
                 )
                 if not result.ready:
                     abstained += 1
