@@ -67,14 +67,16 @@ def settle_pending(store: SQLiteStore) -> dict[str, int | float]:
             outcome = "won" if result else "lost"
             odds = row["offered_odds"]
             profit = ((float(odds) - 1.0) if result else -1.0) if odds is not None else None
-            con.execute(
+            inserted = con.execute(
                 """INSERT OR IGNORE INTO selection_settlements
                    (selection_date,match_id,model_version,market,selection,outcome,
                     home_score,away_score,settled_at,offered_odds,profit_units)
                    VALUES (?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP,?,?)""",
                 (row["selection_date"],row["match_id"],row["model_version"],row["market"],
                  row["selection"],outcome,row["home_score"],row["away_score"],odds,profit),
-            )
+            ).rowcount
+            if inserted != 1:
+                continue
             con.execute(
                 """UPDATE daily_selections SET status=?
                    WHERE selection_date=? AND match_id=? AND model_version=? AND market=? AND selection=?""",
