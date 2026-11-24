@@ -76,3 +76,14 @@ def test_sportmonks_league_search_and_sidelined_fixture_include():
     client.fixture(123, include="participants;sidelined;statistics")
     assert s.calls[1][0].endswith("/fixtures/123")
     assert s.calls[1][1]["params"]["include"] == "participants;sidelined;statistics"
+
+
+
+def test_sportmonks_fixture_window_filters_supported_leagues_and_includes_absences():
+    s = Session({"data": []})
+    SportmonksClient("secret", session=s).fixtures_between(
+        "2026-11-24", "2026-12-08", league_ids=[8, 82]
+    )
+    assert s.calls[0][0].endswith("/fixtures/between/2026-11-24/2026-12-08")
+    assert s.calls[0][1]["params"]["filters"] == "fixtureLeagues:8,82"
+    assert s.calls[0][1]["params"]["include"] == "participants;sidelined;statistics"
