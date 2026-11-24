@@ -5,12 +5,11 @@ import os
 import sys
 
 from ub200_intelligence.providers.free_sources import (
-    ExternalProviderError,
     FootballDataIOClient,
     SportmonksClient,
     TheOddsAPIClient,
 )
-from ub200_intelligence.ai_writer import AIProviderError, MatchTextGenerator
+from ub200_intelligence.ai_writer import MatchTextGenerator
 
 
 def run(name, callback):
