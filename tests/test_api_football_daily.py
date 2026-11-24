@@ -116,6 +116,7 @@ def test_api_football_daily_sync_maps_all_odds_markets_and_injuries(tmp_path):
     assert result["odds_saved"] == 10
     assert result["injury_reports_matched"] == 1
     assert result["injury_saved"] == 1
+    assert result["requests_remaining"] == "77"
 
     prices = store.latest_market_odds(
         ["fd:456"], since=(now - timedelta(hours=26)).isoformat()
