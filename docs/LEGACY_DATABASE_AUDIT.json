@@ -1,0 +1,32 @@
+{
+  "source_file": "pronos.db",
+  "source_size_bytes": 51609600,
+  "source_integrity_check": "ok",
+  "sanitized_archive": "pronos_ub200_archive.sqlite3.gz",
+  "sanitized_archive_size_bytes": 3478638,
+  "sanitized_archive_sha256": "c2894b9803816b3431944a6fb7e6baf0492232853b87d86c60d7b0b41bba5445",
+  "sanitized_database_size_bytes": 35536896,
+  "removed_operational_tables": [
+    "api_log",
+    "cache",
+    "online_cache",
+    "kv"
+  ],
+  "archive_integrity_check": "ok",
+  "note": "Archive créée et vérifiée depuis la pièce jointe. Le connecteur GitHub disponible dans cette session ne propose pas de transfert de fichier binaire ; l'archive n'est donc pas encore présente dans le dépôt. Ne pas déclarer la base comme poussée avant vérification de son commit GitHub.",
+  "table_counts": {
+    "advanced_match_stats": 0,
+    "evals": 178,
+    "match_features": 7004,
+    "matches": 7008,
+    "news": 224,
+    "news_quarantine_20261018": 3,
+    "odds_events": 296,
+    "odds_snapshots": 4904,
+    "online_news": 0,
+    "picks": 47,
+    "predictions": 8,
+    "team_stats_daily": 0,
+    "tips": 519
+  }
+}
