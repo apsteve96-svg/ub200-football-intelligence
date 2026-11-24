@@ -6,6 +6,7 @@ All responses retain provider provenance; no RSS headline is promoted to a confi
 from __future__ import annotations
 
 import os
+import re
 import time
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
@@ -43,6 +44,8 @@ class APIFootballClient:
         self.timeout = timeout
         self.min_interval_seconds = min_interval_seconds
         self._last_request_at: float | None = None
+        self.allowed_season_min: int | None = None
+        self.allowed_season_max: int | None = None
         self.session = session or requests.Session()
         self.requests_remaining: str | None = None
 
@@ -78,6 +81,12 @@ class APIFootballClient:
             raise APIFootballError("API-Football returned invalid JSON") from exc
         errors = payload.get("errors") if isinstance(payload, dict) else None
         if errors:
+            # Remember provider-reported free-plan season restrictions to avoid repeated denied calls.
+            plan_message = str(errors.get("plan") or "") if isinstance(errors, dict) else ""
+            season_range = re.search(r"try from (\\d{4}) to (\\d{4})", plan_message, re.IGNORECASE)
+            if season_range:
+                self.allowed_season_min = int(season_range.group(1))
+                self.allowed_season_max = int(season_range.group(2))
             # Include only bounded non-secret diagnostic values; never expose auth/key fields.
             if isinstance(errors, dict):
                 safe = [
@@ -100,6 +109,11 @@ class APIFootballClient:
             retrieved_at=datetime.now(timezone.utc).isoformat(),
             requests_remaining=self.requests_remaining,
         )
+
+    def season_allowed(self, season: int) -> bool:
+        if self.allowed_season_min is None or self.allowed_season_max is None:
+            return True
+        return self.allowed_season_min <= season <= self.allowed_season_max
 
     def check_account(self) -> APIFootballPayload:
         return self._get("status")
