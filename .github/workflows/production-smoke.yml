@@ -32,3 +32,5 @@ jobs:
       - run: python -m pip install requests
       - name: Validate providers and Telegram channel (read-only)
         run: python scripts/production_smoke.py
+      - name: Probe optional free-tier data and Gemini services
+        run: python scripts/provider_smoke.py
