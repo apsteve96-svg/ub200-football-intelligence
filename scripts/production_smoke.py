@@ -53,10 +53,16 @@ def check_api_football() -> None:
     status = payload.get("response")
     if not isinstance(status, dict) or not status.get("account") or not status.get("subscription"):
         raise RuntimeError("API-Football : compte ou abonnement non confirmé par /status")
+    subscription = status["subscription"]
+    if subscription.get("active") is not True:
+        raise RuntimeError("API-Football : abonnement inactif selon /status")
     requests_info = status.get("requests") or {}
     used = requests_info.get("current")
     limit = requests_info.get("limit_day")
-    print(f"OK — API-Football : authentification validée ; appels consommés={used}/{limit}")
+    print(
+        f"OK — API-Football : compte actif ; plan={subscription.get('plan')}; "
+        f"fin={subscription.get('end')}; appels consommés={used}/{limit}"
+    )
 
 
 def check_telegram() -> None:
