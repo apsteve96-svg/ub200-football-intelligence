@@ -1,4 +1,4 @@
-"""Read-only production connectivity checks. Never prints credential values."""
+"""Live read-only production checks. Never print API credentials."""
 from __future__ import annotations
 
 import json
@@ -51,7 +51,6 @@ def check_telegram() -> None:
     expected = CONFIG["telegram"]["channel_url"].rstrip("/").split("/")[-1].lstrip("@")
     if username and username.lower() != expected.lower():
         raise RuntimeError("Telegram : le canal résolu ne correspond pas au canal UB200 configuré")
-
     membership = requests.get(
         f"{base}/getChatMember",
         params={"chat_id": chat_id, "user_id": bot["id"]},
@@ -64,32 +63,23 @@ def check_telegram() -> None:
         raise RuntimeError("Telegram : le bot doit être administrateur du canal")
     if member.get("can_post_messages") is not True:
         raise RuntimeError("Telegram : le bot n'a pas le droit can_post_messages")
-
     print(f"OK — Telegram : bot @{bot.get('username', 'sans_username')} authentifié")
     print("OK — Telegram : canal UB200 accessible")
-    print("OK — Telegram : bot administrateur avec droit de publication (aucun message envoyé)")
+    print("OK — Telegram : administrateur avec droit de publication (aucun message envoyé)")
 
 
 def main() -> int:
-    optional = (
-        "FOOTBALLDATA_IO_API",
-        "SPORTMONKS_API_KEY",
-        "ODDS_API_KEY",
-        "GEMINI_API_KEY",
-        "OPENAI_API_KEY",
-        "TELEGRAM_API_ID",
-        "TELEGRAM_API_HASH",
-    )
-    print("UB200 Nation — contrôle de connectivité sans publication")
-    for name in optional:
-        print(f"{'CONFIGURÉ' if os.getenv(name, '').strip() else 'ABSENT'} — {name}")
+    print("UB200 Nation — contrôles réels, lecture seule")
     try:
         check_football_data()
         check_telegram()
     except (RuntimeError, requests.RequestException, ValueError) as exc:
         print(f"ÉCHEC — {exc}", file=sys.stderr)
         return 1
-    print("SMOKE TEST RÉUSSI — aucune publication ni mise en jeu réelle effectuée")
+    for name in ("FOOTBALLDATA_IO_API", "SPORTMONKS_API_KEY", "THE_ODDS_API_KEY",
+                 "GEMINI_API_KEY", "OPENAI_API_KEY", "TELEGRAM_API_ID", "TELEGRAM_API_HASH"):
+        print(f"{'CONFIGURÉ' if os.getenv(name, '').strip() else 'ABSENT'} — {name}")
+    print("OK — contrôles principaux terminés ; aucune publication effectuée")
     return 0
 
 
