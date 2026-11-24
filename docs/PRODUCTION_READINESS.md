@@ -64,3 +64,11 @@ La publication reste désactivée dans `config/ub200.json`. Ne pas l'activer tan
 4. l'anti-doublon, les limites quotidiennes, la reprise après incident et les mentions de jeu responsable n'ont pas été testés.
 
 La réussite de la CI ne signifie pas que Telegram fonctionne. L'ingestion football fonctionne ; la publication reste bloquée par le token Telegram invalide et les critères de validation du modèle.
+
+## Vérification du nouveau token Telegram
+
+Le propriétaire indique avoir remplacé le secret GitHub Actions `BOT_TOKEN`. Cette nouvelle valeur n'est pas lisible par l'intégration GitHub ; elle doit être vérifiée par le prochain workflow `UB200 production verification` via `getMe`, puis par `getChat` et `getChatMember`. Tant que ce workflow n'a pas confirmé le bot et ses droits d'administration, la publication reste désactivée.
+
+## Import de l'historique local
+
+La base historique LassiProno/Pronos Engine doit être transmise comme fichier SQLite à part, jamais commitée dans Git. Sur Android/Termux, retrouver d'abord le fichier avec `find ~ -type f -name 'pronos.db' -o -name 'football.db'`. Pour l'envoyer dans ChatGPT, sélectionner le fichier depuis le bouton + de la conversation. Si la taille empêche l'envoi, créer une copie compressée avec `gzip -k /chemin/vers/pronos.db` et joindre le fichier `.gz`. Conserver l'original intact. Après réception, contrôler l'intégrité SQLite et le schéma avant toute migration.
