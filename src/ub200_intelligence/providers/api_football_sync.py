@@ -90,6 +90,7 @@ def _injuries(
     competition: str,
     local_teams: dict[str, str],
     retrieved_at: datetime,
+    competition_by_fixture: dict[str, str] | None = None,
 ) -> list[Evidence]:
     local_by_name = {_norm(name): team_id for team_id, name in local_teams.items()}
     output = []
@@ -102,11 +103,16 @@ def _injuries(
         team_name = str(team.get("name") or "")
         subject = local_by_name.get(_norm(team_name), f"apifootball:team:{team['id']}")
         reason = str(player.get("reason") or player.get("type") or "Indisponibilité signalée")
+        player_type = str(player.get("type") or "").lower()
         kind = EvidenceType.SUSPENSION if any(
             word in reason.lower() for word in ("suspend", "ban", "card")
         ) else EvidenceType.INJURY
+        fixture_id = str(fixture.get("id") or "unknown")
+        competition_for_fixture = (competition_by_fixture or {}).get(
+            fixture_id, competition
+        )
         evidence_id = (
-            f"apifootball:{competition}:{fixture.get('id', 'unknown')}:"
+            f"apifootball:{competition_for_fixture}:{fixture_id}:"
             f"{player['id']}:{_norm(reason)}"
         )
         output.append(Evidence(
@@ -119,7 +125,7 @@ def _injuries(
             published_at=None,
             retrieved_at=retrieved_at,
             valid_from=None,
-            confidence=0.9,
+            confidence=0.6 if "questionable" in player_type else 0.9,
             details={
                 "player_id": player["id"],
                 "player_name": player["name"],
@@ -127,8 +133,12 @@ def _injuries(
                 "reason": reason,
                 "availability_type": player.get("type"),
                 "fixture_id": fixture.get("id"),
-                "competition": competition,
-                "classification": "structured_provider_report",
+                "competition": competition_for_fixture,
+                "classification": (
+                    "questionable_provider_report"
+                    if "questionable" in player_type
+                    else "structured_provider_report"
+                ),
             },
         ))
     return output
