@@ -85,6 +85,12 @@ class APIFootballClient:
     def check_account(self) -> APIFootballPayload:
         return self._get("status")
 
+    def league_info(self, competition: str) -> APIFootballPayload:
+        league = LEAGUE_IDS.get(competition.upper())
+        if league is None:
+            raise ValueError(f"Unsupported competition: {competition}")
+        return self._get("leagues", {"id": league})
+
     def fixtures(self, competition: str, *, season: int, date_from: date, date_to: date) -> APIFootballPayload:
         league = LEAGUE_IDS.get(competition.upper())
         if league is None:
