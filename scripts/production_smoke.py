@@ -71,7 +71,15 @@ def check_telegram() -> None:
 
 
 def main() -> int:
-    optional = ("API_FOOTBALL_KEY", "ODDS_API_KEY", "GEMINI_API_KEY", "OPENAI_API_KEY")
+    optional = (
+        "FOOTBALLDATA_IO_API",
+        "SPORTMONKS_API_KEY",
+        "ODDS_API_KEY",
+        "GEMINI_API_KEY",
+        "OPENAI_API_KEY",
+        "TELEGRAM_API_ID",
+        "TELEGRAM_API_HASH",
+    )
     print("UB200 Nation — contrôle de connectivité sans publication")
     for name in optional:
         print(f"{'CONFIGURÉ' if os.getenv(name, '').strip() else 'ABSENT'} — {name}")
