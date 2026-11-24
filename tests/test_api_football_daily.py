@@ -177,3 +177,36 @@ def test_api_football_team_aliases_match_local_club_names(tmp_path):
     )
     assert matched.match_id == "fd:inter-leverkusen"
     assert _norm("Bayern Munich") == _norm("FC Bayern München")
+
+
+
+def test_suspended_api_football_errors_are_cached_and_not_retried_every_cycle(tmp_path):
+    from ub200_intelligence.providers.api_football import APIFootballError
+
+    class SuspendedClient:
+        def __init__(self):
+            self.calls = []
+        def fixtures_by_date(self, match_date):
+            self.calls.append("fixtures")
+            raise APIFootballError("Your account is suspended")
+        def odds_by_date(self, match_date, *, page=1):
+            self.calls.append(f"odds:{page}")
+            raise APIFootballError("Your account is suspended")
+        def injuries_by_date(self, match_date):
+            self.calls.append("injuries")
+            raise APIFootballError("Your account is suspended")
+
+    now = datetime(2026, 11, 24, 12, tzinfo=timezone.utc)
+    store = SQLiteStore(tmp_path / "suspended-api.db")
+    client = SuspendedClient()
+    first = sync_api_football_matchday(store, client, ["PL"], now=now)
+    second = sync_api_football_matchday(
+        store, client, ["PL"], now=now + timedelta(hours=6)
+    )
+    assert first["fixtures_error"] == "Your account is suspended"
+    assert first["odds_error"] == "Your account is suspended"
+    assert first["injury_error"] == "Your account is suspended"
+    assert second["fixtures_cached"] is True
+    assert second["odds_cached"] is True
+    assert second["injury_cached"] is True
+    assert client.calls == ["fixtures", "odds:1", "injuries"]
