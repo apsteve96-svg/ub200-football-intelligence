@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import time
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from typing import Any
@@ -36,16 +37,26 @@ class FootballDataClient:
 
     BASE_URL = "https://api.football-data.org/v4"
 
-    def __init__(self, api_key: str | None = None, *, timeout: float = 20.0, session: Any = None):
+    def __init__(self, api_key: str | None = None, *, timeout: float = 20.0, session: Any = None, min_interval_seconds: float = 6.2):
         self.api_key = (api_key if api_key is not None else os.getenv("FOOTBALL_DATA_API_KEY", "")).strip()
         if not self.api_key:
             raise ProviderError("FOOTBALL_DATA_API_KEY is not configured")
         if timeout <= 0:
             raise ValueError("timeout must be positive")
         self.timeout = timeout
+        if min_interval_seconds < 0:
+            raise ValueError("min_interval_seconds cannot be negative")
+        self.min_interval_seconds = min_interval_seconds
+        self._last_request_at: float | None = None
         self.session = session or requests.Session()
 
     def _get(self, path: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
+        if self._last_request_at is not None and self.min_interval_seconds:
+            elapsed = time.monotonic() - self._last_request_at
+            wait = self.min_interval_seconds - elapsed
+            if wait > 0:
+                time.sleep(wait)
+        self._last_request_at = time.monotonic()
         url = f"{self.BASE_URL}/{path.lstrip('/')}"
         try:
             response = self.session.get(
