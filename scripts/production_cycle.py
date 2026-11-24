@@ -7,10 +7,12 @@ from __future__ import annotations
 
 import os
 import sys
+from dataclasses import asdict
 from datetime import date, timedelta, datetime, timezone
 from pathlib import Path
 
 from ub200_intelligence.engine import FootballAnalysisEngine
+from ub200_intelligence.markets import derive_markets
 from ub200_intelligence.providers.football_data import FootballDataClient, ProviderError
 from ub200_intelligence.providers.rss_news import RSSNewsCollector
 from ub200_intelligence.storage import SQLiteStore
@@ -77,9 +79,28 @@ def main() -> int:
         if result.ready:
             ready += 1
             p = result.probabilities
+            generated_at = now.isoformat()
+            store.upsert_model_prediction(
+                fixture.match_id,
+                "dixon-coles-multimarket-v1",
+                generated_at,
+                result.expected_goals_home,
+                result.expected_goals_away,
+                asdict(p),
+            )
+            market_rows = derive_markets(
+                engine.poisson.score_matrix(result.expected_goals_home, result.expected_goals_away)
+            )
+            stored_markets = store.upsert_market_probabilities(
+                fixture.match_id,
+                "dixon-coles-multimarket-v1",
+                generated_at,
+                market_rows,
+            )
             print(
                 f"ANALYSE PRÊTE — {competition}: {fixture.home_team_name} - "
-                f"{fixture.away_team_name}; 1X2={p.home_win:.3f}/{p.draw:.3f}/{p.away_win:.3f}"
+                f"{fixture.away_team_name}; 1X2={p.home_win:.3f}/{p.draw:.3f}/{p.away_win:.3f}; "
+                f"{stored_markets} probabilités multi-marchés sauvegardées"
             )
         else:
             abstained += 1
@@ -88,7 +109,8 @@ def main() -> int:
     counts = store.summary_counts()
     print("BILAN BASE : " + " | ".join(f"{k}={v}" for k, v in counts.items()))
     print(f"ANALYSES : {ready} prêtes ; {abstained} abstentions")
-    print("PUBLICATION : désactivée ; aucune prédiction n'a été envoyée au canal.")
+    print("MARCHÉS : probabilités et cotes théoriques sauvegardées ; aucune cote bookmaker n'est supposée.")
+    print("PUBLICATION : désactivée tant que le Bot API Telegram n'est pas authentifié et autorisé.")
     if not succeeded:
         print("ÉCHEC — aucun championnat n'a pu être collecté.", file=sys.stderr)
         return 1
