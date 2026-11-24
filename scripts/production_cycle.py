@@ -62,6 +62,9 @@ def main() -> int:
     evidence = collector.to_evidence(articles, team_names=store.list_teams())
     evidence_count = store.upsert_evidence(evidence)
     print(f"RSS — {len(articles)} articles collectés, {evidence_count} éléments associés à des équipes")
+    corrected_dates = store.normalize_daily_selection_dates("Africa/Porto-Novo")
+    if corrected_dates:
+        print(f"HISTORIQUE — {corrected_dates} dates de sélections réalignées sur les coups d'envoi locaux")
 
     now = datetime.now(timezone.utc)
     engine = FootballAnalysisEngine(min_history=5, min_venue_history=3)
