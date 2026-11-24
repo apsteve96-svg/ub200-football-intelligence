@@ -78,9 +78,17 @@ class APIFootballClient:
             raise APIFootballError("API-Football returned invalid JSON") from exc
         errors = payload.get("errors") if isinstance(payload, dict) else None
         if errors:
-            # Expose only field names, never values or credentials from provider errors.
-            fields = ",".join(str(key) for key in errors) if isinstance(errors, dict) else "provider"
-            raise APIFootballError(f"API-Football validation errors in fields: {fields}")
+            # Include only bounded non-secret diagnostic values; never expose auth/key fields.
+            if isinstance(errors, dict):
+                safe = [
+                    f"{key}={str(value)[:120]}"
+                    for key, value in errors.items()
+                    if str(key).lower() not in {"token", "key", "apikey", "authorization", "api_key"}
+                ]
+                detail = "; ".join(safe) or "provider validation error"
+            else:
+                detail = "provider validation error"
+            raise APIFootballError(f"API-Football validation error: {detail}")
         rows = payload.get("response") if isinstance(payload, dict) else None
         if isinstance(rows, dict):
             rows = [rows]
