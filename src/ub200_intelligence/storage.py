@@ -511,6 +511,41 @@ class SQLiteStore:
             ))
         return result
 
+    def load_team_history(
+        self, team_ids: Iterable[str], *, before: datetime
+    ) -> list[HistoricalMatch]:
+        """Load leakage-safe finished matches for selected teams across all competitions."""
+        if before.tzinfo is None or before.utcoffset() is None:
+            raise ValueError("before must be timezone-aware")
+        ids = list(dict.fromkeys(str(item) for item in team_ids if item))
+        if not ids:
+            return []
+        placeholders = ",".join("?" for _ in ids)
+        with self.connect() as con:
+            rows = con.execute(
+                f"""SELECT kickoff,home_team_id,away_team_id,home_score,away_score,competition_id
+                    FROM matches
+                    WHERE lower(status)='finished'
+                      AND home_score IS NOT NULL AND away_score IS NOT NULL
+                      AND (home_team_id IN ({placeholders}) OR away_team_id IN ({placeholders}))
+                    ORDER BY kickoff""",
+                (*ids, *ids),
+            ).fetchall()
+        result = []
+        for row in rows:
+            kickoff = datetime.fromisoformat(row["kickoff"])
+            if kickoff >= before:
+                continue
+            result.append(HistoricalMatch(
+                kickoff=kickoff,
+                home_team_id=row["home_team_id"],
+                away_team_id=row["away_team_id"],
+                home_goals=row["home_score"],
+                away_goals=row["away_score"],
+                competition_id=row["competition_id"],
+            ))
+        return result
+
     def upcoming_fixtures(self, competition_id: str, *, after: datetime, limit: int = 100) -> list[Match]:
         """Return the upcoming fixture window, ordered by kickoff."""
         if after.tzinfo is None or after.utcoffset() is None:
