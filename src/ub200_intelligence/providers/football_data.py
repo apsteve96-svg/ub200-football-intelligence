@@ -12,6 +12,22 @@ import requests
 from ..domain import Match
 
 
+FREE_TIER_COMPETITIONS = (
+    "PL", "ELC", "BL1", "SA", "PD", "FL1",
+    "DED", "PPL", "BSA", "CL", "WC", "EC",
+)
+
+
+def free_tier_competition_codes(catalogue: list[dict[str, Any]]) -> tuple[str, ...]:
+    """Intersect the authenticated account catalogue with the official 12-code free tier."""
+    visible = {
+        str(item.get("code") or "").strip().upper()
+        for item in catalogue
+        if str(item.get("code") or "").strip()
+    }
+    return tuple(code for code in FREE_TIER_COMPETITIONS if code in visible)
+
+
 class ProviderError(RuntimeError):
     pass
 
