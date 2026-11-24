@@ -1,0 +1,65 @@
+from ub200_intelligence.providers.free_sources import (
+    FootballDataIOClient, SportmonksClient, TheOddsAPIClient,
+)
+from ub200_intelligence.ai_writer import MatchTextGenerator
+
+
+class Response:
+    status_code = 200
+    headers = {"x-requests-remaining": "42"}
+    def __init__(self, data): self.data = data
+    def json(self): return self.data
+
+
+class Session:
+    def __init__(self, data=None, status=200):
+        self.data, self.status, self.calls = data or [], status, []
+    def get(self, url, **kwargs):
+        self.calls.append((url, kwargs))
+        r = Response(self.data)
+        r.status_code = self.status
+        return r
+
+
+def test_footballdata_io_bearer_and_path():
+    s = Session({"data": {"matches": []}})
+    result = FootballDataIOClient("secret", session=s).fixtures_today(league_id=39)
+    assert result.provider == "footballdata.io"
+    assert s.calls[0][0].endswith("/fixtures/today")
+    assert s.calls[0][1]["headers"]["Authorization"] == "Bearer secret"
+    assert s.calls[0][1]["params"]["league_id"] == 39
+
+
+def test_sportmonks_v3_auth_and_pagination():
+    s = Session({"data": []})
+    SportmonksClient("secret", session=s).fixtures(page=2)
+    assert s.calls[0][0].endswith("/fixtures")
+    assert s.calls[0][1]["params"]["api_token"] == "secret"
+    assert s.calls[0][1]["params"]["page"] == 2
+
+
+def test_odds_api_decimal_odds_and_quota():
+    s = Session([])
+    result = TheOddsAPIClient("secret", session=s).soccer_odds("soccer_epl")
+    assert s.calls[0][1]["params"]["oddsFormat"] == "decimal"
+    assert result.quota_remaining == "42"
+
+
+def test_gemini_first_and_openai_only_after_failure(monkeypatch):
+    class A(MatchTextGenerator):
+        def _gemini(self, prompt): raise RuntimeError("not expected")
+        def _openai(self, prompt): return "fallback"
+    monkeypatch.setenv("OPENAI_API_KEY", "configured")
+    # Exercise fallback without making a network request.
+    a = A()
+    a._gemini = lambda prompt: (_ for _ in ()).throw(__import__(
+        "ub200_intelligence.ai_writer", fromlist=["AIProviderError"]
+    ).AIProviderError("quota"))
+    assert a.generate("analyse") == ("fallback", "openai_fallback")
+
+
+def test_free_provider_clients_reject_empty_keys():
+    import pytest
+    from ub200_intelligence.providers.free_sources import ExternalProviderError
+    with pytest.raises(ExternalProviderError):
+        FootballDataIOClient("")
