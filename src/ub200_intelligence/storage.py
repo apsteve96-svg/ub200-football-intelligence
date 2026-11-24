@@ -360,6 +360,36 @@ class SQLiteStore:
             ))
         return result
 
+    def upcoming_fixtures(self, competition_id: str, *, after: datetime, limit: int = 100) -> list[Match]:
+        """Return the upcoming fixture window, ordered by kickoff."""
+        if after.tzinfo is None or after.utcoffset() is None:
+            raise ValueError("after must be timezone-aware")
+        if limit < 1:
+            raise ValueError("limit must be positive")
+        with self.connect() as con:
+            rows = con.execute(
+                """SELECT m.match_id, m.competition_id, m.home_team_id, m.away_team_id,
+                          m.kickoff, m.status, m.home_score, m.away_score,
+                          h.team_name AS home_name, a.team_name AS away_name
+                   FROM matches m
+                   LEFT JOIN teams h ON h.team_id=m.home_team_id
+                   LEFT JOIN teams a ON a.team_id=m.away_team_id
+                   WHERE m.competition_id=? AND lower(m.status) IN ('timed','scheduled')
+                     AND m.kickoff>=?
+                   ORDER BY m.kickoff LIMIT ?""",
+                (competition_id, after.astimezone(timezone.utc).isoformat(), limit),
+            ).fetchall()
+        return [
+            Match(
+                match_id=row["match_id"], competition_id=row["competition_id"],
+                home_team_id=row["home_team_id"], away_team_id=row["away_team_id"],
+                kickoff=datetime.fromisoformat(row["kickoff"]), status=row["status"],
+                home_score=row["home_score"], away_score=row["away_score"],
+                home_team_name=row["home_name"], away_team_name=row["away_name"],
+            )
+            for row in rows
+        ]
+
     def next_fixture(self, competition_id: str, *, after: datetime) -> Match | None:
         if after.tzinfo is None or after.utcoffset() is None:
             raise ValueError("after must be timezone-aware")
