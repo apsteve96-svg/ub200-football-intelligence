@@ -105,7 +105,7 @@ class RSSNewsCollector:
             (EvidenceType.RETURN, ("returns", "return to training", "back in training", "fit again", "available", "availability", "line-up", "lineup", "retour")),
         )
         for article in articles:
-            folded = f" {_fold(article.title)} "
+            folded = f" {_fold(article.title + ' ' + (article.summary or ''))} "
             kind = next((typ for typ, words in patterns if any(f" {_fold(word)} " in folded for word in words)), EvidenceType.TEAM_NEWS)
             for team_id, team_name in team_names.items():
                 normalized_name = _fold(team_name)
