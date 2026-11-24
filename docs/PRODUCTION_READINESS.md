@@ -99,3 +99,8 @@ L'adaptateur The Odds API est intégré mais désactivé par défaut. Pour l'act
 L'intégration interroge les marchés vedettes `h2h` et `totals` sur la région `eu`. Elle ne demande pas `btts` sur l'endpoint global : les marchés supplémentaires doivent être interrogés via l'endpoint événement dédié et leur couverture dépend des bookmakers. La documentation fournisseur indique un coût d'une unité par marché et par région. Avec deux marchés, une région et cinq compétitions, le coût théorique maximal est donc de 10 unités par cycle si chaque réponse contient ces deux marchés ; à quatre cycles par jour, jusqu'à 40 unités/jour. Les réponses sans événement/cote peuvent avoir un coût nul. Vérifier le quota et le forfait avant activation.
 
 Quand de vraies cotes sont capturées, le moteur compare les probabilités du modèle à la meilleure cote reçue et ne retient que les candidats dépassant les seuils configurés (probabilité minimale 55 %, EV minimale 3 %). Si des cotes existent pour le match mais qu'aucune sélection ne franchit ces seuils, le moteur s'abstient pour ce match au lieu de proposer une sélection sans valeur. Sans cote disponible, les éventuelles sélections restent clairement étiquetées « modèle seul » et ne contribuent jamais au ROI.
+
+
+## Protection contre les données périmées
+
+Si une seule des cinq collectes de championnat échoue ou atteint une limite API, le cycle conserve la base et son artefact, mais suspend le règlement, les nouvelles analyses et la génération de sélections pour ce cycle. Cela évite de traiter un calendrier ou un résultat en cache comme une information fraîche. Le cycle suivant réessaie automatiquement selon le calendrier GitHub Actions.
