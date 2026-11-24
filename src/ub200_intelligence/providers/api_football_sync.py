@@ -9,7 +9,7 @@ from typing import Any, Callable
 
 from ..domain import Evidence, EvidenceStatus, EvidenceType
 from ..storage import SQLiteStore
-from .api_football import APIFootballClient, APIFootballPayload
+from .api_football import APIFootballClient, APIFootballError, APIFootballPayload
 
 
 @dataclass(frozen=True, slots=True)
@@ -41,15 +41,18 @@ def _cached(
     resource_key: str,
     ttl_hours: float,
     fetch: Callable[[], APIFootballPayload],
-) -> tuple[list[dict[str, Any]], bool]:
+) -> tuple[list[dict[str, Any]], bool, str]:
     cached = store.get_provider_payload("api-football", resource_key, max_age_hours=ttl_hours)
     if cached is not None and isinstance(cached.get("data"), list):
-        return cached["data"], True
+        fetched_at = str(cached.get("source_retrieved_at") or datetime.now(timezone.utc).isoformat())
+        return cached["data"], True, fetched_at
     result = fetch()
     store.upsert_provider_payload(
-        "api-football", resource_key, {"data": result.data}, result.retrieved_at
+        "api-football", resource_key,
+        {"data": result.data, "source_retrieved_at": result.retrieved_at},
+        result.retrieved_at,
     )
-    return result.data, False
+    return result.data, False, result.retrieved_at
 
 
 def _standings(rows: list[dict[str, Any]], competition: str, season: int):
@@ -153,25 +156,28 @@ def sync_competition(
 ) -> dict[str, Any]:
     """Refresh daily structured data and return fresh season stats keyed by local team ID."""
     season = today.year
-    fixtures, fixtures_cached = _cached(
+    fixtures, fixtures_cached, fixtures_retrieved_at = _cached(
         store, f"fixtures:{competition}:{season}:{today.isoformat()}",
         5.5,
         lambda: client.fixtures(
             competition, season=season, date_from=today, date_to=date_to
         ),
     )
-    injuries, injuries_cached = _cached(
+    injuries, injuries_cached, injuries_retrieved_at = _cached(
         store, f"injuries:{competition}:{season}:{today.isoformat()}",
         5.5,
         lambda: client.injuries(competition, season=season),
     )
-    standings, standings_cached = _cached(
+    standings, standings_cached, standings_retrieved_at = _cached(
         store, f"standings:{competition}:{season}",
         20.0,
         lambda: client.standings(competition, season=season),
     )
 
     retrieved_at = datetime.now(timezone.utc)
+    injury_retrieved_at = datetime.fromisoformat(injuries_retrieved_at)
+    if injury_retrieved_at.tzinfo is None:
+        injury_retrieved_at = injury_retrieved_at.replace(tzinfo=timezone.utc)
     local_teams = store.list_teams()
     upcoming_injuries = []
     upcoming_fixture_ids = {
@@ -185,12 +191,12 @@ def sync_competition(
             upcoming_injuries.append(item)
     evidence = _injuries(
         upcoming_injuries, competition=competition,
-        local_teams=local_teams, retrieved_at=retrieved_at,
+        local_teams=local_teams, retrieved_at=injury_retrieved_at,
     )
-    evidence_saved = store.upsert_evidence(evidence)
+    evidence_saved = 0 if injuries_cached else store.upsert_evidence(evidence)
 
     standing_rows = _standings(standings, competition, season)
-    standings_saved = store.upsert_standings(standing_rows) if standing_rows else 0
+    standings_saved = store.upsert_standings(standing_rows) if standing_rows and not standings_cached else 0
 
     # Enrich only the next fixture's two teams per competition to keep free-tier quota bounded.
     local_fixtures = store.upcoming_fixtures(
@@ -226,13 +232,13 @@ def sync_competition(
                 continue
             resource_key = f"team-stats:{competition}:{season}:{api_team_id}"
             try:
-                team_payload, cached = _cached(
+                team_payload, cached, team_retrieved_at = _cached(
                     store, resource_key, 20.0,
                     lambda team_id=int(api_team_id): client.team_statistics(
                         competition, season=season, team_id=team_id
                     ),
                 )
-            except Exception as exc:
+            except APIFootballError as exc:
                 team_stats_errors.append(f"{team_name}: {type(exc).__name__}")
                 continue
             if not team_payload:
@@ -241,14 +247,15 @@ def sync_competition(
             statistics = root.get("statistics") or {}
             played = (statistics.get("fixtures") or {}).get("played") or {}
             window_matches = int(played.get("total") or 0)
-            stats_saved += store.upsert_team_stat_snapshots([{
-                "team_id": local_team_id,
-                "team_name": team_name,
-                "competition_id": competition,
-                "as_of_utc": retrieved_at.isoformat(),
-                "window_matches": window_matches,
-                "stats": statistics,
-            }])
+            if not cached:
+                stats_saved += store.upsert_team_stat_snapshots([{
+                    "team_id": local_team_id,
+                    "team_name": team_name,
+                    "competition_id": competition,
+                    "as_of_utc": team_retrieved_at,
+                    "window_matches": window_matches,
+                    "stats": statistics,
+                }])
             external_team_stats[local_team_id] = {
                 "home_goals_for": _goal_average(statistics, "for", "home"),
                 "home_goals_against": _goal_average(statistics, "against", "home"),
