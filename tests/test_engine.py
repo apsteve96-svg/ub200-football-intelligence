@@ -37,3 +37,21 @@ def test_engine_abstains_when_history_is_insufficient():
     assert result.ready is False
     assert result.probabilities is None
     assert result.reasons
+
+
+
+def test_engine_blends_fresh_api_football_venue_statistics():
+    engine = FootballAnalysisEngine()
+    baseline = engine.analyze(
+        fixture(), history(), league_home_goals=1.5, league_away_goals=1.1
+    )
+    enriched = engine.analyze(
+        fixture(), history(), league_home_goals=1.5, league_away_goals=1.1,
+        external_team_stats={
+            "A": {"home_goals_for": 2.8, "home_goals_against": 0.4},
+            "B": {"away_goals_for": 0.4, "away_goals_against": 2.5},
+        },
+    )
+    assert enriched.ready is True
+    assert enriched.expected_goals_home != baseline.expected_goals_home
+    assert enriched.expected_goals_away != baseline.expected_goals_away
