@@ -135,7 +135,8 @@ def main() -> int:
     collector = RSSNewsCollector()
     articles = collector.collect()
     news_saved = store.upsert_news_articles(articles)
-    evidence = collector.to_evidence(articles, team_names=store.list_teams())
+    team_name_map = store.list_teams()
+    evidence = collector.to_evidence(articles, team_names=team_name_map)
     evidence_count = store.upsert_evidence(evidence)
     print(f"RSS — {len(articles)} articles collectés, {news_saved} archivés, {evidence_count} éléments associés à des équipes")
 
@@ -262,7 +263,7 @@ def main() -> int:
                 if risk_evidence:
                     affected = ", ".join(
                         sorted(
-                            match_labels.get(team_id, team_id)
+                            team_name_map.get(team_id, team_id)
                             for team_id in risk_evidence
                         )
                     )
