@@ -54,3 +54,28 @@ def test_priced_settlement_roi_uses_real_offered_price_only(tmp_path):
     assert report["priced_selections"] == 1
     assert round(report["profit_units"], 2) == 1.2
     assert round(report["roi_percent"], 2) == 120.0
+
+
+
+def test_refreshing_existing_selection_never_resets_a_settled_outcome(tmp_path):
+    store = SQLiteStore(tmp_path / "settled-refresh.db")
+    match = Match(
+        "fd:refresh", "PL", "h", "a",
+        datetime(2026, 11, 20, tzinfo=timezone.utc),
+        status="finished", home_score=2, away_score=0,
+    )
+    store.upsert_matches([match])
+    item = MarketSelection("total_goals", "Over 1.5", .7, 1.43)
+    store.upsert_daily_selections(
+        "2026-11-20", match.match_id, "test-v1",
+        "2026-11-19T00:00:00+00:00", [item],
+    )
+    assert settle_pending(store)["newly_settled"] == 1
+    store.upsert_daily_selections(
+        "2026-11-20", match.match_id, "test-v1",
+        "2026-11-20T12:00:00+00:00", [item],
+    )
+    with store.connect() as con:
+        status = con.execute("SELECT status FROM daily_selections").fetchone()["status"]
+    assert status == "won"
+    assert settle_pending(store)["newly_settled"] == 0
