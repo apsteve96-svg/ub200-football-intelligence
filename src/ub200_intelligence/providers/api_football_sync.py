@@ -33,7 +33,29 @@ def _norm(value: str) -> str:
     value = "".join(ch for ch in value if not unicodedata.combining(ch))
     folded = re.sub(r"[^a-z0-9]+", " ", value.lower()).strip()
     folded = re.sub(r"\b(fc|afc|cf|sc|football club)\b", " ", folded)
-    return re.sub(r"[^a-z0-9]+", "", folded)
+    compact = re.sub(r"[^a-z0-9]+", "", folded)
+    aliases = {
+        "intermilan": "internazionale",
+        "internazionalemilano": "internazionale",
+        "clubatleticodemadrid": "atleticomadrid",
+        "bayer04leverkusen": "bayerleverkusen",
+        "wolves": "wolverhamptonwanderers",
+        "wolverhampton": "wolverhamptonwanderers",
+        "psv": "psveindhoven",
+        "benfica": "slbenfica",
+        "porto": "fcporto",
+        "realbetis": "realbetisbalompie",
+        "manutd": "manchesterunited",
+        "mancity": "manchestercity",
+        "bayernmunich": "bayernmunchen",
+        "monchengladbach": "borussiamonchengladbach",
+        "athleticbilbao": "athleticclub",
+        "psg": "parissaintgermain",
+        "ajax": "ajaxamsterdam",
+        "racing santander": "realracingclubsantander",
+        "realracingclubsantander": "realracingclubsantander",
+    }
+    return aliases.get(compact, compact)
 
 
 def _cached(
