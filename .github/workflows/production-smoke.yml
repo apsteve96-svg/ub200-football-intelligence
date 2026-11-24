@@ -27,7 +27,8 @@ jobs:
     timeout-minutes: 10
     env:
       FOOTBALL_DATA_API_KEY: ${{ secrets.FOOTBALL_DATA_API_KEY }}
-      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN || secrets.BOT_TOKEN }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_BOT_TOKEN_LEGACY: ${{ secrets.BOT_TOKEN }}
       API_FOOTBALL_KEY: ${{ secrets.API_FOOTBALL_KEY }}
       FOOTBALLDATA_IO_API: ${{ secrets.FOOTBALLDATA_IO_API }}
       SPORTMONKS_API_KEY: ${{ secrets.SPORTMONKS_API_KEY }}
