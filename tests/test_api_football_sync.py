@@ -88,4 +88,4 @@ def test_sync_uses_daily_cache_instead_of_repeating_provider_calls(tmp_path):
     assert len(client.calls) == call_count
     assert all(second["cache"].values())
     assert first["team_stats_saved"] == 2
-    assert second["team_stats_saved"] == 2
+    assert second["team_stats_saved"] == 0
