@@ -293,6 +293,8 @@ def main() -> int:
     if os.getenv("API_FOOTBALL_KEY", "").strip():
         try:
             api_client = APIFootballClient()
+            api_client.check_account()
+            print("API-FOOTBALL — compte et abonnement validés avant collecte.")
             supported_api_competitions = [
                 competition for competition in COMPETITIONS if competition in LEAGUE_IDS
             ]
@@ -321,7 +323,8 @@ def main() -> int:
                     print(f"API-FOOTBALL — {competition}: données non actualisées ({exc})")
             try:
                 daily_api = sync_api_football_matchday(
-                    store, api_client, COMPETITIONS, now=datetime.now(timezone.utc)
+                    store, api_client, COMPETITIONS,
+                    now=datetime.now(timezone.utc), force_retry_errors=True,
                 )
                 print(
                     f"API-FOOTBALL MATCHDAY — date={daily_api['date']} ; "
