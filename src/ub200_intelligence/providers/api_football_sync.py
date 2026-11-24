@@ -31,7 +31,9 @@ class APIFootballStandingRow:
 def _norm(value: str) -> str:
     value = unicodedata.normalize("NFKD", value or "")
     value = "".join(ch for ch in value if not unicodedata.combining(ch))
-    return re.sub(r"[^a-z0-9]+", "", value.lower())
+    folded = re.sub(r"[^a-z0-9]+", " ", value.lower()).strip()
+    folded = re.sub(r"\\b(fc|afc|cf|sc|football club)\\b", " ", folded)
+    return re.sub(r"[^a-z0-9]+", "", folded)
 
 
 def _cached(
@@ -209,6 +211,7 @@ def sync_competition(
 
     external_team_stats: dict[str, dict[str, float]] = {}
     stats_saved = 0
+    team_stats_errors: list[str] = []
     if api_fixture:
         teams = api_fixture.get("teams") or {}
         for side in ("home", "away"):
@@ -229,7 +232,8 @@ def sync_competition(
                         competition, season=season, team_id=team_id
                     ),
                 )
-            except Exception:
+            except Exception as exc:
+                team_stats_errors.append(f"{team_name}: {type(exc).__name__}")
                 continue
             if not team_payload:
                 continue
@@ -258,6 +262,7 @@ def sync_competition(
         "evidence_saved": evidence_saved,
         "standings_saved": standings_saved,
         "team_stats_saved": stats_saved,
+        "team_stats_errors": team_stats_errors,
         "external_team_stats": external_team_stats,
         "cache": {
             "fixtures": fixtures_cached,
