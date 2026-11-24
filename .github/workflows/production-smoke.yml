@@ -1,5 +1,5 @@
 name: UB200 production verification
-# Temporary endpoint probe for API-Football subscription coverage
+# Temporary API-Football data endpoint probe
 
 on:
   workflow_dispatch:
