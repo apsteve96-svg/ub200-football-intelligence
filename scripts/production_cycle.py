@@ -419,13 +419,6 @@ def main() -> int:
                 [fixture.match_id for fixture in fixtures],
                 since=(now - timedelta(hours=26)).isoformat(),
             )
-            quote_rows = sum(len(markets) for markets in odds_by_match.values())
-            if fixtures:
-                print(
-                    f"COTES DISPONIBLES — {competition}: {quote_rows} prix/marchés réels "
-                    f"sur {len(odds_by_match)} matchs avec prix / {len(fixtures)} matchs à venir; "
-                    f"fraîcheur maximale=26h"
-                )
             if odds_client is not None and fixtures:
                 from ub200_intelligence.providers.odds_api import SPORT_KEYS
                 if competition not in SPORT_KEYS:
@@ -500,6 +493,13 @@ def main() -> int:
                             f"appariés={checked.get('events_matched', '?')} ; "
                             f"lignes={checked.get('snapshots', '?')} ; prix récents réutilisés."
                         )
+            quote_rows = sum(len(markets) for markets in odds_by_match.values())
+            if fixtures:
+                print(
+                    f"COTES DISPONIBLES — {competition}: {quote_rows} prix/marchés réels "
+                    f"sur {len(odds_by_match)} matchs avec prix / {len(fixtures)} matchs à venir; "
+                    f"fraîcheur maximale=26h"
+                )
             for fixture in fixtures:
                 competition_history = store.load_history(
                     competition, before=fixture.kickoff
