@@ -53,7 +53,7 @@ class TheOddsAPIClient:
                 params={
                     "apiKey": self.api_key,
                     "regions": self.regions,
-                    "markets": "h2h,totals,btts",
+                    "markets": "h2h,totals",
                     "oddsFormat": "decimal",
                 },
                 timeout=self.timeout,
@@ -116,10 +116,6 @@ class TheOddsAPIClient:
                             if name not in {"Over", "Under"}:
                                 continue
                             market_name, selection = "total_goals", f"{name} {line:g}"
-                        elif key == "btts":
-                            if name.lower() not in {"yes", "no"}:
-                                continue
-                            market_name, selection = "BTTS", "Oui" if name.lower() == "yes" else "Non"
                         else:
                             continue
                         grouped.setdefault((market_name, selection, line), []).append((book_name, float(price)))
