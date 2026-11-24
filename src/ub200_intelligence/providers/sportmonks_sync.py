@@ -289,7 +289,8 @@ def sync_sportmonks(
             })
 
     evidence_saved = store.upsert_evidence(evidence_items)
-    stats_saved = store.upsert_advanced_stats(advanced_rows)
+    advanced_by_match = {row["match_id"]: row for row in advanced_rows}
+    stats_saved = store.upsert_advanced_stats(advanced_by_match.values())
     return {
         "fixtures_received": len(fixtures),
         "fixtures_matched": len(fixture_matches),
