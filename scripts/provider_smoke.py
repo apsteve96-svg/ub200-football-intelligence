@@ -183,6 +183,29 @@ def main() -> int:
                 f"matchs={len(payload.data)} ; requêtes restantes={payload.requests_remaining}"
             )
             return payload
+        def probe_api_football_yesterday_stats():
+            yesterday = date.today() - timedelta(days=1)
+            fixtures_payload = api_football.fixtures_by_date(yesterday)
+            finished = [
+                item for item in fixtures_payload.data
+                if str(((item.get("fixture") or {}).get("status") or {}).get("short") or "")
+                in {"FT", "AET", "PEN"}
+            ]
+            if not finished:
+                print(
+                    f"API-FOOTBALL STATISTIQUES — date={yesterday.isoformat()} ; "
+                    "aucun match terminé disponible pour le test"
+                )
+                return []
+            fixture_id = int(finished[0]["fixture"]["id"])
+            stats_payload = api_football.fixture_statistics(fixture_id)
+            stat_count = sum(len(item.get("statistics") or []) for item in stats_payload.data)
+            print(
+                f"API-FOOTBALL STATISTIQUES — fixture={fixture_id} ; "
+                f"équipes={len(stats_payload.data)} ; indicateurs={stat_count} ; "
+                f"requêtes restantes={stats_payload.requests_remaining}"
+            )
+            return stats_payload
         checks.append(run(
             "API-Football pre-match odds for tomorrow",
             probe_api_football_odds,
@@ -196,6 +219,11 @@ def main() -> int:
         checks.append(run(
             "API-Football fixtures for tomorrow",
             probe_api_football_fixtures,
+            lambda d: isinstance(d, list),
+        ))
+        checks.append(run(
+            "API-Football completed-match statistics",
+            probe_api_football_yesterday_stats,
             lambda d: isinstance(d, list),
         ))
     else:
