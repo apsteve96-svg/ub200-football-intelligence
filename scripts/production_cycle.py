@@ -326,7 +326,8 @@ def main() -> int:
                 print(
                     f"API-FOOTBALL MATCHDAY — date={daily_api['date']} ; "
                     f"fixtures_API={daily_api['fixtures_api']} ; "
-                    f"fixtures locales rapprochées={daily_api['fixtures_matched']} ; "
+                    f"fixtures locales={daily_api['fixtures_local_window']} ; "
+                    f"fixtures API rapprochées={daily_api['fixtures_api_matched']} ; "
                     f"cotes={daily_api['odds_saved']} lignes / "
                     f"{daily_api['odds_events_matched']} événements rapprochés ; "
                     f"pages={daily_api['odds_pages']} ; "
