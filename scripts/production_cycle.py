@@ -7,6 +7,9 @@ from __future__ import annotations
 
 import os
 import sys
+import hashlib
+import html
+import json
 from dataclasses import asdict
 from datetime import date, timedelta, datetime, timezone
 from zoneinfo import ZoneInfo
@@ -21,6 +24,7 @@ from ub200_intelligence.providers.api_football_sync import sync_competition
 from ub200_intelligence.providers.rss_news import RSSNewsCollector
 from ub200_intelligence.storage import SQLiteStore
 from ub200_intelligence.settlement import report_by_market, settle_pending
+from ub200_intelligence.publishing.telegram import TelegramPublisher
 
 
 COMPETITIONS = tuple(
@@ -28,6 +32,69 @@ COMPETITIONS = tuple(
     for item in os.getenv("UB200_COMPETITIONS", "PL,PD,SA,BL1,FL1").split(",")
     if item.strip()
 )
+
+
+def publish_daily_selection(
+    store: SQLiteStore,
+    selection_date: str,
+    candidates: list[tuple[str, object]],
+    match_labels: dict[str, str],
+) -> None:
+    if not candidates:
+        print(f"PUBLICATION — aucune sélection qualifiée pour {selection_date}")
+        return
+    config = json.loads(Path("config/ub200.json").read_text(encoding="utf-8"))
+    channel_id = str(config["telegram"]["channel_id"])
+    picks = sorted(
+        candidates,
+        key=lambda pair: (
+            pair[1].expected_value is not None,
+            pair[1].expected_value or 0.0,
+            pair[1].probability,
+        ),
+        reverse=True,
+    )[:5]
+    lines = [f"<b>UB200 NATION — SÉLECTIONS DU {html.escape(selection_date)}</b>", ""]
+    for index, (match_id, selection) in enumerate(picks, start=1):
+        fixture = html.escape(match_labels.get(match_id, match_id))
+        lines.extend([
+            f"<b>{index}. {fixture}</b>",
+            f"Marché : {html.escape(selection.market)}",
+            f"Choix : <b>{html.escape(selection.selection)}</b>",
+            f"Probabilité du modèle : {selection.probability:.1%}",
+            f"Cote juste théorique : {selection.fair_odds:.2f}",
+            (
+                f"Cote bookmaker observée : {selection.offered_odds:.2f} | "
+                f"EV modèle : {selection.expected_value:+.1%}"
+                if selection.offered_odds is not None and selection.expected_value is not None
+                else "Cote bookmaker : non disponible — sélection modèle uniquement"
+            ),
+            "",
+        ])
+    lines.append("<i>Estimations statistiques, sans garantie de résultat. Jouez de façon responsable.</i>")
+    affiliate_url = str((config.get("affiliate") or {}).get("registration_url") or "").strip()
+    if affiliate_url:
+        lines.extend(["", f'<a href="{html.escape(affiliate_url, quote=True)}">Offre partenaire UB200</a>'])
+    message = "\n".join(lines)
+    content_hash = hashlib.sha256(message.encode("utf-8")).hexdigest()
+    publication_id = f"telegram:{selection_date}:{content_hash[:24]}"
+    if not store.begin_publication(publication_id, channel_id, selection_date, content_hash):
+        print(f"PUBLICATION — déjà envoyée ou en cours pour {selection_date}; aucun doublon")
+        return
+    result = TelegramPublisher().publish(channel_id, message)
+    store.finish_publication(
+        publication_id,
+        status=result.status,
+        message_id=result.message_id,
+        error=result.error,
+    )
+    if result.status == "sent":
+        print(
+            f"PUBLICATION — Telegram confirmée pour {selection_date}; "
+            f"message_id={result.message_id}; secret={result.credential_name}"
+        )
+    else:
+        print(f"PUBLICATION — Telegram {result.status}: {result.error}")
 
 
 def main() -> int:
@@ -98,6 +165,7 @@ def main() -> int:
         print(f"HISTORIQUE — {corrected_dates} dates de sélections réalignées sur les coups d'envoi locaux")
 
     collection_complete = not failed and succeeded == len(COMPETITIONS)
+    match_labels: dict[str, str] = {}
     if collection_complete:
         settlement = settle_pending(store)
         print(
@@ -125,6 +193,8 @@ def main() -> int:
         for competition in COMPETITIONS:
             fixtures = store.upcoming_fixtures(competition, after=now, limit=100)
             print(f"FENÊTRE — {competition}: {len(fixtures)} rencontres à analyser")
+            for fixture in fixtures:
+                match_labels[fixture.match_id] = f"{fixture.home_team_name or fixture.home_team_id} - {fixture.away_team_name or fixture.away_team_id}"
             odds_by_match: dict[str, dict[tuple[str, str], float]] = {}
             if odds_client is not None and fixtures:
                 try:
@@ -226,6 +296,21 @@ def main() -> int:
             "SÉCURITÉ — collecte incomplète ; règlement, nouvelles analyses et "
             "nouvelles sélections suspendus pour ne pas exploiter des calendriers/résultats périmés."
         )
+
+    if collection_complete:
+        eligible_dates = [
+            day for day, items in daily_candidates.items()
+            if items and today.isoformat() <= day <= (today + timedelta(days=1)).isoformat()
+        ]
+        if eligible_dates:
+            target_date = min(eligible_dates)
+            publish_daily_selection(
+                store, target_date, daily_candidates[target_date], match_labels
+            )
+        else:
+            print("PUBLICATION — aucune sélection qualifiée aujourd'hui ou demain")
+    else:
+        print("PUBLICATION — suspendue : collecte incomplète")
 
     for row in report_by_market(store):
         print(
