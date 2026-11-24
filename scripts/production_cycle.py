@@ -164,9 +164,13 @@ def main() -> int:
         if not discovered:
             raise ProviderError("authenticated competition catalogue is empty")
         COMPETITIONS = discovered
+        catalogue_labels = [
+            f"{item.get('code')} ({item.get('name') or 'nom non fourni'})"
+            for item in catalogue if str(item.get("code") or "").strip()
+        ]
         print(
             f"COMPÉTITIONS — {len(COMPETITIONS)} réellement accessibles via le compte "
-            f"football-data.org ({catalogue_source}) : {', '.join(COMPETITIONS)}"
+            f"football-data.org ({catalogue_source}) : {', '.join(catalogue_labels)}"
         )
     except ProviderError as exc:
         catalogue_ok = False
@@ -385,7 +389,7 @@ def main() -> int:
                         "the-odds-api", check_key, max_age_hours=20.0
                     )
                     if checked is None:
-                        markets = "h2h,totals" if competition in {"PL", "PD", "SA", "BL1"} else "h2h"
+                        markets = "h2h,totals" if competition in {"PL", "PD", "SA"} else "h2h"
                         estimated_cost = len(markets.split(","))
                         remaining = (
                             int(odds_client.quota_remaining)
