@@ -44,6 +44,10 @@ def publish_daily_selection(
         print(f"PUBLICATION — aucune sélection qualifiée pour {selection_date}")
         return
     config = json.loads(Path("config/ub200.json").read_text(encoding="utf-8"))
+    publishing = config.get("publishing") or {}
+    if not publishing.get("enabled") or int(publishing.get("max_posts_per_day", 0)) < 1:
+        print("PUBLICATION — désactivée par la configuration")
+        return
     channel_id = str(config["telegram"]["channel_id"])
     picks = sorted(
         candidates,
