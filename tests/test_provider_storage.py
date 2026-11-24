@@ -277,3 +277,34 @@ def test_load_team_history_uses_all_competitions_without_future_leakage(tmp_path
     )
     assert [row.competition_id for row in rows] == ["PL", "CL"]
     assert [row.home_goals for row in rows] == [2, 1]
+
+
+
+def test_latest_market_odds_compares_latest_quote_per_provider(tmp_path):
+    store = SQLiteStore(tmp_path / "multi-provider-odds.db")
+    now = datetime.now(timezone.utc)
+    store.upsert_market_snapshots([
+        {
+            "match_id": "fd:multi", "provider_event_id": "the-odds-event",
+            "captured_at": (now - timedelta(hours=2)).isoformat(),
+            "market": "1X2", "selection": "1", "best_odds": 2.4,
+            "average_odds": 2.2, "bookmaker_count": 3,
+        },
+        {
+            "match_id": "fd:multi", "provider_event_id": "the-odds-event",
+            "captured_at": (now - timedelta(hours=1)).isoformat(),
+            "market": "1X2", "selection": "1", "best_odds": 2.2,
+            "average_odds": 2.1, "bookmaker_count": 3,
+        },
+        {
+            "match_id": "fd:multi", "provider_event_id": "apifootball:123",
+            "captured_at": (now - timedelta(minutes=30)).isoformat(),
+            "market": "1X2", "selection": "1", "best_odds": 2.35,
+            "average_odds": 2.25, "bookmaker_count": 4,
+        },
+    ])
+    result = store.latest_market_odds(
+        ["fd:multi"], since=(now - timedelta(hours=26)).isoformat()
+    )
+    # Use the latest quote per provider, then choose the best current price.
+    assert result["fd:multi"][("1X2", "1")] == 2.35
