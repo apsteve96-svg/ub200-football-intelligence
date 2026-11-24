@@ -200,6 +200,17 @@ def sync_api_football_matchday(
     fixtures = _local_fixtures(store, competitions, now=now)
     candidates = _match_lookup(fixtures)
 
+    fixtures_key = f"daily-fixtures:{date_key}"
+    fixture_rows, fixtures_cached, fixtures_retrieved_at, fixtures_cache = _cached_page_data(
+        store, fixtures_key,
+        lambda: client.fixtures_by_date(match_date),
+    )
+    fixture_map = {
+        str((item.get("fixture") or {}).get("id")): item
+        for item in fixture_rows
+        if (item.get("fixture") or {}).get("id") is not None
+    }
+
     odds_key = f"daily-odds:{date_key}"
     odds_rows, odds_cached, odds_retrieved_at, odds_cache = _cached_page_data(
         store, odds_key,
@@ -207,7 +218,7 @@ def sync_api_football_matchday(
     )
     odds_pages = int((odds_cache.get("paging") or {}).get("total") or 1)
     odds_pages = max(1, min(odds_pages, MAX_ODDS_PAGES))
-    if not odds_cached and odds_pages > 1:
+    if odds_pages > 1:
         for page in range(2, odds_pages + 1):
             page_rows, page_cached, page_retrieved_at, _page_cache = _cached_page_data(
                 store, f"{odds_key}:page:{page}",
@@ -217,8 +228,17 @@ def sync_api_football_matchday(
             if page_retrieved_at > odds_retrieved_at:
                 odds_retrieved_at = page_retrieved_at
 
+    enriched_odds_rows = []
+    for odds_event in odds_rows:
+        fixture_id = str((odds_event.get("fixture") or {}).get("id") or "")
+        fixture_row = fixture_map.get(fixture_id)
+        if fixture_row is None:
+            continue
+        enriched = dict(odds_event)
+        enriched["teams"] = fixture_row.get("teams") or {}
+        enriched_odds_rows.append(enriched)
     odds_snapshots = _odds_snapshots(
-        odds_rows, candidates, captured_at=odds_retrieved_at
+        enriched_odds_rows, candidates, captured_at=odds_retrieved_at
     )
     odds_saved = store.upsert_market_snapshots(odds_snapshots)
 
@@ -242,8 +262,12 @@ def sync_api_football_matchday(
     return {
         "date": date_key,
         "fixtures_matched": len({match.match_id for match, _, _ in candidates}),
+        "fixtures_api": len(fixture_rows),
+        "fixtures_cached": fixtures_cached,
+        "fixtures_error": fixtures_cache.get("error"),
         "odds_events": len(odds_rows),
         "odds_pages": odds_pages,
+        "odds_events_matched": len(enriched_odds_rows),
         "odds_cached": odds_cached,
         "odds_snapshots": len(odds_snapshots),
         "odds_saved": odds_saved,
