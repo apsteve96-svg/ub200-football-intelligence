@@ -555,7 +555,7 @@ class SQLiteStore:
         rows = [
             (selection_date, match_id, model_version, generated_at, item.market,
              item.selection, item.probability, item.fair_odds, item.offered_odds,
-             item.expected_value, "model_only_no_bookmaker_odds")
+             item.expected_value, "pending" if item.offered_odds is not None else "model_only_no_bookmaker_odds")
             for item in selections
         ]
         if not rows:
