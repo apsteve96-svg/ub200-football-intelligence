@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta, timezone
 
-from ub200_intelligence.domain import Match, EvidenceType
+from ub200_intelligence.domain import Match
 from ub200_intelligence.providers.api_football import APIFootballPayload
 from ub200_intelligence.providers.api_football_daily import sync_api_football_matchday
 from ub200_intelligence.storage import SQLiteStore
