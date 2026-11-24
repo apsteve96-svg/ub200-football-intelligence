@@ -19,7 +19,7 @@ from ub200_intelligence.engine import FootballAnalysisEngine
 from ub200_intelligence.markets import derive_markets, model_shortlist, screen_value
 from ub200_intelligence.providers.football_data import FootballDataClient, ProviderError
 from ub200_intelligence.providers.odds_api import TheOddsAPIClient
-from ub200_intelligence.providers.api_football import APIFootballClient, APIFootballError
+from ub200_intelligence.providers.api_football import APIFootballClient, APIFootballError, LEAGUE_IDS
 from ub200_intelligence.providers.api_football_sync import sync_competition
 from ub200_intelligence.providers.free_sources import ExternalProviderError, SportmonksClient
 from ub200_intelligence.providers.sportmonks_sync import sync_sportmonks
@@ -115,6 +115,35 @@ def main() -> int:
     succeeded = 0
     failed: list[str] = []
     rate_limited = False
+    catalogue_ok = True
+    cached_catalogue = store.get_provider_payload("football-data.org", "account-competitions", max_age_hours=20.0)
+    try:
+        if cached_catalogue and isinstance(cached_catalogue.get("data"), list):
+            catalogue = cached_catalogue["data"]
+            catalogue_source = "cache"
+        else:
+            catalogue = client.get_competitions()
+            store.upsert_provider_payload(
+                "football-data.org", "account-competitions", {"data": catalogue},
+                datetime.now(timezone.utc).isoformat(),
+            )
+            catalogue_source = "API"
+        discovered = tuple(dict.fromkeys(
+            str(item.get("code") or "").strip().upper()
+            for item in catalogue if str(item.get("code") or "").strip()
+        ))
+        if not discovered:
+            raise ProviderError("authenticated competition catalogue is empty")
+        COMPETITIONS = discovered
+        print(
+            f"COMPÉTITIONS — {len(COMPETITIONS)} réellement accessibles via le compte "
+            f"football-data.org ({catalogue_source}) : {', '.join(COMPETITIONS)}"
+        )
+    except ProviderError as exc:
+        catalogue_ok = False
+        failed.append("CATALOGUE_FOOTBALL_DATA")
+        print(f"ÉCHEC — découverte des compétitions football-data.org : {exc}")
+        print("SÉCURITÉ — pas de pronostics tant que la liste des compétitions du compte n'est pas vérifiée.")
 
     print(f"UB200 production ingestion — {datetime.now(timezone.utc).isoformat()}")
     print(f"Base : {db_path}")
@@ -191,7 +220,7 @@ def main() -> int:
     if corrected_dates:
         print(f"HISTORIQUE — {corrected_dates} dates de sélections réalignées sur les coups d'envoi locaux")
 
-    collection_complete = not failed and succeeded == len(COMPETITIONS)
+    collection_complete = catalogue_ok and not failed and succeeded == len(COMPETITIONS)
     match_labels: dict[str, str] = {}
     if collection_complete:
         settlement = settle_pending(store)
@@ -208,7 +237,7 @@ def main() -> int:
         engine = FootballAnalysisEngine(min_history=5, min_venue_history=3)
         ready = abstained = 0
         daily_candidates: dict[str, list[tuple[str, object]]] = {}
-        odds_enabled = os.getenv("UB200_ENABLE_ODDS_COLLECTION", "false").strip().lower() in {"1", "true", "yes", "on"}
+        odds_enabled = os.getenv("UB200_ENABLE_ODDS_COLLECTION", "true").strip().lower() in {"1", "true", "yes", "on"}
         odds_client = None
         if odds_enabled:
             try:
