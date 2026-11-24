@@ -178,3 +178,37 @@ def test_failed_publication_can_retry_same_content_but_unknown_cannot(tmp_path):
     assert store.begin_publication("p1", "-1001", "2026-11-24", "hash-1") is True
     store.finish_publication("p1", status="unknown", error="timeout")
     assert store.begin_publication("p1", "-1001", "2026-11-24", "hash-1") is False
+
+
+
+def test_recent_team_risk_evidence_filters_fresh_reported_injuries_and_suspensions(tmp_path):
+    store = SQLiteStore(tmp_path / "rss-risk.db")
+    now = datetime.now(timezone.utc)
+    evidence = [
+        Evidence(
+            "injury-fresh", "team-a", EvidenceType.INJURY, EvidenceStatus.REPORTED,
+            "BBC Sport", "https://example.com/injury", now - timedelta(days=2),
+            now - timedelta(days=2), confidence=0.5, details={"title": "Player ruled out"},
+        ),
+        Evidence(
+            "suspension-rumour", "team-a", EvidenceType.SUSPENSION, EvidenceStatus.RUMOUR,
+            "Google News", "https://example.com/rumour", now - timedelta(days=1),
+            now - timedelta(days=1), confidence=0.5,
+        ),
+        Evidence(
+            "return", "team-a", EvidenceType.RETURN, EvidenceStatus.REPORTED,
+            "Sky Sports", "https://example.com/return", now - timedelta(days=1),
+            now - timedelta(days=1), confidence=0.5,
+        ),
+        Evidence(
+            "injury-old", "team-a", EvidenceType.INJURY, EvidenceStatus.REPORTED,
+            "ESPN", "https://example.com/old", now - timedelta(days=10),
+            now - timedelta(days=10), confidence=0.5,
+        ),
+    ]
+    store.upsert_evidence(evidence)
+    result = store.recent_team_risk_evidence(
+        ["team-a"], since=(now - timedelta(days=7)).isoformat()
+    )
+    assert [item["evidence_type"] for item in result["team-a"]] == ["injury"]
+    assert result["team-a"][0]["details"]["title"] == "Player ruled out"
