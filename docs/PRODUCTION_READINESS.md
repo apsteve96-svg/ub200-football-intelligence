@@ -52,7 +52,7 @@ Le cache de ces réponses est limité à 20 heures. Les statistiques d'équipe s
 
 ## Base et cycle récent
 
-Dernier cycle observé : run GitHub Actions `45496731898`.
+Dernier cycle de validation complet : run GitHub Actions `45499711932` (24 novembre 2026).
 
 - 1 826 matchs historiques enregistrés ;
 - 110 équipes ;
@@ -65,7 +65,7 @@ Dernier cycle observé : run GitHub Actions `45496731898`.
 
 La base contient également les probabilités et sélections calculées lors de cycles antérieurs. Les 3 672 probabilités, 108 prédictions et 42 sélections visibles dans ce snapshot ne doivent pas être interprétées comme de nouvelles analyses du cycle en échec.
 
-Les artefacts de base sont conservés 90 jours. Le cache GitHub est glissant et ne constitue pas une sauvegarde permanente. L'ancienne archive historique de 7 008 matchs n'a pas encore été importée (`legacy_archive_records=0`).
+Le dernier artefact de base est `14969862499` (`ub200-database-45499711932`), 719 868 octets, expiration le 22 février 2027. La copie SQLite vérifiée dans l'environnement de travail fait 3 555 328 octets, `PRAGMA integrity_check=ok`, aucune violation de clé étrangère. Les artefacts GitHub sont conservés 90 jours ; le cache GitHub est glissant et ne constitue pas une sauvegarde permanente. L'ancienne archive historique de 7 008 matchs n'a pas encore été importée (`legacy_archive_records=0`).
 
 ## Règlement, cotes et rentabilité
 
@@ -104,4 +104,4 @@ Metricool peut servir à diffuser des résumés UB200 sur des réseaux sociaux s
 
 ## Vérification alternative Sportmonks
 
-L'adaptateur Sportmonks inclut maintenant les recherches de ligues, ainsi que les ressources fixture `sidelined` (blessures/suspensions) et `statistics`. Une vérification ponctuelle des cinq ligues est lancée pour savoir si le forfait du compte couvre réellement Premier League, La Liga, Serie A, Bundesliga et Ligue 1. Un simple succès sur `/fixtures` ne suffit pas à prouver la couverture de ces championnats ni l'accès aux inclusions blessure/statistiques.
+Le contrôle réel du compte a confirmé la couverture de Premier League (league_id 8) et Bundesliga (league_id 82), mais pas La Liga, Serie A ni Ligue 1. Le collecteur interroge une fenêtre de 7 jours passés à 14 jours futurs, récupère les `sidelined` et statistiques de fixtures, puis demande les détails de jusqu'à dix prochaines rencontres pour obtenir joueur, type, catégorie et état de l'indisponibilité. Les réponses sont mises en cache six heures. Les signalements blessures/suspensions sont réellement utilisés pour suspendre les sélections des équipes concernées. Les statistiques de match sont conservées dans `advanced_stats`; elles ne sont pas encore utilisées pour produire des marchés corners/cartons ou modifier les probabilités de buts.
