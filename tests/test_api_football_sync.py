@@ -9,6 +9,12 @@ from ub200_intelligence.storage import SQLiteStore
 class FakeClient:
     def __init__(self):
         self.calls = []
+        self.allowed_season_min = None
+        self.allowed_season_max = None
+    def season_allowed(self, season):
+        if self.allowed_season_min is None or self.allowed_season_max is None:
+            return True
+        return self.allowed_season_min <= season <= self.allowed_season_max
     def _payload(self, endpoint, data):
         self.calls.append(endpoint)
         return APIFootballPayload(endpoint, data, datetime.now(timezone.utc).isoformat(), "90")
@@ -110,7 +116,7 @@ def test_sync_keeps_standings_when_fixtures_endpoint_is_plan_restricted(tmp_path
 
     class FixturesRestricted(FakeClient):
         def fixtures(self, competition, *, season, date_from, date_to):
-            raise APIFootballError("plan=season unavailable")
+            raise APIFootballError("timezone=invalid")
 
     result = sync_competition(
         store, FixturesRestricted(), "PL",
@@ -120,3 +126,27 @@ def test_sync_keeps_standings_when_fixtures_endpoint_is_plan_restricted(tmp_path
     assert result["fixtures"] == 0
     assert any(item.startswith("fixtures:") for item in result["provider_errors"])
     assert result["team_stats_saved"] == 0
+
+
+
+def test_free_plan_season_restriction_skips_followup_provider_calls(tmp_path):
+    store = SQLiteStore(tmp_path / "plan-restricted.db")
+    client = FakeClient()
+
+    class FreePlanClient(FakeClient):
+        def fixtures(self, competition, *, season, date_from, date_to):
+            self.calls.append("fixtures")
+            self.allowed_season_min = 2022
+            self.allowed_season_max = 2024
+            raise APIFootballError(
+                "plan=Free plans do not have access to this season, try from 2022 to 2024."
+            )
+
+    client = FreePlanClient()
+    result = sync_competition(
+        store, client, "PL",
+        today=date(2026, 11, 24), date_to=date(2026, 12, 8),
+    )
+    assert result["current_season_available"] is True
+    assert any("blocked by API-Football plan" in item for item in result["provider_errors"])
+    assert client.calls == ["leagues", "fixtures"]
