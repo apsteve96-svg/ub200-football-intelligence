@@ -67,7 +67,7 @@ def main() -> int:
     if os.getenv("GEMINI_API_KEY", "").strip():
         configured += 1
         checks.append(run(
-            "Gemini 2.5 Flash-Lite generateContent",
+            "Gemini 3.5 Flash-Lite generateContent",
             lambda: MatchTextGenerator()._gemini("Réponds uniquement par le mot OK."),
             lambda d: isinstance(d, str) and bool(d.strip()),
         ))
