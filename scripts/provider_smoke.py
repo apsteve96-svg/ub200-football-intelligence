@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import os
 import sys
+from datetime import date, timedelta
 
 from ub200_intelligence.providers.free_sources import (
     FootballDataIOClient,
@@ -52,6 +53,7 @@ def main() -> int:
         ))
         if os.getenv("UB200_EXTENDED_PROVIDER_DIAGNOSTICS", "false").strip().lower() in {"1", "true", "yes"}:
             sportmonks = SportmonksClient()
+            covered_league_ids = []
             for league_name in ("Premier League", "La Liga", "Serie A", "Bundesliga", "Ligue 1"):
                 try:
                     result = sportmonks.league_search(league_name)
@@ -62,6 +64,7 @@ def main() -> int:
                     ]
                     if matching:
                         league = matching[0]
+                        covered_league_ids.append(int(league["id"]))
                         season = league.get("currentSeason") or {}
                         print(
                             f"OK — Sportmonks couverture {league_name}: "
@@ -71,6 +74,23 @@ def main() -> int:
                         print(f"NON COUVERT — Sportmonks {league_name}: aucun résultat dans le forfait")
                 except Exception as exc:
                     print(f"ÉCHEC — Sportmonks {league_name}: {type(exc).__name__}: {exc}")
+            if covered_league_ids:
+                today = date.today()
+                try:
+                    enriched = sportmonks.fixtures_between(
+                        (today - timedelta(days=7)).isoformat(),
+                        (today + timedelta(days=14)).isoformat(),
+                        league_ids=covered_league_ids,
+                    )
+                    fixtures = (enriched.data or {}).get("data") or []
+                    sidelined = sum(len(item.get("sidelined") or []) for item in fixtures)
+                    statistics = sum(len(item.get("statistics") or []) for item in fixtures)
+                    print(
+                        f"SPORTMONKS ENRICHISSEMENT — fixtures={len(fixtures)} ; "
+                        f"indisponibilités={sidelined} ; blocs_statistiques={statistics}"
+                    )
+                except Exception as exc:
+                    print(f"ÉCHEC — Sportmonks sidelined/statistics: {type(exc).__name__}: {exc}")
         else:
             print("INFO — Sportmonks league coverage probe skipped; enable UB200_EXTENDED_PROVIDER_DIAGNOSTICS for a one-time audit.")
     else:
