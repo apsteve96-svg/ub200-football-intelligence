@@ -1,7 +1,11 @@
 name: UB200 scheduled football intelligence cycle
+# Temporary one-cycle validation for Sportmonks live enrichment
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/workflows/production-cycle.yml"]
   schedule:
     - cron: "47 */6 * * *"
 
