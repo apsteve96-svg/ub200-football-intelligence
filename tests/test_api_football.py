@@ -61,3 +61,13 @@ def test_api_football_rejects_provider_validation_errors():
     client = APIFootballClient("key", session=Session({"response": [], "errors": {"token": "bad"}}))
     with pytest.raises(APIFootballError):
         client.check_account()
+
+
+
+def test_league_info_endpoint_uses_competition_id():
+    session = Session({"response": [{"seasons": [{"year": 2026, "current": True}]}], "errors": []})
+    client = APIFootballClient("key", session=session)
+    result = client.league_info("PL")
+    assert result.data[0]["seasons"][0]["year"] == 2026
+    assert session.calls[0][1]["params"] == {"id": 39}
+    assert set(session.calls[0][1]["headers"]) == {"x-apisports-key"}
