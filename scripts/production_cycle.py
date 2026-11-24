@@ -334,7 +334,8 @@ def main() -> int:
                     f"cache_cotes={daily_api['odds_cached']} ; "
                     f"indisponibilités={daily_api['injury_saved']} enregistrées / "
                     f"{daily_api['injury_reports_matched']} rapprochées ; "
-                    f"cache_indisponibilités={daily_api['injury_cached']}"
+                    f"cache_indisponibilités={daily_api['injury_cached']} ; "
+                    f"requêtes_API_Football_restantes={daily_api['requests_remaining']}"
                 )
                 if daily_api["odds_error"] or daily_api["injury_error"] or daily_api["fixtures_error"]:
                     print(
