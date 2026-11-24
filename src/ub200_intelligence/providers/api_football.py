@@ -156,6 +156,15 @@ class APIFootballClient:
             "league": league, "season": season, "team": team_id,
         })
 
+    def odds_by_date(self, match_date: date, *, page: int = 1) -> APIFootballPayload:
+        """Fetch pre-match odds for all competitions on one calendar date."""
+        if page < 1:
+            raise ValueError("page must be positive")
+        return self._get("odds", {
+            "date": match_date.isoformat(),
+            "page": page,
+        })
+
     def fixture_statistics(self, fixture_id: int) -> APIFootballPayload:
         if fixture_id <= 0:
             raise ValueError("fixture_id must be positive")
