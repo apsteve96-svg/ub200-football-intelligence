@@ -104,3 +104,26 @@ Quand de vraies cotes sont capturées, le moteur compare les probabilités du mo
 ## Protection contre les données périmées
 
 Si une seule des cinq collectes de championnat échoue ou atteint une limite API, le cycle conserve la base et son artefact, mais suspend le règlement, les nouvelles analyses et la génération de sélections pour ce cycle. Cela évite de traiter un calendrier ou un résultat en cache comme une information fraîche. Le cycle suivant réessaie automatiquement selon le calendrier GitHub Actions.
+
+
+## Sources d'actualité et données structurées (API-Football + RSS)
+
+Le secret GitHub `API_FOOTBALL_KEY` est désormais injecté dans les deux workflows. Il correspond à l'API-Football v3 d'API-Sports (en-tête `x-apisports-key`, hôte `v3.football.api-sports.io`). Le contrôle de production interroge `/status` sans afficher la clé. Le compte et le quota sont validés séparément de football-data.org.
+
+Pour les cinq compétitions suivies (PL, PD, SA, BL1, FL1), l'enrichissement API-Football récupère :
+- les identifiants et calendriers de fixtures pour faire le rapprochement des matchs ;
+- les indisponibilités joueurs/blessures/suspensions, filtrées sur les fixtures à venir ;
+- les classements officiels fournis par l'API ;
+- les statistiques saisonnières des équipes (buts marqués/encaissés, corners, cartons et autres champs disponibles).
+
+Les moyennes de buts domicile/extérieur de l'API sont réellement injectées comme prior secondaire, pondéré à 25 %, dans le calcul des buts attendus du moteur. L'historique de matchs terminé reste la base principale. Les autres statistiques d'équipe sont conservées avec leur source et leur date pour l'analyse et les extensions de marchés ; elles ne sont pas converties en probabilités de corners/cartons tant qu'un modèle calibré n'a pas été validé.
+
+Le cache structuré a une durée de fraîcheur maximale de 20 heures et évite les appels répétés lors des cycles de six heures. Les statistiques d'équipe sont demandées pour les équipes des quatre premières rencontres à venir de chaque compétition (huit équipes maximum par championnat et par journée), afin de garder le quota maîtrisé. Les données sont horodatées à la date réelle de récupération, jamais à la date d'une simple réutilisation du cache.
+
+Le collecteur RSS récupère maintenant BBC Sport, Sky Sports, The Guardian, ESPN FC, The Athletic et une recherche Google News ciblée football/blessures. Il archive les titres, résumés, liens, dates de publication et provenance dans `news_articles`, puis associe les articles aux équipes quand le nom de l'équipe est explicite. Le RSS est une source de veille éditoriale et de corroboration : une rumeur ou un titre RSS reste `reported`, jamais une blessure confirmée. Les blessures et statistiques structurées proviennent de l'API-Football, pas d'une extraction approximative de titres.
+
+## Telegram et solution Metricool
+
+Le contrôle Telegram teste désormais séparément le nouveau secret `TELEGRAM_BOT_TOKEN` puis l'ancien `BOT_TOKEN` si celui-ci existe. Aucun token n'est affiché. Un test `getMe` réussi ne suffit pas : le contrôle vérifie également le canal configuré et le droit administrateur `can_post_messages`.
+
+Metricool est connecté au compte, mais la marque retournée par la connexion actuelle est `Sport-time` avec Facebook, Instagram et TikTok. Le réseau Telegram n'est pas pris en charge par le scheduler Metricool. Metricool peut donc servir de canal de diffusion social secondaire, pas de remplacement technique direct du canal Telegram UB200. Pour une automatisation Metricool depuis GitHub Actions, il faut le jeton API Metricool, le userId et le blogId dans les secrets/variables du dépôt ; la connexion Metricool de ChatGPT n'est pas automatiquement transmise au runner GitHub.
