@@ -1,11 +1,7 @@
 name: UB200 production verification
-# Temporary Sportmonks fixture detail probe
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths: [".github/workflows/production-smoke.yml"]
   schedule:
     - cron: "17 */6 * * *"
 
@@ -25,7 +21,6 @@ jobs:
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       TELEGRAM_BOT_TOKEN_LEGACY: ${{ secrets.BOT_TOKEN }}
       API_FOOTBALL_KEY: ${{ secrets.API_FOOTBALL_KEY }}
-      UB200_EXTENDED_PROVIDER_DIAGNOSTICS: "true"
       FOOTBALLDATA_IO_API: ${{ secrets.FOOTBALLDATA_IO_API }}
       SPORTMONKS_API_KEY: ${{ secrets.SPORTMONKS_API_KEY }}
       THE_ODDS_API_KEY: ${{ secrets.THE_ODDS_API_KEY }}
