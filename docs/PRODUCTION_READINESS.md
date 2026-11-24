@@ -90,3 +90,12 @@ Le taux de réussite peut inclure les sélections « modèle seul » sans cote. 
 - Les statistiques avancées (corners, cartons, tirs, xG fournisseur) ne sont pas créées artificiellement ; elles restent absentes tant qu'un fournisseur autorisé ne les retourne pas.
 - L'ancien archive SQLite de 7 008 matchs n'est pas présente dans la base de production observée (compteur `legacy_archive_records=0`). Elle doit être importée à partir du fichier original avant de revendiquer la conservation de cet historique.
 - Le Bot API Telegram n'est pas opérationnel tant que le secret GitHub `BOT_TOKEN` n'a pas passé `getMe` et les contrôles de droits du canal.
+
+
+## Activation contrôlée des cotes bookmaker
+
+L'adaptateur The Odds API est intégré mais désactivé par défaut. Pour l'activer, le propriétaire doit créer une variable de dépôt GitHub Actions `UB200_ENABLE_ODDS_COLLECTION=true` (Settings → Secrets and variables → Actions → Variables). La clé reste dans le secret `THE_ODDS_API_KEY`. Aucune requête de cotes n'est effectuée tant que cette variable n'est pas explicitement activée.
+
+L'intégration interroge les marchés vedettes `h2h` et `totals` sur la région `eu`. Elle ne demande pas `btts` sur l'endpoint global : les marchés supplémentaires doivent être interrogés via l'endpoint événement dédié et leur couverture dépend des bookmakers. La documentation fournisseur indique un coût d'une unité par marché et par région. Avec deux marchés, une région et cinq compétitions, le coût théorique maximal est donc de 10 unités par cycle si chaque réponse contient ces deux marchés ; à quatre cycles par jour, jusqu'à 40 unités/jour. Les réponses sans événement/cote peuvent avoir un coût nul. Vérifier le quota et le forfait avant activation.
+
+Quand de vraies cotes sont capturées, le moteur compare les probabilités du modèle à la meilleure cote reçue et ne retient que les candidats dépassant les seuils configurés (probabilité minimale 55 %, EV minimale 3 %). Si des cotes existent pour le match mais qu'aucune sélection ne franchit ces seuils, le moteur s'abstient pour ce match au lieu de proposer une sélection sans valeur. Sans cote disponible, les éventuelles sélections restent clairement étiquetées « modèle seul » et ne contribuent jamais au ROI.
