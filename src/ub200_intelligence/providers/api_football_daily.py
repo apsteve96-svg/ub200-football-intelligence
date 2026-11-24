@@ -276,7 +276,8 @@ def sync_api_football_matchday(
 
     return {
         "date": date_key,
-        "fixtures_matched": len({match.match_id for match, _, _ in candidates}),
+        "fixtures_local_window": len({match.match_id for match, _, _ in candidates}),
+        "fixtures_api_matched": len(local_fixture_by_api_id),
         "fixtures_api": len(fixture_rows),
         "fixtures_cached": fixtures_cached,
         "fixtures_error": fixtures_cache.get("error"),
