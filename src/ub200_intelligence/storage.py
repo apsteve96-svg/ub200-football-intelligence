@@ -306,6 +306,34 @@ class SQLiteStore:
             )
         return len(rows)
 
+    def recent_team_risk_evidence(self, team_ids: Iterable[str], *, since: str) -> dict[str, list[dict]]:
+        """Return fresh reported injury/suspension items by team; never treat RSS as confirmed."""
+        ids = list(dict.fromkeys(str(team_id) for team_id in team_ids if team_id))
+        if not ids:
+            return {}
+        placeholders = ",".join("?" for _ in ids)
+        with self.connect() as con:
+            rows = con.execute(
+                f"SELECT subject_id,evidence_type,source_name,source_url,published_at,"
+                f"retrieved_at,confidence,details_json FROM evidence "
+                f"WHERE subject_id IN ({placeholders}) "
+                "AND evidence_type IN ('injury','suspension') "
+                "AND status='reported' "
+                "AND COALESCE(published_at,retrieved_at)>=? "
+                "AND (confidence IS NULL OR confidence>=0.45) "
+                "ORDER BY COALESCE(published_at,retrieved_at) DESC",
+                (*ids, since),
+            ).fetchall()
+        result: dict[str, list[dict]] = {}
+        for row in rows:
+            item = dict(row)
+            try:
+                item["details"] = json.loads(item.pop("details_json") or "{}")
+            except (TypeError, ValueError, json.JSONDecodeError):
+                item["details"] = {}
+            result.setdefault(item["subject_id"], []).append(item)
+        return result
+
     def upsert_evidence(self, evidence_items: Iterable[object]) -> int:
         rows = [
             (item.evidence_id, item.subject_id, item.evidence_type.value, item.status.value,
