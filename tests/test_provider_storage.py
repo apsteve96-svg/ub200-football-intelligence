@@ -116,7 +116,7 @@ def test_summary_counts_cover_every_operational_dataset(tmp_path):
     assert set(counts) == {
         "matches", "teams", "standings", "evidence",
         "market_snapshots", "market_probabilities", "model_predictions", "daily_selections",
-        "advanced_stats", "team_stat_snapshots", "legacy_archive_records",
+        "advanced_stats", "team_stat_snapshots", "legacy_archive_records", "selection_settlements",
     }
     assert all(value == 0 for value in counts.values())
 
@@ -141,3 +141,21 @@ def test_daily_selection_date_is_normalized_to_local_kickoff(tmp_path):
     with store.connect() as con:
         row = con.execute("SELECT selection_date FROM daily_selections").fetchone()
     assert row["selection_date"] == "2026-11-28"
+
+
+
+def test_upcoming_fixture_window_returns_all_ordered_candidates(tmp_path):
+    store = SQLiteStore(tmp_path / "upcoming.db")
+    base = datetime(2026, 11, 25, tzinfo=timezone.utc)
+    matches = [
+        Match(f"fd:{i}", "PL", f"fd:h{i}", f"fd:a{i}",
+              base + timedelta(days=i), status="timed",
+              home_team_name=f"Home {i}", away_team_name=f"Away {i}")
+        for i in range(1, 4)
+    ]
+    store.upsert_matches(matches)
+    rows = store.upcoming_fixtures(
+        "PL", after=base, limit=10
+    )
+    assert [row.match_id for row in rows] == ["fd:1", "fd:2", "fd:3"]
+    assert store.upcoming_fixtures("PL", after=base, limit=2)[-1].match_id == "fd:2"
