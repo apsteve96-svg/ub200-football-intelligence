@@ -83,6 +83,7 @@ def main(argv: list[str] | None = None) -> int:
             "news_evidence": 0,
             "advanced_stats": 0,
             "team_stat_snapshots": 0,
+            "legacy_archive_records": 0,
         }
         for label, path, importer in (
             ("LassiProno", args.lassiprono_db, import_lassiprono),
