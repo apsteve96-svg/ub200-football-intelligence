@@ -1,0 +1,63 @@
+from datetime import date
+
+import pytest
+
+from ub200_intelligence.providers.api_football import (
+    APIFootballClient, APIFootballError, LEAGUE_IDS,
+)
+
+
+class Response:
+    status_code = 200
+    headers = {"x-ratelimit-requests-remaining": "87"}
+    def __init__(self, payload):
+        self.payload = payload
+    def json(self):
+        return self.payload
+
+
+class Session:
+    def __init__(self, payload, status=200):
+        self.payload = payload
+        self.status = status
+        self.calls = []
+    def get(self, url, **kwargs):
+        self.calls.append((url, kwargs))
+        response = Response(self.payload)
+        response.status_code = self.status
+        return response
+
+
+def test_api_football_uses_expected_auth_header_and_league_mapping():
+    session = Session({"response": [{"fixture": {"id": 123}}], "errors": []})
+    client = APIFootballClient("hidden-key", session=session)
+    result = client.fixtures(
+        "PL", season=2026, date_from=date(2026, 11, 24), date_to=date(2026, 12, 1)
+    )
+    assert result.data == [{"fixture": {"id": 123}}]
+    assert session.calls[0][1]["headers"]["x-apisports-key"] == "hidden-key"
+    assert session.calls[0][1]["params"]["league"] == LEAGUE_IDS["PL"]
+    assert result.requests_remaining == "87"
+
+
+def test_api_football_injuries_and_standings_use_league_season():
+    session = Session({"response": [], "errors": []})
+    client = APIFootballClient("key", session=session)
+    client.injuries("PD", season=2026)
+    client.standings("SA", season=2026)
+    assert session.calls[0][1]["params"] == {"league": 140, "season": 2026}
+    assert session.calls[1][1]["params"] == {"league": 135, "season": 2026}
+
+
+def test_api_football_rejects_auth_errors_without_leaking_key():
+    client = APIFootballClient("secret-key", session=Session({}, status=401))
+    with pytest.raises(APIFootballError) as exc:
+        client.check_account()
+    assert "401" in str(exc.value)
+    assert "secret-key" not in str(exc.value)
+
+
+def test_api_football_rejects_provider_validation_errors():
+    client = APIFootballClient("key", session=Session({"response": [], "errors": {"token": "bad"}}))
+    with pytest.raises(APIFootballError):
+        client.check_account()
