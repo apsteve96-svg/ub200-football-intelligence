@@ -68,29 +68,25 @@ class FakeAPIFootball:
     def fixtures_by_date(self, match_date):
         self.calls.append("fixtures")
         return APIFootballPayload(
-            "api-football", "fixtures",
-            [self.fixture], self.now.isoformat(), "80",
+            "fixtures", [self.fixture], self.now.isoformat(), "80",
         )
 
     def odds_by_date(self, match_date, *, page=1):
         self.calls.append(f"odds:{page}")
         if page == 1:
             return APIFootballPayload(
-                "api-football", "odds",
-                [self.odds_event], self.now.isoformat(), "79",
+                "odds", [self.odds_event], self.now.isoformat(), "79",
                 {"current": 1, "total": 2},
             )
         return APIFootballPayload(
-            "api-football", "odds",
-            [], (self.now + timedelta(seconds=1)).isoformat(), "78",
+            "odds", [], (self.now + timedelta(seconds=1)).isoformat(), "78",
             {"current": 2, "total": 2},
         )
 
     def injuries_by_date(self, match_date):
         self.calls.append("injuries")
         return APIFootballPayload(
-            "api-football", "injuries",
-            [self.injury], self.now.isoformat(), "77",
+            "injuries", [self.injury], self.now.isoformat(), "77",
         )
 
 
