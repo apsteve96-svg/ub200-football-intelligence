@@ -258,21 +258,74 @@ def main() -> int:
             print(f"FENÊTRE — {competition}: {len(fixtures)} rencontres à analyser")
             for fixture in fixtures:
                 match_labels[fixture.match_id] = f"{fixture.home_team_name or fixture.home_team_id} - {fixture.away_team_name or fixture.away_team_id}"
-            odds_by_match: dict[str, dict[tuple[str, str], float]] = {}
+            odds_by_match = store.latest_market_odds(
+                [fixture.match_id for fixture in fixtures],
+                since=(now - timedelta(hours=26)).isoformat(),
+            )
             if odds_client is not None and fixtures:
-                try:
-                    snapshots = odds_client.get_snapshots(competition, fixtures, now.isoformat())
-                    saved = store.upsert_market_snapshots(snapshots)
-                    for quote in snapshots:
-                        if quote.get("best_odds") is not None:
-                            odds_by_match.setdefault(str(quote["match_id"]), {})[
-                                (str(quote["market"]), str(quote["selection"]))
-                            ] = float(quote["best_odds"])
-                    print(f"COTES RÉELLES — {competition}: {saved} lignes bookmaker enregistrées")
-                    if odds_client.quota_remaining is not None:
-                        print(f"QUOTA ODDS API — restant={odds_client.quota_remaining}; utilisé={odds_client.quota_used}; dernier coût={odds_client.quota_last_cost}")
-                except ProviderError as exc:
-                    print(f"COTES — {competition}: fournisseur indisponible ({exc})")
+                from ub200_intelligence.providers.odds_api import SPORT_KEYS
+                if competition not in SPORT_KEYS:
+                    print(f"COTES — {competition}: aucun sport-key mappé; aucune cote inventée.")
+                else:
+                    check_key = f"daily-odds-check:{competition}"
+                    checked = store.get_provider_payload(
+                        "the-odds-api", check_key, max_age_hours=20.0
+                    )
+                    if checked is None:
+                        markets = "h2h,totals" if competition in {"PL", "PD", "SA", "BL1"} else "h2h"
+                        estimated_cost = len(markets.split(","))
+                        remaining = (
+                            int(odds_client.quota_remaining)
+                            if odds_client.quota_remaining and str(odds_client.quota_remaining).isdigit()
+                            else None
+                        )
+                        if remaining is not None and remaining < estimated_cost:
+                            store.upsert_provider_payload(
+                                "the-odds-api", check_key,
+                                {"status": "skipped_quota", "markets": markets},
+                                now.isoformat(),
+                            )
+                            print(
+                                f"COTES — {competition}: différée, quota restant {remaining}, "
+                                f"coût estimé {estimated_cost}."
+                            )
+                        else:
+                            try:
+                                snapshots = odds_client.get_snapshots(
+                                    competition, fixtures, now.isoformat(), markets=markets
+                                )
+                                saved = store.upsert_market_snapshots(snapshots)
+                                store.upsert_provider_payload(
+                                    "the-odds-api", check_key,
+                                    {"status": "success", "markets": markets, "snapshots": saved,
+                                     "quota_remaining": odds_client.quota_remaining},
+                                    now.isoformat(),
+                                )
+                                odds_by_match = store.latest_market_odds(
+                                    [fixture.match_id for fixture in fixtures],
+                                    since=(now - timedelta(hours=26)).isoformat(),
+                                )
+                                print(
+                                    f"COTES RÉELLES — {competition}: {saved} lignes bookmaker "
+                                    f"enregistrées; marchés={markets}"
+                                )
+                                if odds_client.quota_remaining is not None:
+                                    print(
+                                        f"QUOTA ODDS API — restant={odds_client.quota_remaining}; "
+                                        f"utilisé={odds_client.quota_used}; dernier coût={odds_client.quota_last_cost}"
+                                    )
+                            except ProviderError as exc:
+                                store.upsert_provider_payload(
+                                    "the-odds-api", check_key,
+                                    {"status": "provider_error", "error": str(exc)[:180]},
+                                    now.isoformat(),
+                                )
+                                print(f"COTES — {competition}: fournisseur indisponible ({exc})")
+                    else:
+                        print(
+                            f"COTES — {competition}: collecte quotidienne déjà effectuée "
+                            f"({checked.get('status', 'cache')}); prix récents réutilisés."
+                        )
             for fixture in fixtures:
                 history = store.load_history(competition, before=fixture.kickoff)
                 try:
