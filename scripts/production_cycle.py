@@ -66,7 +66,7 @@ def main() -> int:
     now = datetime.now(timezone.utc)
     engine = FootballAnalysisEngine(min_history=5, min_venue_history=3)
     ready = abstained = 0
-    daily_candidates: list[tuple[str, object]] = []
+    daily_candidates: list[tuple[str, str, object]] = []
     for competition in COMPETITIONS:
         fixture = store.next_fixture(competition, after=now)
         if fixture is None:
@@ -106,7 +106,8 @@ def main() -> int:
             )
             shortlist = model_shortlist(market_rows)
             if shortlist:
-                daily_candidates.append((fixture.match_id, shortlist[0]))
+                match_date = fixture.kickoff.astimezone(ZoneInfo("Africa/Porto-Novo")).date().isoformat()
+                daily_candidates.append((match_date, fixture.match_id, shortlist[0]))
             print(
                 f"ANALYSE PRÊTE — {competition}: {fixture.home_team_name} - "
                 f"{fixture.away_team_name}; 1X2={p.home_win:.3f}/{p.draw:.3f}/{p.away_win:.3f}; "
@@ -116,16 +117,16 @@ def main() -> int:
             abstained += 1
             print(f"ABSTENTION — {competition}: {','.join(result.reasons)}")
 
-    for match_id, selection in daily_candidates[:5]:
+    for selection_date, match_id, selection in daily_candidates[:5]:
         store.upsert_daily_selections(
-            today.isoformat(),
+            selection_date,
             match_id,
             "dixon-coles-multimarket-v1",
             now.isoformat(),
             [selection],
         )
         print(
-            f"SELECTION STATISTIQUE — {match_id}: {selection.market} / "
+            f"SELECTION STATISTIQUE — {selection_date} — {match_id}: {selection.market} / "
             f"{selection.selection}; p={selection.probability:.1%}; "
             f"cote juste théorique={selection.fair_odds:.2f}; cote bookmaker indisponible"
         )
@@ -133,7 +134,7 @@ def main() -> int:
     counts = store.summary_counts()
     print("BILAN BASE : " + " | ".join(f"{k}={v}" for k, v in counts.items()))
     print(f"ANALYSES : {ready} prêtes ; {abstained} abstentions")
-    print(f"SHORTLIST : {min(len(daily_candidates), 5)} candidats statistiques ; objectif 3 à 5 si les seuils le permettent")
+    print(f"SHORTLIST : {min(len(daily_candidates), 5)} candidats statistiques sur les prochains matchs ; objectif 3 à 5 si les seuils le permettent")
     print("MARCHÉS : probabilités et cotes théoriques sauvegardées ; aucune cote bookmaker n'est supposée.")
     print("PUBLICATION : désactivée tant que le Bot API Telegram n'est pas authentifié et autorisé.")
     if not succeeded:
