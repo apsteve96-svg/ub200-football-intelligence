@@ -255,28 +255,31 @@ def import_pronos_engine(database_path: str | Path, store: SQLiteStore) -> dict[
                     "raw_json": row["raw_json"] if "raw_json" in stat_columns else None,
                 })
 
-    # Keep historical engineered features and prior model outputs in a
-    # separate audit-only table. They are not fed into live predictions.
+    # Read audit-only legacy rows through a fresh connection: the source
+    # connection above has already been closed at this point.
     legacy_archive_records = []
-    for dataset in ("match_features", "predictions", "picks", "evals", "tips"):
-        if dataset not in tables:
-            continue
-        for row in con.execute(f'SELECT * FROM "{dataset}"'):
-            payload = {key: row[key] for key in row.keys()}
-            canonical = hashlib.sha256(
-                str(sorted(payload.items())).encode("utf-8")
-            ).hexdigest()
-            source_key = next(
-                (str(payload[key]) for key in ("match_id", "id")
-                 if payload.get(key) is not None),
-                None,
-            )
-            legacy_archive_records.append({
-                "dataset": dataset,
-                "record_id": canonical,
-                "source_key": source_key,
-                "payload": payload,
-            })
+    with sqlite3.connect(path) as audit_con:
+        audit_con.row_factory = sqlite3.Row
+        audit_tables = _tables(audit_con)
+        for dataset in ("match_features", "predictions", "picks", "evals", "tips"):
+            if dataset not in audit_tables:
+                continue
+            for row in audit_con.execute(f'SELECT * FROM "{dataset}"'):
+                payload = {key: row[key] for key in row.keys()}
+                canonical = hashlib.sha256(
+                    str(sorted(payload.items())).encode("utf-8")
+                ).hexdigest()
+                source_key = next(
+                    (str(payload[key]) for key in ("match_id", "id")
+                     if payload.get(key) is not None),
+                    None,
+                )
+                legacy_archive_records.append({
+                    "dataset": dataset,
+                    "record_id": canonical,
+                    "source_key": source_key,
+                    "payload": payload,
+                })
 
     return {
         "matches": store.upsert_matches(matches),
