@@ -131,8 +131,6 @@ def test_sync_keeps_standings_when_fixtures_endpoint_is_plan_restricted(tmp_path
 
 def test_free_plan_season_restriction_skips_followup_provider_calls(tmp_path):
     store = SQLiteStore(tmp_path / "plan-restricted.db")
-    client = FakeClient()
-
     class FreePlanClient(FakeClient):
         def fixtures(self, competition, *, season, date_from, date_to):
             self.calls.append("fixtures")
@@ -147,6 +145,6 @@ def test_free_plan_season_restriction_skips_followup_provider_calls(tmp_path):
         store, client, "PL",
         today=date(2026, 11, 24), date_to=date(2026, 12, 8),
     )
-    assert result["current_season_available"] is True
+    assert result["current_season_available"] is False
     assert any("blocked by API-Football plan" in item for item in result["provider_errors"])
     assert client.calls == ["leagues", "fixtures"]
