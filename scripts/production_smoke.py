@@ -63,6 +63,33 @@ def check_api_football() -> None:
         f"OK — API-Football : compte actif ; plan={subscription.get('plan')}; "
         f"fin={subscription.get('end')}; appels consommés={used}/{limit}"
     )
+    probe = requests.get(
+        "https://v3.football.api-sports.io/leagues",
+        headers={"x-apisports-key": key},
+        params={"id": 39},
+        timeout=TIMEOUT,
+    )
+    if probe.status_code != 200:
+        raise RuntimeError(f"API-Football /leagues : HTTP {probe.status_code}")
+    try:
+        league_payload = probe.json()
+    except ValueError as exc:
+        raise RuntimeError("API-Football /leagues : JSON invalide") from exc
+    errors = league_payload.get("errors") or {}
+    if errors:
+        safe = "; ".join(
+            f"{field}={str(value)[:120]}"
+            for field, value in errors.items()
+            if str(field).lower() not in {"token", "key", "apikey", "authorization", "api_key"}
+        ) if isinstance(errors, dict) else "provider validation error"
+        raise RuntimeError(f"API-Football /leagues : accès refusé — {safe}")
+    rows = league_payload.get("response") or []
+    seasons = (rows[0].get("seasons") or []) if rows else []
+    available = sorted(
+        int(item["year"]) for item in seasons if str(item.get("year", "")).isdigit()
+    )
+    current = [int(item["year"]) for item in seasons if item.get("current") is True]
+    print(f"OK — API-Football /leagues : PL accessible ; saisons={available} ; actuelle={current}")
 
 
 def check_telegram() -> None:
