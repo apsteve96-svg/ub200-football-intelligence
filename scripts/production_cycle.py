@@ -387,6 +387,12 @@ def main() -> int:
                 [fixture.match_id for fixture in fixtures],
                 since=(now - timedelta(hours=26)).isoformat(),
             )
+            quote_rows = sum(len(markets) for markets in odds_by_match.values())
+            if fixtures:
+                print(
+                    f"COTES DISPONIBLES — {competition}: {quote_rows} prix/marchés réels "
+                    f"sur {len(odds_by_match)} matchs; fraîcheur maximale=26h"
+                )
             if odds_client is not None and fixtures:
                 from ub200_intelligence.providers.odds_api import SPORT_KEYS
                 if competition not in SPORT_KEYS:
