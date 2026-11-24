@@ -98,3 +98,20 @@ def test_api_football_date_wide_odds_query_does_not_require_season():
     assert result.data[0]["fixture"]["id"] == 456
     assert session.calls[0][0].endswith("/odds")
     assert session.calls[0][1]["params"] == {"date": "2026-11-27", "page": 2}
+
+
+
+def test_api_football_date_wide_injuries_use_date_without_season():
+    session = Session({
+        "response": [{"player": {"id": 9, "name": "Player"}, "team": {"id": 1, "name": "Team"}}],
+        "paging": {"current": 1, "total": 1},
+        "errors": [],
+    })
+    client = APIFootballClient("hidden-key", session=session, min_interval_seconds=0)
+    result = client.injuries_by_date(date(2026, 11, 25))
+    assert len(result.data) == 1
+    assert result.paging == {"current": 1, "total": 1}
+    assert session.calls[0][0].endswith("/injuries")
+    assert session.calls[0][1]["params"] == {
+        "date": "2026-11-25", "timezone": "Africa/Porto-Novo"
+    }
