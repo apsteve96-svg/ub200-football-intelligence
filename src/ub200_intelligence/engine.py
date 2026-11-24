@@ -1,7 +1,7 @@
 """End-to-end pre-match analysis pipeline with hard historical coverage gates."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from .domain import Match
 from .features import HistoricalMatch, team_rates
@@ -28,12 +28,15 @@ class FootballAnalysisEngine:
 
     def __init__(self, *, min_history: int = 5, min_venue_history: int = 3,
                  half_life_days: float = 180.0, shrinkage_matches: float = 5.0,
-                 rho: float = -0.06):
+                 rho: float = -0.06, external_stats_weight: float = 0.25):
         if min_history < 1 or min_venue_history < 1:
             raise ValueError("history thresholds must be positive")
         self.min_history = min_history
         self.min_venue_history = min_venue_history
         self.half_life_days = half_life_days
+        if not 0.0 <= external_stats_weight <= 0.5:
+            raise ValueError("external_stats_weight must be between 0 and 0.5")
+        self.external_stats_weight = external_stats_weight
         self.shrinkage_matches = shrinkage_matches
         self.expected_goals = ExpectedGoalsModel()
         self.poisson = DixonColesModel(rho=rho)
@@ -45,6 +48,7 @@ class FootballAnalysisEngine:
         *,
         league_home_goals: float,
         league_away_goals: float,
+        external_team_stats: dict[str, dict[str, float | None]] | None = None,
     ) -> AnalysisResult:
         common = dict(
             before=fixture.kickoff,
@@ -58,6 +62,34 @@ class FootballAnalysisEngine:
         away_all = team_rates(history, team_id=fixture.away_team_id, **away_common)
         home_venue = team_rates(history, team_id=fixture.home_team_id, venue="home", **common)
         away_venue = team_rates(history, team_id=fixture.away_team_id, venue="away", **away_common)
+
+        # API-Football season aggregates are a secondary prior, never a replacement
+        # for the leakage-safe match history. Blend only validated venue averages.
+        external_team_stats = external_team_stats or {}
+
+        def blend_venue(rate, values, venue: str):
+            if not values:
+                return rate
+            goals_for = values.get(f"{venue}_goals_for")
+            goals_against = values.get(f"{venue}_goals_against")
+            weight = self.external_stats_weight
+            updates = {}
+            if isinstance(goals_for, (int, float)) and 0.0 <= goals_for <= 6.0:
+                updates["goals_for_per_match"] = (
+                    (1.0 - weight) * rate.goals_for_per_match + weight * float(goals_for)
+                )
+            if isinstance(goals_against, (int, float)) and 0.0 <= goals_against <= 6.0:
+                updates["goals_against_per_match"] = (
+                    (1.0 - weight) * rate.goals_against_per_match + weight * float(goals_against)
+                )
+            return replace(rate, **updates) if updates else rate
+
+        home_venue = blend_venue(
+            home_venue, external_team_stats.get(fixture.home_team_id), "home"
+        )
+        away_venue = blend_venue(
+            away_venue, external_team_stats.get(fixture.away_team_id), "away"
+        )
 
         reasons = []
         if home_all.matches < self.min_history:
