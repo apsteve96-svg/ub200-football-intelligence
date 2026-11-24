@@ -210,6 +210,15 @@ def sync_api_football_matchday(
         for item in fixture_rows
         if (item.get("fixture") or {}).get("id") is not None
     }
+    local_fixture_by_api_id = {}
+    for api_fixture_id, fixture_row in fixture_map.items():
+        matched = _match_for_odds_event(fixture_row, candidates)
+        if matched is not None:
+            local_fixture_by_api_id[api_fixture_id] = matched
+    competition_by_fixture = {
+        api_fixture_id: match.competition_id
+        for api_fixture_id, match in local_fixture_by_api_id.items()
+    }
 
     odds_key = f"daily-odds:{date_key}"
     odds_rows, odds_cached, odds_retrieved_at, odds_cache = _cached_page_data(
@@ -251,11 +260,17 @@ def sync_api_football_matchday(
     retrieved = datetime.fromisoformat(injury_retrieved_at)
     if retrieved.tzinfo is None:
         retrieved = retrieved.replace(tzinfo=timezone.utc)
+    local_injury_rows = [
+        item for item in injury_rows
+        if str((item.get("fixture") or {}).get("id") or "")
+        in local_fixture_by_api_id
+    ]
     evidence = _injuries(
-        injury_rows,
+        local_injury_rows,
         competition=f"all-competitions:{date_key}",
         local_teams=local_teams,
         retrieved_at=retrieved,
+        competition_by_fixture=competition_by_fixture,
     )
     evidence_saved = 0 if injuries_cached else store.upsert_evidence(evidence)
 
@@ -273,6 +288,7 @@ def sync_api_football_matchday(
         "odds_saved": odds_saved,
         "odds_error": odds_cache.get("error"),
         "injury_reports": len(injury_rows),
+        "injury_reports_matched": len(local_injury_rows),
         "injury_cached": injuries_cached,
         "injury_evidence": len(evidence),
         "injury_saved": evidence_saved,
