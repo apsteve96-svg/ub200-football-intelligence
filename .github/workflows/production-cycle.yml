@@ -51,4 +51,4 @@ jobs:
         with:
           name: ub200-database-${{ github.run_id }}
           path: data/ub200_intelligence.db
-          retention-days: 14
+          retention-days: 90
