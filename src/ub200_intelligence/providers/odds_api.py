@@ -46,6 +46,9 @@ class TheOddsAPIClient:
         self.quota_remaining: str | None = None
         self.quota_used: str | None = None
         self.quota_last_cost: str | None = None
+        self.events_received = 0
+        self.events_matched = 0
+        self.snapshots_generated = 0
 
     def get_snapshots(self, competition: str, fixtures: list[Match],
                       captured_at: str | None = None, *, markets: str = "h2h,totals") -> list[dict[str, object]]:
@@ -83,6 +86,8 @@ class TheOddsAPIClient:
             raise ProviderError("The Odds API response must be a JSON list")
 
         captured = captured_at or datetime.now(timezone.utc).isoformat()
+        self.events_received = len(events)
+        self.events_matched = 0
         output: list[dict[str, object]] = []
         for event in events:
             if not isinstance(event, dict):
@@ -127,6 +132,7 @@ class TheOddsAPIClient:
                     continue
                 fixture = ranked[0][1]
 
+            self.events_matched += 1
             grouped: dict[tuple[str, str, float], list[tuple[str, float]]] = {}
             for bookmaker in event.get("bookmakers") or []:
                 book_name = str(bookmaker.get("key") or bookmaker.get("title") or "unknown")
@@ -169,4 +175,5 @@ class TheOddsAPIClient:
                     "fair_probability": None,
                     "bookmaker_count": len({name for name, _ in quotes}),
                 })
+        self.snapshots_generated = len(output)
         return output
