@@ -155,6 +155,18 @@ def sync_competition(
     date_to: date,
 ) -> dict[str, Any]:
     """Refresh daily structured data and return fresh season stats keyed by local team ID."""
+    if not client.season_allowed(today.year):
+        return {
+            "fixtures": 0, "injuries": 0, "evidence_saved": 0,
+            "standings_saved": 0, "team_stats_saved": 0,
+            "team_stats_errors": [
+                f"current season {today.year} outside API-Football plan range "
+                f"{client.allowed_season_min}-{client.allowed_season_max}"
+            ],
+            "provider_errors": [], "external_team_stats": {},
+            "season": today.year, "current_season_available": False,
+            "cache": {},
+        }
     league_rows, league_cached, league_retrieved_at = _cached(
         store, f"league-info:{competition}",
         20.0,
@@ -216,10 +228,16 @@ def sync_competition(
             ),
         )
     except APIFootballError as exc:
-        fixtures, fixtures_cached, _fixtures_retrieved_at = [], False, datetime.now(timezone.utc).isoformat()
+        fixtures, fixtures_cached, fixtures_retrieved_at = [], False, datetime.now(timezone.utc).isoformat()
         provider_errors.append(f"fixtures: {exc}")
 
-    if coverage.get("injuries") is False:
+    if not client.season_allowed(season):
+        injuries, injuries_cached, injuries_retrieved_at = [], False, fixtures_retrieved_at
+        provider_errors.append(
+            f"current season {season} blocked by API-Football plan "
+            f"({client.allowed_season_min}-{client.allowed_season_max})"
+        )
+    elif coverage.get("injuries") is False:
         injuries, injuries_cached, injuries_retrieved_at = [], True, league_retrieved_at
     else:
         try:
@@ -231,7 +249,10 @@ def sync_competition(
         except APIFootballError as exc:
             injuries, injuries_cached, injuries_retrieved_at = [], False, datetime.now(timezone.utc).isoformat()
             provider_errors.append(f"injuries: {exc}")
-    if coverage.get("standings") is False:
+
+    if not client.season_allowed(season):
+        standings, standings_cached, _standings_retrieved_at = [], False, fixtures_retrieved_at
+    elif coverage.get("standings") is False:
         standings, standings_cached, standings_retrieved_at = [], True, league_retrieved_at
     else:
         try:
