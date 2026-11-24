@@ -2,8 +2,7 @@
 from __future__ import annotations
 
 import os
-import re
-import unicodedata
+from difflib import SequenceMatcher
 from datetime import datetime, timezone
 from typing import Any
 
@@ -11,6 +10,7 @@ import requests
 
 from ..domain import Match
 from .football_data import ProviderError
+from .api_football_sync import _norm
 
 
 SPORT_KEYS = {
@@ -28,12 +28,6 @@ SPORT_KEYS = {
     "WC": "soccer_fifa_world_cup",
     "CLI": "soccer_conmebol_copa_libertadores",
 }
-
-
-def _norm(value: str) -> str:
-    value = unicodedata.normalize("NFKD", value or "")
-    value = "".join(ch for ch in value if not unicodedata.combining(ch))
-    return re.sub(r"[^a-z0-9]+", "", value.lower())
 
 
 class TheOddsAPIClient:
@@ -89,23 +83,49 @@ class TheOddsAPIClient:
             raise ProviderError("The Odds API response must be a JSON list")
 
         captured = captured_at or datetime.now(timezone.utc).isoformat()
-        fixtures_by_pair = {
-            (_norm(item.home_team_name or ""), _norm(item.away_team_name or "")): item
-            for item in fixtures
-        }
         output: list[dict[str, object]] = []
         for event in events:
             if not isinstance(event, dict):
                 continue
-            fixture = fixtures_by_pair.get((_norm(event.get("home_team", "")), _norm(event.get("away_team", ""))))
-            if fixture is None:
-                continue
+            event_home = _norm(str(event.get("home_team") or ""))
+            event_away = _norm(str(event.get("away_team") or ""))
             try:
                 kickoff = datetime.fromisoformat(str(event["commence_time"]).replace("Z", "+00:00"))
-                if abs((kickoff - fixture.kickoff).total_seconds()) > 18 * 3600:
-                    continue
+                if kickoff.tzinfo is None:
+                    kickoff = kickoff.replace(tzinfo=timezone.utc)
             except (KeyError, TypeError, ValueError):
                 continue
+            candidates = [
+                item for item in fixtures
+                if abs((kickoff - item.kickoff).total_seconds()) <= 6 * 3600
+            ]
+            exact = [
+                item for item in candidates
+                if event_home == _norm(item.home_team_name or "")
+                and event_away == _norm(item.away_team_name or "")
+            ]
+            if len(exact) == 1:
+                fixture = exact[0]
+            elif exact:
+                continue
+            else:
+                ranked = []
+                for item in candidates:
+                    home_score = SequenceMatcher(
+                        None, event_home, _norm(item.home_team_name or "")
+                    ).ratio()
+                    away_score = SequenceMatcher(
+                        None, event_away, _norm(item.away_team_name or "")
+                    ).ratio()
+                    if min(home_score, away_score) >= 0.88:
+                        ranked.append(((home_score + away_score) / 2, item))
+                ranked.sort(key=lambda pair: pair[0], reverse=True)
+                if (
+                    not ranked or ranked[0][0] < 0.90
+                    or (len(ranked) > 1 and ranked[0][0] - ranked[1][0] < 0.04)
+                ):
+                    continue
+                fixture = ranked[0][1]
 
             grouped: dict[tuple[str, str, float], list[tuple[str, float]]] = {}
             for bookmaker in event.get("bookmakers") or []:
