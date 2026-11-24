@@ -63,3 +63,16 @@ def test_free_provider_clients_reject_empty_keys():
     from ub200_intelligence.providers.free_sources import ExternalProviderError
     with pytest.raises(ExternalProviderError):
         FootballDataIOClient("")
+
+
+
+def test_sportmonks_league_search_and_sidelined_fixture_include():
+    s = Session({"data": [{"id": 8, "name": "Premier League", "currentSeason": {"id": 2026}}]})
+    client = SportmonksClient("secret", session=s)
+    league = client.league_search("Premier League")
+    assert league.data["data"][0]["name"] == "Premier League"
+    assert s.calls[0][0].endswith("/leagues/search/Premier%20League")
+    assert s.calls[0][1]["params"]["include"] == "currentSeason"
+    client.fixture(123, include="participants;sidelined;statistics")
+    assert s.calls[1][0].endswith("/fixtures/123")
+    assert s.calls[1][1]["params"]["include"] == "participants;sidelined;statistics"
