@@ -35,6 +35,30 @@ def check_football_data() -> None:
     print("OK — football-data.org : authentification et compétition PL validées")
 
 
+def check_api_football() -> None:
+    key = require("API_FOOTBALL_KEY")
+    response = requests.get(
+        "https://v3.football.api-sports.io/status",
+        headers={"x-apisports-key": key, "Accept": "application/json"},
+        timeout=TIMEOUT,
+    )
+    if response.status_code != 200:
+        raise RuntimeError(f"API-Football : HTTP {response.status_code}")
+    try:
+        payload = response.json()
+    except ValueError as exc:
+        raise RuntimeError("API-Football : réponse /status invalide") from exc
+    if payload.get("errors"):
+        raise RuntimeError("API-Football : clé refusée ou compte non autorisé")
+    status = payload.get("response")
+    if not isinstance(status, dict) or not status.get("account") or not status.get("subscription"):
+        raise RuntimeError("API-Football : compte ou abonnement non confirmé par /status")
+    requests_info = status.get("requests") or {}
+    remaining = requests_info.get("current")
+    limit = requests_info.get("limit_day")
+    print(f"OK — API-Football : authentification validée ; quota journalier={remaining}/{limit}")
+
+
 def check_telegram() -> None:
     token = require("TELEGRAM_BOT_TOKEN")
     token_id, separator, token_secret = token.partition(":")
@@ -92,11 +116,15 @@ def main() -> int:
     print("UB200 Nation — contrôles réels, lecture seule")
     try:
         check_football_data()
+        if os.getenv("API_FOOTBALL_KEY", "").strip():
+            check_api_football()
+        else:
+            print("NON CONFIGURÉ — API_FOOTBALL_KEY")
         check_telegram()
     except (RuntimeError, requests.RequestException, ValueError) as exc:
         print(f"ÉCHEC — {exc}", file=sys.stderr)
         return 1
-    for name in ("FOOTBALLDATA_IO_API", "SPORTMONKS_API_KEY", "THE_ODDS_API_KEY",
+    for name in ("API_FOOTBALL_KEY", "FOOTBALLDATA_IO_API", "SPORTMONKS_API_KEY", "THE_ODDS_API_KEY",
                  "GEMINI_API_KEY", "OPENAI_API_KEY", "TELEGRAM_API_ID", "TELEGRAM_API_HASH"):
         print(f"{'CONFIGURÉ' if os.getenv(name, '').strip() else 'ABSENT'} — {name}")
     print("OK — contrôles principaux terminés ; aucune publication effectuée")
