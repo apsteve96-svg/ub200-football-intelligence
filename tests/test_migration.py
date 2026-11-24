@@ -107,7 +107,7 @@ def test_import_pronos_engine_preserves_provider_prefix(tmp_path):
     with store.connect() as con:
         assert con.execute("SELECT COUNT(*) FROM matches").fetchone()[0] == 1
         assert con.execute("SELECT COUNT(*) FROM market_snapshots").fetchone()[0] == 1
-        news = con.execute("SELECT subject_id, status, source_name FROM evidence").fetchone()
+        news = con.execute("SELECT subject_id, status, source_name FROM evidence WHERE source_name='BBC Sport'").fetchone()
         assert tuple(news) == ("fd:1", "reported", "BBC Sport")
         assert con.execute("SELECT COUNT(*) FROM evidence").fetchone()[0] == 2
         legacy_news = con.execute(
