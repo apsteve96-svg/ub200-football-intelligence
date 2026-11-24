@@ -1,5 +1,5 @@
 name: UB200 production verification
-# Temporary Sportmonks sidelined/statistics probe
+# Temporary Sportmonks data-shape inspection
 
 on:
   workflow_dispatch:
