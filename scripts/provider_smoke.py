@@ -1,7 +1,8 @@
-"""Live, read-only probes for the configured free-tier APIs.
+"""Live, read-only probes for configured football data providers.
 
-The Odds API free tier currently does not include soccer odds: only its sports
-catalogue is probed because that endpoint is quota-free. OpenAI is never called.
+The Odds API catalogue is probed without credits; actual odds are quota-capped in
+production. API-Football date-wide pre-match odds are probed once per smoke run.
+OpenAI is never called.
 """
 from __future__ import annotations
 
@@ -9,7 +10,7 @@ import os
 import sys
 from datetime import date, timedelta
 
-from ub200_intelligence.providers.free_sources import (
+from ub200_intelligence.providers.api_football import APIFootballClient\nfrom ub200_intelligence.providers.free_sources import (
     FootballDataIOClient,
     SportmonksClient,
     TheOddsAPIClient,
@@ -154,6 +155,34 @@ def main() -> int:
             print("INFO — Sportmonks league coverage probe skipped; enable UB200_EXTENDED_PROVIDER_DIAGNOSTICS for a one-time audit.")
     else:
         print("NON CONFIGURÉ — Sportmonks")
+
+    if os.getenv("API_FOOTBALL_KEY", "").strip():
+        configured += 1
+        probe_date = date.today() + timedelta(days=3)
+        def probe_api_football_odds():
+            payload = APIFootballClient().odds_by_date(probe_date, page=1)
+            fixtures = payload.data
+            bookmaker_count = sum(
+                len(item.get("bookmakers") or []) for item in fixtures
+            )
+            market_count = sum(
+                len(bookmaker.get("bets") or [])
+                for item in fixtures
+                for bookmaker in (item.get("bookmakers") or [])
+            )
+            print(
+                f"API-FOOTBALL COTES — date={probe_date.isoformat()} ; "
+                f"matchs={len(fixtures)} ; bookmakers={bookmaker_count} ; "
+                f"marchés={market_count} ; requêtes restantes={payload.requests_remaining}"
+            )
+            return payload
+        checks.append(run(
+            "API-Football pre-match odds (date-wide, page 1)",
+            probe_api_football_odds,
+            lambda d: hasattr(d, "data") and isinstance(d.data, list),
+        ))
+    else:
+        print("NON CONFIGURÉ — API-Football")
 
     if os.getenv("THE_ODDS_API_KEY", "").strip():
         configured += 1
