@@ -156,6 +156,44 @@ def check_api_football() -> None:
         print("INFO — API-Football data endpoint probes skipped to preserve free-plan quota.")
 
 
+def check_metricool() -> None:
+    token = os.getenv("METRICOOL_API_TOKEN", "").strip()
+    user_id = os.getenv("METRICOOL_USER_ID", "").strip()
+    blog_id = os.getenv("METRICOOL_BLOG_ID", "").strip()
+    if not (token and user_id and blog_id):
+        print("NON CONFIGURÉ — Metricool REST fallback (METRICOOL_API_TOKEN requis)")
+        return
+    response = requests.get(
+        "https://app.metricool.com/api/admin/simpleProfiles",
+        params={"userId": user_id},
+        headers={"X-Mc-Auth": token, "Accept": "application/json"},
+        timeout=TIMEOUT,
+    )
+    if response.status_code != 200:
+        print(f"ALERTE — Metricool REST : HTTP {response.status_code}; fallback non validé")
+        return
+    try:
+        payload = response.json()
+    except ValueError:
+        print("ALERTE — Metricool REST : réponse JSON invalide")
+        return
+    rows = payload.get("data") if isinstance(payload, dict) else payload
+    if not isinstance(rows, list):
+        print("ALERTE — Metricool REST : catalogue de marques inattendu")
+        return
+    brand = next(
+        (item for item in rows if str(item.get("id") or item.get("blogId")) == blog_id),
+        None,
+    )
+    if brand is None:
+        print(f"ALERTE — Metricool REST : marque blogId={blog_id} non accessible")
+        return
+    print(
+        f"OK — Metricool REST : marque {brand.get('label') or blog_id} accessible; "
+        "programmation Facebook activable"
+    )
+
+
 def check_telegram() -> None:
     candidates = [
         ("TELEGRAM_BOT_TOKEN", os.getenv("TELEGRAM_BOT_TOKEN", "").strip()),
@@ -232,12 +270,12 @@ def main() -> int:
             check_api_football()
         else:
             print("NON CONFIGURÉ — API_FOOTBALL_KEY")
-        check_telegram()
+        check_metricool()\n        check_telegram()
     except (RuntimeError, requests.RequestException, ValueError) as exc:
         print(f"ÉCHEC — {exc}", file=sys.stderr)
         return 1
     for name in ("API_FOOTBALL_KEY", "FOOTBALLDATA_IO_API", "SPORTMONKS_API_KEY", "THE_ODDS_API_KEY",
-                 "GEMINI_API_KEY", "OPENAI_API_KEY", "TELEGRAM_API_ID", "TELEGRAM_API_HASH"):
+                 "GEMINI_API_KEY", "OPENAI_API_KEY", "TELEGRAM_API_ID", "TELEGRAM_API_HASH", "METRICOOL_API_TOKEN"):
         print(f"{'CONFIGURÉ' if os.getenv(name, '').strip() else 'ABSENT'} — {name}")
     print("OK — contrôles principaux terminés ; aucune publication effectuée")
     return 0
