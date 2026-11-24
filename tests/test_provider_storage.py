@@ -119,3 +119,25 @@ def test_summary_counts_cover_every_operational_dataset(tmp_path):
         "advanced_stats", "team_stat_snapshots", "legacy_archive_records",
     }
     assert all(value == 0 for value in counts.values())
+
+
+
+def test_daily_selection_date_is_normalized_to_local_kickoff(tmp_path):
+    from ub200_intelligence.markets import MarketSelection
+
+    store = SQLiteStore(tmp_path / "selection-date.db")
+    fixture = Match(
+        "fd:late", "PL", "fd:1", "fd:2",
+        datetime(2026, 11, 27, 23, 30, tzinfo=timezone.utc),
+        status="timed", home_team_name="Home", away_team_name="Away",
+    )
+    store.upsert_matches([fixture])
+    selection = MarketSelection("BTTS", "Oui", 0.7, 1.43)
+    store.upsert_daily_selections(
+        "2026-11-27", fixture.match_id, "test-v1",
+        datetime.now(timezone.utc).isoformat(), [selection],
+    )
+    assert store.normalize_daily_selection_dates("Africa/Porto-Novo") == 1
+    with store.connect() as con:
+        row = con.execute("SELECT selection_date FROM daily_selections").fetchone()
+    assert row["selection_date"] == "2026-11-28"
