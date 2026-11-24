@@ -125,6 +125,20 @@ CREATE TABLE IF NOT EXISTS market_probabilities (
     PRIMARY KEY (match_id, model_version, market, selection)
 );
 CREATE INDEX IF NOT EXISTS idx_market_probabilities_match ON market_probabilities(match_id, generated_at);
+CREATE TABLE IF NOT EXISTS daily_selections (
+    selection_date TEXT NOT NULL,
+    match_id TEXT NOT NULL,
+    model_version TEXT NOT NULL,
+    generated_at TEXT NOT NULL,
+    market TEXT NOT NULL,
+    selection TEXT NOT NULL,
+    probability REAL NOT NULL,
+    fair_odds REAL,
+    offered_odds REAL,
+    expected_value REAL,
+    status TEXT NOT NULL,
+    PRIMARY KEY (selection_date, match_id, model_version, market, selection)
+);
 CREATE TABLE IF NOT EXISTS legacy_archive_records (
     dataset TEXT NOT NULL,
     record_id TEXT NOT NULL,
@@ -451,10 +465,36 @@ class SQLiteStore:
             )
         return len(rows)
 
+    def upsert_daily_selections(self, selection_date: str, match_id: str,
+                                model_version: str, generated_at: str,
+                                selections: Iterable[object]) -> int:
+        rows = [
+            (selection_date, match_id, model_version, generated_at, item.market,
+             item.selection, item.probability, item.fair_odds, item.offered_odds,
+             item.expected_value, "model_only_no_bookmaker_odds")
+            for item in selections
+        ]
+        if not rows:
+            return 0
+        with self.connect() as con:
+            con.executemany(
+                """INSERT INTO daily_selections
+                (selection_date, match_id, model_version, generated_at, market,
+                 selection, probability, fair_odds, offered_odds, expected_value, status)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(selection_date, match_id, model_version, market, selection)
+                DO UPDATE SET generated_at=excluded.generated_at,
+                  probability=excluded.probability, fair_odds=excluded.fair_odds,
+                  offered_odds=excluded.offered_odds, expected_value=excluded.expected_value,
+                  status=excluded.status""",
+                rows,
+            )
+        return len(rows)
+
     def summary_counts(self) -> dict[str, int]:
         tables = (
             "matches", "teams", "standings", "evidence",
-            "market_snapshots", "market_probabilities", "model_predictions",
+            "market_snapshots", "market_probabilities", "model_predictions", "daily_selections",
             "advanced_stats", "team_stat_snapshots", "legacy_archive_records",
         )
         with self.connect() as con:
