@@ -37,6 +37,7 @@ def main() -> int:
     client = FootballDataClient()
     succeeded = 0
     failed: list[str] = []
+    rate_limited = False
 
     print(f"UB200 production ingestion — {datetime.now(timezone.utc).isoformat()}")
     print(f"Base : {db_path}")
@@ -51,6 +52,10 @@ def main() -> int:
         except (ProviderError, ValueError) as exc:
             failed.append(competition)
             print(f"ÉCHEC — {competition}: {exc}")
+            if "rate limit reached" in str(exc).lower():
+                rate_limited = True
+                print("PAUSE COLLECTE — limite fournisseur atteinte ; arrêt des appels pour protéger le quota.")
+                break
 
     collector = RSSNewsCollector()
     articles = collector.collect()
@@ -132,8 +137,15 @@ def main() -> int:
     print("MARCHÉS : probabilités et cotes théoriques sauvegardées ; aucune cote bookmaker n'est supposée.")
     print("PUBLICATION : désactivée tant que le Bot API Telegram n'est pas authentifié et autorisé.")
     if not succeeded:
-        print("ÉCHEC — aucun championnat n'a pu être collecté.", file=sys.stderr)
-        return 1
+        if rate_limited and store.count_matches() > 0 and ready > 0:
+            print(
+                "MODE DÉGRADÉ — collecte bloquée par la limite fournisseur ; "
+                "analyses calculées sur le dernier historique conservé. "
+                "Aucune donnée n'est présentée comme fraîche."
+            )
+        else:
+            print("ÉCHEC — aucun championnat n'a pu être collecté et aucune base exploitable n'est disponible.", file=sys.stderr)
+            return 1
     if failed:
         print("AVERTISSEMENT — compétitions non accessibles : " + ", ".join(failed))
     return 0
