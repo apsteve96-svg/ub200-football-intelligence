@@ -479,13 +479,29 @@ class SQLiteStore:
                 actual_date = datetime.fromisoformat(row["kickoff"]).astimezone(zone).date().isoformat()
                 if actual_date == row["selection_date"]:
                     continue
-                con.execute(
-                    """UPDATE daily_selections SET selection_date=?
+                duplicate = con.execute(
+                    """SELECT 1 FROM daily_selections
                        WHERE selection_date=? AND match_id=? AND model_version=?
                          AND market=? AND selection=?""",
-                    (actual_date, row["selection_date"], row["match_id"],
-                     row["model_version"], row["market"], row["selection"]),
-                )
+                    (actual_date, row["match_id"], row["model_version"],
+                     row["market"], row["selection"]),
+                ).fetchone()
+                if duplicate:
+                    con.execute(
+                        """DELETE FROM daily_selections
+                           WHERE selection_date=? AND match_id=? AND model_version=?
+                             AND market=? AND selection=?""",
+                        (row["selection_date"], row["match_id"], row["model_version"],
+                         row["market"], row["selection"]),
+                    )
+                else:
+                    con.execute(
+                        """UPDATE daily_selections SET selection_date=?
+                           WHERE selection_date=? AND match_id=? AND model_version=?
+                             AND market=? AND selection=?""",
+                        (actual_date, row["selection_date"], row["match_id"],
+                         row["model_version"], row["market"], row["selection"]),
+                    )
                 corrected += 1
         return corrected
 
