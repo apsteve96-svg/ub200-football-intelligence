@@ -107,3 +107,24 @@ def screen_value(
         if len(chosen) >= max_selections:
             break
     return chosen
+
+
+def model_shortlist(
+    selections: Iterable[MarketSelection],
+    *,
+    min_probability: float = 0.60,
+    max_probability: float = 0.85,
+) -> list[MarketSelection]:
+    """Choose one model-only candidate from a fixture; never imply bookmaker value."""
+    if not 0 < min_probability < max_probability < 1:
+        raise ValueError("invalid shortlist probability range")
+    eligible = [
+        item for item in selections
+        if item.market in {
+            "double_chance", "BTTS", "total_goals",
+            "home_team_goals", "away_team_goals",
+        }
+        and min_probability <= item.probability <= max_probability
+    ]
+    eligible.sort(key=lambda item: item.probability, reverse=True)
+    return eligible[:1]
