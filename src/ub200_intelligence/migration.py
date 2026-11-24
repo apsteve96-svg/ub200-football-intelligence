@@ -161,26 +161,51 @@ def import_pronos_engine(database_path: str | Path, store: SQLiteStore) -> dict[
                 })
 
         news_evidence = []
-        if "online_news" in tables:
-            news_columns = {row["name"] for row in con.execute("PRAGMA table_info(online_news)")}
-            for row in con.execute("SELECT * FROM online_news"):
-                team_id = next((row[key] for key in ("mentioned_team_id", "query_team_id", "team_id") if key in news_columns and row[key] is not None), None)
-                team_name = next((row[key] for key in ("mentioned_team", "query_team", "team") if key in news_columns and row[key]), None)
+        # Support both the legacy `news` table and the newer `online_news`
+        # table. Legacy classifications are preserved as reported metadata only:
+        # they are not promoted to confirmed injuries/suspensions.
+        for news_table in ("news", "online_news"):
+            if news_table not in tables:
+                continue
+            news_columns = {
+                row["name"] for row in con.execute(f'PRAGMA table_info("{news_table}")')
+            }
+            for row in con.execute(f'SELECT * FROM "{news_table}"'):
+                team_id = next(
+                    (row[key] for key in ("mentioned_team_id", "query_team_id", "team_id")
+                     if key in news_columns and row[key] is not None),
+                    None,
+                )
+                team_name = next(
+                    (row[key] for key in ("mentioned_team", "query_team", "team")
+                     if key in news_columns and row[key]),
+                    None,
+                )
                 if team_id is None:
                     continue
-                title = str(row["title"] or "")
+                title = str(row["title"] or "") if "title" in news_columns else ""
                 link = row["link"] if "link" in news_columns else None
                 published = _date(row["published"] if "published" in news_columns else None)
-                retrieved = _date(row["collected_ts"] if "collected_ts" in news_columns else (row["seen"] if "seen" in news_columns else None))
+                retrieved = _date(
+                    row["collected_ts"] if "collected_ts" in news_columns
+                    else (row["seen"] if "seen" in news_columns else None)
+                )
                 retrieved = retrieved or datetime.now(timezone.utc)
-                source_name = str(row["source"] or "Pronos Engine")
-                identity = str(link or hashlib.sha256(
-                    f"{source_name}|{title}|{retrieved.isoformat()}".encode()
+                source_name = str(row["source"] or "Pronos Engine") if "source" in news_columns else "Pronos Engine"
+                legacy_id = str(row["id"]) if "id" in news_columns and row["id"] is not None else ""
+                identity = legacy_id or str(link or hashlib.sha256(
+                    f"{news_table}|{source_name}|{title}|{retrieved.isoformat()}".encode()
                 ).hexdigest())
-                relevance = row["relevance"] if "relevance" in news_columns else None
-                legacy_status = row["status"] if "status" in news_columns else None
+                details = {
+                    "title": title,
+                    "team_name": team_name,
+                    "legacy_table": news_table,
+                }
+                for key in ("player", "status", "severity", "method", "relevance"):
+                    if key in news_columns and row[key] is not None:
+                        details[f"legacy_{key}"] = row[key]
                 news_evidence.append(Evidence(
-                    evidence_id=f"pronos-news:{identity}",
+                    evidence_id=f"pronos-news:{news_table}:{identity}",
                     subject_id=_provider_id(team_id),
                     evidence_type=EvidenceType.TEAM_NEWS,
                     status=EvidenceStatus.REPORTED,
@@ -188,12 +213,7 @@ def import_pronos_engine(database_path: str | Path, store: SQLiteStore) -> dict[
                     source_url=link,
                     published_at=published,
                     retrieved_at=retrieved,
-                    details={
-                        "title": title,
-                        "team_name": team_name,
-                        "legacy_status": legacy_status,
-                        "legacy_relevance": relevance,
-                    },
+                    details=details,
                 ))
 
         team_stat_snapshots = []
