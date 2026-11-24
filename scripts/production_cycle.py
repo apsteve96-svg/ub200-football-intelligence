@@ -28,6 +28,7 @@ from ub200_intelligence.providers.rss_news import RSSNewsCollector
 from ub200_intelligence.storage import SQLiteStore
 from ub200_intelligence.settlement import report_by_market, settle_pending
 from ub200_intelligence.publishing.telegram import TelegramPublisher
+from ub200_intelligence.publishing.metricool import MetricoolPublisher
 
 
 COMPETITIONS = tuple(
@@ -89,19 +90,44 @@ def publish_daily_selection(
         print(f"PUBLICATION — déjà envoyée ou en cours pour {selection_date}; aucun doublon")
         return
     result = TelegramPublisher().publish(channel_id, message)
-    store.finish_publication(
-        publication_id,
-        status=result.status,
-        message_id=result.message_id,
-        error=result.error,
-    )
     if result.status == "sent":
+        store.finish_publication(
+            publication_id, status="sent", message_id=result.message_id, error=None,
+        )
         print(
             f"PUBLICATION — Telegram confirmée pour {selection_date}; "
             f"message_id={result.message_id}; secret={result.credential_name}"
         )
-    else:
-        print(f"PUBLICATION — Telegram {result.status}: {result.error}")
+        return
+    if result.status == "failed":
+        print(f"PUBLICATION — Telegram refusé; tentative du relais Metricool: {result.error}")
+        metricool = MetricoolPublisher().schedule(selection_date, message)
+        store.finish_publication(
+            publication_id,
+            status=metricool.status,
+            message_id=(f"metricool:{metricool.post_id}" if metricool.post_id else None),
+            error=metricool.error or result.error,
+        )
+        if metricool.status == "scheduled":
+            print(
+                f"PUBLICATION — programmation Metricool confirmée pour {selection_date}; "
+                f"post_id={metricool.post_id or 'non fourni'}; réseau=Facebook"
+            )
+        else:
+            print(
+                f"PUBLICATION — Telegram refusé et Metricool {metricool.status}: "
+                f"{metricool.error}"
+            )
+        return
+    # An ambiguous Telegram timeout is never replayed through another network:
+    # the original message may already have been accepted.
+    store.finish_publication(
+        publication_id, status="unknown", message_id=None, error=result.error,
+    )
+    print(
+        "PUBLICATION — résultat Telegram incertain; aucun relais Metricool "
+        "pour éviter une double publication."
+    )
 
 
 def main() -> int:
