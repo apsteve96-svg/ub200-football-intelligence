@@ -63,9 +63,10 @@ def main() -> int:
 
     collector = RSSNewsCollector()
     articles = collector.collect()
+    news_saved = store.upsert_news_articles(articles)
     evidence = collector.to_evidence(articles, team_names=store.list_teams())
     evidence_count = store.upsert_evidence(evidence)
-    print(f"RSS — {len(articles)} articles collectés, {evidence_count} éléments associés à des équipes")
+    print(f"RSS — {len(articles)} articles collectés, {news_saved} archivés, {evidence_count} éléments associés à des équipes")
 
     api_team_stats: dict[str, dict[str, dict[str, float | None]]] = {}
     if os.getenv("API_FOOTBALL_KEY", "").strip():
