@@ -39,14 +39,24 @@ def check_telegram() -> None:
     token = require("TELEGRAM_BOT_TOKEN")
     base = f"https://api.telegram.org/bot{token}"
     me = requests.get(f"{base}/getMe", timeout=TIMEOUT)
-    if me.status_code != 200 or not me.json().get("ok"):
-        raise RuntimeError("Telegram : getMe a échoué (token invalide ou API indisponible)")
+    try:
+        me_payload = me.json()
+    except ValueError as exc:
+        raise RuntimeError(f"Telegram : réponse getMe invalide (HTTP {me.status_code})") from exc
+    if me.status_code != 200 or not me_payload.get("ok"):
+        description = str(me_payload.get("description") or "erreur non précisée")[:180]
+        raise RuntimeError(f"Telegram : getMe refusé (HTTP {me.status_code}) — {description}")
     bot = me_payload["result"]
     chat_id = str(CONFIG["telegram"]["channel_id"])
     chat = requests.get(f"{base}/getChat", params={"chat_id": chat_id}, timeout=TIMEOUT)
-    if chat.status_code != 200 or not chat.json().get("ok"):
-        raise RuntimeError("Telegram : canal inaccessible ; vérifier que le bot est membre/admin")
-    channel = chat.json()["result"]
+    try:
+        chat_payload = chat.json()
+    except ValueError as exc:
+        raise RuntimeError(f"Telegram : réponse getChat invalide (HTTP {chat.status_code})") from exc
+    if chat.status_code != 200 or not chat_payload.get("ok"):
+        description = str(chat_payload.get("description") or "erreur non précisée")[:180]
+        raise RuntimeError(f"Telegram : canal inaccessible (HTTP {chat.status_code}) — {description}")
+    channel = chat_payload["result"]
     username = channel.get("username")
     expected = CONFIG["telegram"]["channel_url"].rstrip("/").split("/")[-1].lstrip("@")
     if username and username.lower() != expected.lower():
@@ -56,9 +66,14 @@ def check_telegram() -> None:
         params={"chat_id": chat_id, "user_id": bot["id"]},
         timeout=TIMEOUT,
     )
-    if membership.status_code != 200 or not membership.json().get("ok"):
-        raise RuntimeError("Telegram : impossible de vérifier les droits du bot dans le canal")
-    member = membership.json()["result"]
+    try:
+        membership_payload = membership.json()
+    except ValueError as exc:
+        raise RuntimeError(f"Telegram : réponse getChatMember invalide (HTTP {membership.status_code})") from exc
+    if membership.status_code != 200 or not membership_payload.get("ok"):
+        description = str(membership_payload.get("description") or "erreur non précisée")[:180]
+        raise RuntimeError(f"Telegram : vérification des droits impossible — {description}")
+    member = membership_payload["result"]
     if member.get("status") not in ("administrator", "creator"):
         raise RuntimeError("Telegram : le bot doit être administrateur du canal")
     if member.get("can_post_messages") is not True:
