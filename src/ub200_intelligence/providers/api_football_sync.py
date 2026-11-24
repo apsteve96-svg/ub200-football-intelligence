@@ -364,7 +364,7 @@ def sync_competition(
     return {
         "fixtures": len(fixtures),
         "season": season,
-        "current_season_available": True,
+        "current_season_available": client.season_allowed(season),
         "injuries": len(evidence),
         "evidence_saved": evidence_saved,
         "standings_saved": standings_saved,
