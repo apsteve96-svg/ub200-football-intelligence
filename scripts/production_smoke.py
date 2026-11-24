@@ -51,8 +51,23 @@ def check_telegram() -> None:
     expected = CONFIG["telegram"]["channel_url"].rstrip("/").split("/")[-1].lstrip("@")
     if username and username.lower() != expected.lower():
         raise RuntimeError("Telegram : le canal résolu ne correspond pas au canal UB200 configuré")
+
+    membership = requests.get(
+        f"{base}/getChatMember",
+        params={"chat_id": chat_id, "user_id": bot["id"]},
+        timeout=TIMEOUT,
+    )
+    if membership.status_code != 200 or not membership.json().get("ok"):
+        raise RuntimeError("Telegram : impossible de vérifier les droits du bot dans le canal")
+    member = membership.json()["result"]
+    if member.get("status") not in ("administrator", "creator"):
+        raise RuntimeError("Telegram : le bot doit être administrateur du canal")
+    if member.get("can_post_messages") is not True:
+        raise RuntimeError("Telegram : le bot n'a pas le droit can_post_messages")
+
     print(f"OK — Telegram : bot @{bot.get('username', 'sans_username')} authentifié")
-    print("OK — Telegram : canal UB200 accessible (aucun message envoyé)")
+    print("OK — Telegram : canal UB200 accessible")
+    print("OK — Telegram : bot administrateur avec droit de publication (aucun message envoyé)")
 
 
 def main() -> int:
