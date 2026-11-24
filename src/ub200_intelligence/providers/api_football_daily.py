@@ -225,6 +225,7 @@ def sync_api_football_matchday(
     competitions: tuple[str, ...] | list[str],
     *,
     now: datetime | None = None,
+    force_retry_errors: bool = False,
 ) -> dict[str, Any]:
     """Refresh tomorrow's odds and injuries every six-hour production cycle within free quota."""
     now = now or datetime.now(timezone.utc)
@@ -242,6 +243,7 @@ def sync_api_football_matchday(
         store, fixtures_key,
         lambda: client.fixtures_by_date(match_date),
         ttl_hours=FIXTURES_CACHE_HOURS,
+        force_retry_errors=force_retry_errors,
     )
     fixture_map = {
         str((item.get("fixture") or {}).get("id")): item
@@ -263,6 +265,7 @@ def sync_api_football_matchday(
         store, odds_key,
         lambda: client.odds_by_date(match_date, page=1),
         ttl_hours=ODDS_CACHE_HOURS,
+        force_retry_errors=force_retry_errors,
     )
     odds_pages = int((odds_cache.get("paging") or {}).get("total") or 1)
     odds_pages = max(1, min(odds_pages, MAX_ODDS_PAGES))
@@ -272,6 +275,7 @@ def sync_api_football_matchday(
                 store, f"{odds_key}:page:{page}",
                 lambda page=page: client.odds_by_date(match_date, page=page),
                 ttl_hours=ODDS_CACHE_HOURS,
+                force_retry_errors=force_retry_errors,
             )
             odds_rows.extend(page_rows)
             if page_retrieved_at > odds_retrieved_at:
@@ -296,6 +300,7 @@ def sync_api_football_matchday(
         store, injury_key,
         lambda: client.injuries_by_date(match_date),
         ttl_hours=INJURIES_CACHE_HOURS,
+        force_retry_errors=force_retry_errors,
     )
     local_teams = store.list_teams()
     retrieved = datetime.fromisoformat(injury_retrieved_at)
