@@ -50,5 +50,5 @@ def test_priced_settlement_roi_uses_real_offered_price_only(tmp_path):
     )
     report = settle_pending(store)
     assert report["priced_selections"] == 1
-    assert report["profit_units"] == 1.2
+    assert round(report["profit_units"], 2) == 1.2
     assert round(report["roi_percent"], 2) == 120.0
