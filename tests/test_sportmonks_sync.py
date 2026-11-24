@@ -96,3 +96,26 @@ def test_sportmonks_sync_reuses_cached_fixture_and_absence_details(tmp_path):
     assert second["details_fetched"] == 0
     assert second["cache_hit"] is True
     assert client.calls == ["fixtures_between", "fixture:700"]
+
+
+
+def test_unknown_sportmonks_sidelined_type_is_not_mislabelled_as_injury():
+    from ub200_intelligence.domain import EvidenceType
+    from ub200_intelligence.providers.sportmonks_sync import _sidelined_evidence
+
+    now = datetime.now(timezone.utc)
+    rows = _sidelined_evidence(
+        {
+            "id": 701,
+            "league_id": 8,
+            "sidelined": [{
+                "id": 902, "participant_id": 11, "player_id": 101,
+                "sideline_id": 502, "type": {"name": "Other"},
+                "player": {"display_name": "Player B"},
+            }],
+        },
+        {11: "fd:arsenal"},
+        retrieved_at=now.isoformat(),
+    )
+    assert len(rows) == 1
+    assert rows[0].evidence_type == EvidenceType.TEAM_NEWS
