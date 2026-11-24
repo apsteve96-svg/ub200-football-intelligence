@@ -85,6 +85,27 @@ def main() -> int:
                     fixtures = (enriched.data or {}).get("data") or []
                     sidelined = sum(len(item.get("sidelined") or []) for item in fixtures)
                     statistics = sum(len(item.get("statistics") or []) for item in fixtures)
+                    if fixtures:
+                        sample = fixtures[0]
+                        participants = [
+                            {"id": item.get("id"), "name": item.get("name")}
+                            for item in (sample.get("participants") or [])
+                        ]
+                        sidelined_sample = next(
+                            (item for fixture in fixtures for item in (fixture.get("sidelined") or [])),
+                            {},
+                        )
+                        statistics_sample = next(
+                            (item for fixture in fixtures for item in (fixture.get("statistics") or [])),
+                            {},
+                        )
+                        print(
+                            "SPORTMONKS STRUCTURE — "
+                            f"fixture_keys={sorted(sample.keys())}; "
+                            f"participants={participants}; "
+                            f"sidelined_keys={sorted(sidelined_sample.keys())}; "
+                            f"statistics_keys={sorted(statistics_sample.keys())}"
+                        )
                     print(
                         f"SPORTMONKS ENRICHISSEMENT — fixtures={len(fixtures)} ; "
                         f"indisponibilités={sidelined} ; blocs_statistiques={statistics}"
