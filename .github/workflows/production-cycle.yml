@@ -19,6 +19,8 @@ jobs:
     env:
       FOOTBALL_DATA_API_KEY: ${{ secrets.FOOTBALL_DATA_API_KEY }}
       API_FOOTBALL_KEY: ${{ secrets.API_FOOTBALL_KEY }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_BOT_TOKEN_LEGACY: ${{ secrets.BOT_TOKEN }}
       UB200_DB_PATH: data/ub200_intelligence.db
       UB200_HISTORY_DAYS: "365"
       UB200_FUTURE_DAYS: "14"
