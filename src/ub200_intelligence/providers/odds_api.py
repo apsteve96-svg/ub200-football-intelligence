@@ -19,6 +19,13 @@ SPORT_KEYS = {
     "SA": "soccer_italy_serie_a",
     "BL1": "soccer_germany_bundesliga",
     "FL1": "soccer_france_ligue_one",
+    "ELC": "soccer_efl_champ",
+    "DED": "soccer_netherlands_eredivisie",
+    "PPL": "soccer_portugal_primeira_liga",
+    "BSA": "soccer_brazil_campeonato",
+    "CL": "soccer_uefa_champs_league",
+    "EC": "soccer_uefa_european_championship",
+    "WC": "soccer_fifa_world_cup",
 }
 
 
@@ -46,7 +53,7 @@ class TheOddsAPIClient:
         self.quota_last_cost: str | None = None
 
     def get_snapshots(self, competition: str, fixtures: list[Match],
-                      captured_at: str | None = None) -> list[dict[str, object]]:
+                      captured_at: str | None = None, *, markets: str = "h2h,totals") -> list[dict[str, object]]:
         sport = SPORT_KEYS.get(competition.upper())
         if not sport:
             return []
@@ -56,7 +63,7 @@ class TheOddsAPIClient:
                 params={
                     "apiKey": self.api_key,
                     "regions": self.regions,
-                    "markets": "h2h,totals",
+                    "markets": markets,
                     "oddsFormat": "decimal",
                 },
                 timeout=self.timeout,
