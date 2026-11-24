@@ -37,6 +37,11 @@ def check_football_data() -> None:
 
 def check_telegram() -> None:
     token = require("TELEGRAM_BOT_TOKEN")
+    token_id, separator, token_secret = token.partition(":")
+    if separator and token_id.isdecimal() and len(token_secret) >= 20:
+        print("OK — format du secret Telegram plausible (valeur masquée)")
+    else:
+        print("ALERTE — format du secret Telegram atypique (valeur masquée)")
     base = f"https://api.telegram.org/bot{token}"
     me = requests.get(f"{base}/getMe", timeout=TIMEOUT)
     try:
