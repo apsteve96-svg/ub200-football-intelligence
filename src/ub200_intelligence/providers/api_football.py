@@ -83,7 +83,7 @@ class APIFootballClient:
         if errors:
             # Remember provider-reported free-plan season restrictions to avoid repeated denied calls.
             plan_message = str(errors.get("plan") or "") if isinstance(errors, dict) else ""
-            season_range = re.search(r"try from (\\d{4}) to (\\d{4})", plan_message, re.IGNORECASE)
+            season_range = re.search(r"try from (\d{4}) to (\d{4})", plan_message, re.IGNORECASE)
             if season_range:
                 self.allowed_season_min = int(season_range.group(1))
                 self.allowed_season_max = int(season_range.group(2))
