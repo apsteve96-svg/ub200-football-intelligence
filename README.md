@@ -32,6 +32,8 @@ Copier `.env.example` vers `.env`. Les secrets restent locaux et ne doivent jama
 ## Documentation
 - [Architecture](docs/ARCHITECTURE.md)
 - [Plan de réalisation](docs/ROADMAP.md)
+- [Préparation de la production UB200 Nation](docs/PRODUCTION_READINESS.md)
+- [Audit de la base historique pronos.db](docs/LEGACY_DATABASE_AUDIT.json)
 - [Sécurité](SECURITY.md)
 
 ## Avertissement
@@ -73,4 +75,4 @@ La commande `migrate` importe les données sportives présentes dans les schéma
 
 Les identifiants Telegram, utilisateurs, clés, caches HTTP, journaux d'appels et anciennes prédictions ne sont pas importés. Les actualités héritées ne deviennent jamais des blessures confirmées. Les sources ne sont jamais modifiées.
 
-Après avoir copié les deux bases sur le terminal, exécuter la commande de migration documentée plus bas, puis contrôler chaque compteur avant de lancer une collecte réseau.
+Le dépôt contient également la configuration non secrète du canal UB200 Nation. Le contrôle de connectivité réel se lance depuis GitHub Actions avec le workflow manuel « UB200 production smoke test ». Il ne publie aucun message. La préparation de production et les prérequis sont détaillés dans [PRODUCTION_READINESS.md](docs/PRODUCTION_READINESS.md).
