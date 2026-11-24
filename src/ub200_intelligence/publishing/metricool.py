@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import os
+import html
+import re
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from typing import Any
@@ -38,6 +40,18 @@ class MetricoolPublisher:
     def configured(self) -> bool:
         return bool(self.token and self.user_id and self.blog_id)
 
+    @staticmethod
+    def _plain_text(message: str) -> str:
+        value = re.sub(
+            r'<a\\s+href="([^"]+)"[^>]*>(.*?)</a>',
+            lambda match: f"{match.group(2)} — {match.group(1)}",
+            message,
+            flags=re.IGNORECASE | re.DOTALL,
+        )
+        value = re.sub(r"</?(?:b|i|strong|em)>", "", value, flags=re.IGNORECASE)
+        value = re.sub(r"<[^>]+>", "", value)
+        return html.unescape(value)
+
     def schedule(self, selection_date: str, message: str) -> MetricoolPublishResult:
         if not self.configured():
             return MetricoolPublishResult(
@@ -60,7 +74,7 @@ class MetricoolPublisher:
                 "dateTime": publication.strftime("%Y-%m-%dT%H:%M:%S"),
                 "timezone": self.timezone_name,
             },
-            "text": message,
+            "text": self._plain_text(message),
             "providers": [{"network": self.network}],
             "autoPublish": True,
             "draft": False,
