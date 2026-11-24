@@ -742,7 +742,11 @@ class SQLiteStore:
                 DO UPDATE SET generated_at=excluded.generated_at,
                   probability=excluded.probability, fair_odds=excluded.fair_odds,
                   offered_odds=excluded.offered_odds, expected_value=excluded.expected_value,
-                  status=excluded.status""",
+                  status=CASE
+                    WHEN daily_selections.status IN ('won','lost','void')
+                    THEN daily_selections.status
+                    ELSE excluded.status
+                  END""",
                 rows,
             )
         return len(rows)
