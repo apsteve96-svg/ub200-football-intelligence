@@ -216,7 +216,7 @@ def sync_competition(
             ),
         )
     except APIFootballError as exc:
-        fixtures, fixtures_cached, fixtures_retrieved_at = [], False, datetime.now(timezone.utc).isoformat()
+        fixtures, fixtures_cached, _fixtures_retrieved_at = [], False, datetime.now(timezone.utc).isoformat()
         provider_errors.append(f"fixtures: {exc}")
 
     if coverage.get("injuries") is False:
@@ -241,7 +241,7 @@ def sync_competition(
                 lambda: client.standings(competition, season=season),
             )
         except APIFootballError as exc:
-            standings, standings_cached, standings_retrieved_at = [], False, datetime.now(timezone.utc).isoformat()
+            standings, standings_cached, _standings_retrieved_at = [], False, datetime.now(timezone.utc).isoformat()
             provider_errors.append(f"standings: {exc}")
 
     injury_retrieved_at = datetime.fromisoformat(injuries_retrieved_at)
