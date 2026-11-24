@@ -39,7 +39,7 @@ def check_api_football() -> None:
     key = require("API_FOOTBALL_KEY")
     response = requests.get(
         "https://v3.football.api-sports.io/status",
-        headers={"x-apisports-key": key, "Accept": "application/json"},
+        headers={"x-apisports-key": key},
         timeout=TIMEOUT,
     )
     if response.status_code != 200:
