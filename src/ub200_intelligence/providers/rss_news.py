@@ -34,6 +34,7 @@ class NewsArticle:
     title: str
     url: str | None
     published_at: datetime | None
+    summary: str | None = None
 
 
 def _fold(value: str) -> str:
@@ -81,6 +82,7 @@ class RSSNewsCollector:
                     continue
                 url = (item.findtext("link") or "").strip() or None
                 published = _parse_date(item.findtext("pubDate"))
+                summary = (item.findtext("description") or "").strip() or None
                 key = url or f"{source_name}:{_fold(title)}"
                 articles[key] = NewsArticle(
                     article_id=key,
@@ -88,6 +90,7 @@ class RSSNewsCollector:
                     title=title,
                     url=url,
                     published_at=published,
+                    summary=summary,
                 )
         return sorted(articles.values(), key=lambda item: item.published_at or datetime.min.replace(tzinfo=timezone.utc), reverse=True)
 
