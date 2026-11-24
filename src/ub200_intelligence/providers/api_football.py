@@ -158,6 +158,13 @@ class APIFootballClient:
             "league": league, "season": season, "team": team_id,
         })
 
+    def fixtures_by_date(self, match_date: date) -> APIFootballPayload:
+        """Fetch all fixtures on a local calendar date without a season filter."""
+        return self._get("fixtures", {
+            "date": match_date.isoformat(),
+            "timezone": "Africa/Porto-Novo",
+        })
+
     def injuries_by_date(self, match_date: date) -> APIFootballPayload:
         """Fetch reported player unavailability for fixtures on one date across leagues."""
         return self._get("injuries", {
