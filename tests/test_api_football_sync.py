@@ -1,7 +1,7 @@
 from datetime import date, datetime, timezone
 
 from ub200_intelligence.domain import Match
-from ub200_intelligence.providers.api_football import APIFootballPayload
+from ub200_intelligence.providers.api_football import APIFootballError, APIFootballPayload
 from ub200_intelligence.providers.api_football_sync import sync_competition
 from ub200_intelligence.storage import SQLiteStore
 
@@ -97,3 +97,26 @@ def test_sync_uses_daily_cache_instead_of_repeating_provider_calls(tmp_path):
     assert all(second["cache"].values())
     assert first["team_stats_saved"] == 2
     assert second["team_stats_saved"] == 0
+
+
+
+def test_sync_keeps_standings_when_fixtures_endpoint_is_plan_restricted(tmp_path):
+    store = SQLiteStore(tmp_path / "partial-sync.db")
+    store.upsert_matches([Match(
+        "fd:1", "PL", "fd:10", "fd:20",
+        datetime(2026, 11, 27, 19, tzinfo=timezone.utc), status="timed",
+        home_team_name="Arsenal", away_team_name="Chelsea",
+    )])
+
+    class FixturesRestricted(FakeClient):
+        def fixtures(self, competition, *, season, date_from, date_to):
+            raise APIFootballError("plan=season unavailable")
+
+    result = sync_competition(
+        store, FixturesRestricted(), "PL",
+        today=date(2026, 11, 24), date_to=date(2026, 12, 8),
+    )
+    assert result["standings_saved"] == 1
+    assert result["fixtures"] == 0
+    assert any(item.startswith("fixtures:") for item in result["provider_errors"])
+    assert result["team_stats_saved"] == 0
