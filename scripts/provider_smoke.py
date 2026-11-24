@@ -115,33 +115,39 @@ def main() -> int:
                     )
                     if fixtures:
                         sample_fixture = fixtures[0]
-                        participants = sample_fixture.get("participants") or []
-                        if participants:
-                            team_id = int(participants[0]["id"])
-                            season_id = int(sample_fixture["season_id"])
-                            team_payload = sportmonks.team(team_id, season_id=season_id)
-                            team_data = (team_payload.data or {}).get("data") or {}
-                            team_sidelined = team_data.get("sidelined") or []
-                            team_statistics = team_data.get("statistics") or []
+                        detail = sportmonks.fixture(
+                            int(sample_fixture["id"]),
+                            include="participants;sidelined.player;sidelined.type;sidelined.sideline;statistics.type",
+                        )
+                        detail_data = (detail.data or {}).get("data") or {}
+                        detailed_sidelined = detail_data.get("sidelined") or []
+                        detailed_statistics = detail_data.get("statistics") or []
+                        print(
+                            f"SPORTMONKS FIXTURE DETAIL — id={sample_fixture['id']} ; "
+                            f"sidelined={len(detailed_sidelined)} ; "
+                            f"statistics={len(detailed_statistics)}"
+                        )
+                        if detailed_sidelined:
+                            absence = detailed_sidelined[0]
+                            player = absence.get("player") or {}
+                            absence_type = absence.get("type") or {}
+                            sideline = absence.get("sideline") or {}
                             print(
-                                f"SPORTMONKS TEAM — team_id={team_id} season_id={season_id} ; "
-                                f"sidelined={len(team_sidelined)} ; statistics={len(team_statistics)} ; "
-                                f"team_keys={sorted(team_data.keys())}"
+                                "SPORTMONKS SIDELINED DETAIL — "
+                                f"keys={sorted(absence.keys())}; "
+                                f"player={player.get('display_name') or player.get('name')}; "
+                                f"type={absence_type.get('name')}; "
+                                f"category={sideline.get('category') or absence.get('category')}; "
+                                f"completed={sideline.get('completed', absence.get('completed'))}"
                             )
-                            if team_sidelined:
-                                print(
-                                    "SPORTMONKS TEAM SIDELINED — "
-                                    f"keys={sorted(team_sidelined[0].keys())}; "
-                                    f"player={(team_sidelined[0].get('player') or {}).get('display_name')}; "
-                                    f"type={(team_sidelined[0].get('type') or {}).get('name')}"
-                                )
-                            if team_statistics:
-                                stat = team_statistics[0]
-                                print(
-                                    "SPORTMONKS TEAM STAT — "
-                                    f"keys={sorted(stat.keys())}; "
-                                    f"details={len(stat.get('details') or [])}"
-                                )
+                        if detailed_statistics:
+                            stat = detailed_statistics[0]
+                            print(
+                                "SPORTMONKS STATISTIC DETAIL — "
+                                f"keys={sorted(stat.keys())}; "
+                                f"type={(stat.get('type') or {}).get('name')}; "
+                                f"value={(stat.get('data') or {}).get('value')}"
+                            )
                 except Exception as exc:
                     print(f"ÉCHEC — Sportmonks sidelined/statistics: {type(exc).__name__}: {exc}")
         else:
