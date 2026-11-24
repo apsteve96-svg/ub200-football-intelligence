@@ -6,6 +6,7 @@ payloads with explicit provenance. Coverage and quotas remain provider-plan depe
 from __future__ import annotations
 
 import os
+from urllib.parse import quote
 from dataclasses import dataclass
 from typing import Any
 
@@ -101,6 +102,30 @@ class SportmonksClient(_JSONClient):
     provider = "sportmonks"
     env_name = "SPORTMONKS_API_KEY"
     base_url = "https://api.sportmonks.com/v3/football"
+
+    def league_search(self, name: str) -> ProviderPayload:
+        if not name.strip():
+            raise ValueError("league name is required")
+        return self._get(
+            f"leagues/search/{quote(name.strip())}",
+            params={"api_token": self.api_key, "include": "currentSeason"},
+        )
+
+    def fixture(self, fixture_id: int, *, include: str = "participants;sidelined;statistics") -> ProviderPayload:
+        if fixture_id <= 0:
+            raise ValueError("fixture_id must be positive")
+        return self._get(
+            f"fixtures/{fixture_id}",
+            params={"api_token": self.api_key, "include": include},
+        )
+
+    def team(self, team_id: int, *, include: str = "sidelined;statistics") -> ProviderPayload:
+        if team_id <= 0:
+            raise ValueError("team_id must be positive")
+        return self._get(
+            f"teams/{team_id}",
+            params={"api_token": self.api_key, "include": include},
+        )
 
     def fixtures(self, *, page: int = 1, per_page: int = 50) -> ProviderPayload:
         if page < 1 or not 1 <= per_page <= 100:
