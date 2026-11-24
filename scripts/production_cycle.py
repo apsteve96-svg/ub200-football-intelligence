@@ -104,6 +104,7 @@ def publish_daily_selection(
 
 
 def main() -> int:
+    global COMPETITIONS
     db_path = Path(os.getenv("UB200_DB_PATH", "data/ub200_intelligence.db"))
     history_days = max(30, min(int(os.getenv("UB200_HISTORY_DAYS", "365")), 730))
     future_days = max(1, min(int(os.getenv("UB200_FUTURE_DAYS", "14")), 60))
