@@ -45,7 +45,7 @@ class APIFootballClient:
         try:
             response = self.session.get(
                 f"{self.BASE_URL}/{endpoint.lstrip('/')}",
-                headers={"x-apisports-key": self.api_key, "Accept": "application/json"},
+                headers={"x-apisports-key": self.api_key},
                 params=params or {},
                 timeout=self.timeout,
             )
