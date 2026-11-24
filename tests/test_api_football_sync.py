@@ -148,3 +148,20 @@ def test_free_plan_season_restriction_skips_followup_provider_calls(tmp_path):
     assert result["current_season_available"] is False
     assert any("blocked by API-Football plan" in item for item in result["provider_errors"])
     assert client.calls == ["leagues", "fixtures"]
+
+
+
+def test_free_plan_season_range_is_cached_and_skips_future_season_calls(tmp_path):
+    store = SQLiteStore(tmp_path / "plan-range-cache.db")
+    store.upsert_provider_payload(
+        "api-football", "plan-season-range",
+        {"min": 2022, "max": 2024},
+        datetime.now(timezone.utc).isoformat(),
+    )
+    client = FakeClient()
+    result = sync_competition(
+        store, client, "PL",
+        today=date(2026, 11, 24), date_to=date(2026, 12, 8),
+    )
+    assert result["current_season_available"] is False
+    assert client.calls == []
