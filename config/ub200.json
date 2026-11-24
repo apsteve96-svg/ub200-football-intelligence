@@ -12,9 +12,9 @@
     "registration_url": "https://reffpa.com/L?tag=d_436289m_97c_&site=436289&ad=97"
   },
   "publishing": {
-    "enabled": false,
-    "mode": "dry_run",
-    "require_manual_release": true,
+    "enabled": true,
+    "mode": "automatic",
+    "require_manual_release": false,
     "max_posts_per_day": 3
   }
 }
