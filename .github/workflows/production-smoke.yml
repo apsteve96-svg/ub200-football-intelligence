@@ -46,4 +46,5 @@ jobs:
       - name: Validate football-data.org and Telegram channel permissions
         run: python scripts/production_smoke.py
       - name: Probe configured free-tier APIs and Gemini (no paid OpenAI call)
+        if: always()
         run: python scripts/provider_smoke.py
