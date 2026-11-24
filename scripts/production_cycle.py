@@ -423,7 +423,8 @@ def main() -> int:
             if fixtures:
                 print(
                     f"COTES DISPONIBLES — {competition}: {quote_rows} prix/marchés réels "
-                    f"sur {len(odds_by_match)} matchs; fraîcheur maximale=26h"
+                    f"sur {len(odds_by_match)} matchs avec prix / {len(fixtures)} matchs à venir; "
+                    f"fraîcheur maximale=26h"
                 )
             if odds_client is not None and fixtures:
                 from ub200_intelligence.providers.odds_api import SPORT_KEYS
