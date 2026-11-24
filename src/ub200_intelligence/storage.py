@@ -384,6 +384,35 @@ class SQLiteStore:
             )
         return len(rows)
 
+    def latest_market_odds(
+        self, match_ids: Iterable[str], *, since: str
+    ) -> dict[str, dict[tuple[str, str], float]]:
+        """Return the newest real bookmaker prices captured within the freshness window."""
+        ids = list(dict.fromkeys(str(item) for item in match_ids if item))
+        if not ids:
+            return {}
+        placeholders = ",".join("?" for _ in ids)
+        with self.connect() as con:
+            rows = con.execute(
+                f"""SELECT match_id,market,selection,best_odds,captured_at
+                    FROM market_snapshots
+                    WHERE match_id IN ({placeholders})
+                      AND captured_at>=? AND best_odds IS NOT NULL
+                    ORDER BY captured_at DESC""",
+                (*ids, since),
+            ).fetchall()
+        result: dict[str, dict[tuple[str, str], float]] = {}
+        seen: set[tuple[str, str, str]] = set()
+        for row in rows:
+            key = (row["match_id"], row["market"], row["selection"])
+            if key in seen:
+                continue
+            seen.add(key)
+            result.setdefault(row["match_id"], {})[
+                (row["market"], row["selection"])
+            ] = float(row["best_odds"])
+        return result
+
     def upsert_market_snapshots(self, snapshots: Iterable[dict[str, object]]) -> int:
         rows = [
             (item["match_id"], item.get("provider_event_id"), item["captured_at"],
