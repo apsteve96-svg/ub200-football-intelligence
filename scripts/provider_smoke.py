@@ -50,6 +50,26 @@ def main() -> int:
             lambda: SportmonksClient().fixtures(per_page=1),
             lambda d: isinstance(d, dict) and not d.get("errors"),
         ))
+        sportmonks = SportmonksClient()
+        for league_name in ("Premier League", "La Liga", "Serie A", "Bundesliga", "Ligue 1"):
+            try:
+                result = sportmonks.league_search(league_name)
+                rows = (result.data or {}).get("data") or []
+                matching = [
+                    row for row in rows
+                    if league_name.casefold() in str(row.get("name") or "").casefold()
+                ]
+                if matching:
+                    league = matching[0]
+                    season = league.get("currentSeason") or {}
+                    print(
+                        f"OK — Sportmonks couverture {league_name}: "
+                        f"league_id={league.get('id')} season_id={season.get('id')}"
+                    )
+                else:
+                    print(f"NON COUVERT — Sportmonks {league_name}: aucun résultat dans le forfait")
+            except Exception as exc:
+                print(f"ÉCHEC — Sportmonks {league_name}: {type(exc).__name__}: {exc}")
     else:
         print("NON CONFIGURÉ — Sportmonks")
 
