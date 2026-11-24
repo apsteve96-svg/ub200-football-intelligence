@@ -68,121 +68,134 @@ def main() -> int:
     if corrected_dates:
         print(f"HISTORIQUE — {corrected_dates} dates de sélections réalignées sur les coups d'envoi locaux")
 
-    settlement = settle_pending(store)
-    print(
-        f"RÈGLEMENT — {settlement['newly_settled']} nouveaux résultats ; "
-        f"total={settlement['total_settled']} ; taux de réussite={settlement['hit_rate']:.1%} ; "
-        f"sélections avec cote réelle={settlement['priced_selections']} ; "
-        f"ROI calculable={settlement['roi_percent']:.1f}%"
-    )
-    if settlement["priced_selections"] == 0:
-        print("ROI — non calculable : aucune cote bookmaker réelle n'est enregistrée.")
-
-    now = datetime.now(timezone.utc)
-    engine = FootballAnalysisEngine(min_history=5, min_venue_history=3)
-    ready = abstained = 0
-    daily_candidates: dict[str, list[tuple[str, object]]] = {}
-    odds_enabled = os.getenv("UB200_ENABLE_ODDS_COLLECTION", "false").strip().lower() in {"1", "true", "yes", "on"}
-    odds_client = None
-    if odds_enabled:
-        try:
-            odds_client = TheOddsAPIClient()
-            print("COTES — collecte activée explicitement ; les appels peuvent consommer le quota du fournisseur.")
-        except ProviderError as exc:
-            print(f"COTES — collecte demandée mais indisponible : {exc}")
-
-    for competition in COMPETITIONS:
-        fixtures = store.upcoming_fixtures(competition, after=now, limit=100)
-        print(f"FENÊTRE — {competition}: {len(fixtures)} rencontres à analyser")
-        odds_by_match: dict[str, dict[tuple[str, str], float]] = {}
-        if odds_client is not None and fixtures:
+    collection_complete = not failed and succeeded == len(COMPETITIONS)
+    if collection_complete:
+        settlement = settle_pending(store)
+        print(
+            f"RÈGLEMENT — {settlement['newly_settled']} nouveaux résultats ; "
+            f"total={settlement['total_settled']} ; taux de réussite={settlement['hit_rate']:.1%} ; "
+            f"sélections avec cote réelle={settlement['priced_selections']} ; "
+            f"ROI calculable={settlement['roi_percent']:.1f}%"
+        )
+        if settlement["priced_selections"] == 0:
+            print("ROI — non calculable : aucune cote bookmaker réelle n'est enregistrée.")
+    
+        now = datetime.now(timezone.utc)
+        engine = FootballAnalysisEngine(min_history=5, min_venue_history=3)
+        ready = abstained = 0
+        daily_candidates: dict[str, list[tuple[str, object]]] = {}
+        odds_enabled = os.getenv("UB200_ENABLE_ODDS_COLLECTION", "false").strip().lower() in {"1", "true", "yes", "on"}
+        odds_client = None
+        if odds_enabled:
             try:
-                snapshots = odds_client.get_snapshots(competition, fixtures, now.isoformat())
-                saved = store.upsert_market_snapshots(snapshots)
-                for quote in snapshots:
-                    if quote.get("best_odds") is not None:
-                        odds_by_match.setdefault(str(quote["match_id"]), {})[
-                            (str(quote["market"]), str(quote["selection"]))
-                        ] = float(quote["best_odds"])
-                print(f"COTES RÉELLES — {competition}: {saved} lignes bookmaker enregistrées")
-                if odds_client.quota_remaining is not None:
-                    print(f"QUOTA ODDS API — restant={odds_client.quota_remaining}; utilisé={odds_client.quota_used}; dernier coût={odds_client.quota_last_cost}")
+                odds_client = TheOddsAPIClient()
+                print("COTES — collecte activée explicitement ; les appels peuvent consommer le quota du fournisseur.")
             except ProviderError as exc:
-                print(f"COTES — {competition}: fournisseur indisponible ({exc})")
-        for fixture in fixtures:
-            history = store.load_history(competition, before=fixture.kickoff)
-            try:
-                league_home, league_away = store.league_goal_averages(history)
-            except ValueError:
-                abstained += 1
-                print(f"ABSTENTION — {competition} / {fixture.match_id}: historique terminé insuffisant")
-                continue
-            result = engine.analyze(
-                fixture, history,
-                league_home_goals=league_home,
-                league_away_goals=league_away,
-            )
-            if not result.ready:
-                abstained += 1
-                print(f"ABSTENTION — {competition} / {fixture.match_id}: {','.join(result.reasons)}")
-                continue
-
-            ready += 1
-            p = result.probabilities
-            generated_at = now.isoformat()
-            store.upsert_model_prediction(
-                fixture.match_id,
-                "dixon-coles-multimarket-v1",
-                generated_at,
-                result.expected_goals_home,
-                result.expected_goals_away,
-                asdict(p),
-            )
-            market_rows = derive_markets(
-                engine.poisson.score_matrix(result.expected_goals_home, result.expected_goals_away)
-            )
-            stored_markets = store.upsert_market_probabilities(
-                fixture.match_id,
-                "dixon-coles-multimarket-v1",
-                generated_at,
-                market_rows,
-            )
-            offered = odds_by_match.get(fixture.match_id, {})
-            priced_shortlist = screen_value(
-                market_rows, offered,
-                min_probability=0.55,
-                min_expected_value=0.03,
-                max_selections=5,
-            ) if offered else []
-            shortlist = priced_shortlist if offered else model_shortlist(market_rows)
-            if shortlist:
-                local_date = fixture.kickoff.astimezone(ZoneInfo("Africa/Porto-Novo")).date().isoformat()
-                daily_candidates.setdefault(local_date, []).extend(
-                    (fixture.match_id, selection) for selection in shortlist
+                print(f"COTES — collecte demandée mais indisponible : {exc}")
+    
+        for competition in COMPETITIONS:
+            fixtures = store.upcoming_fixtures(competition, after=now, limit=100)
+            print(f"FENÊTRE — {competition}: {len(fixtures)} rencontres à analyser")
+            odds_by_match: dict[str, dict[tuple[str, str], float]] = {}
+            if odds_client is not None and fixtures:
+                try:
+                    snapshots = odds_client.get_snapshots(competition, fixtures, now.isoformat())
+                    saved = store.upsert_market_snapshots(snapshots)
+                    for quote in snapshots:
+                        if quote.get("best_odds") is not None:
+                            odds_by_match.setdefault(str(quote["match_id"]), {})[
+                                (str(quote["market"]), str(quote["selection"]))
+                            ] = float(quote["best_odds"])
+                    print(f"COTES RÉELLES — {competition}: {saved} lignes bookmaker enregistrées")
+                    if odds_client.quota_remaining is not None:
+                        print(f"QUOTA ODDS API — restant={odds_client.quota_remaining}; utilisé={odds_client.quota_used}; dernier coût={odds_client.quota_last_cost}")
+                except ProviderError as exc:
+                    print(f"COTES — {competition}: fournisseur indisponible ({exc})")
+            for fixture in fixtures:
+                history = store.load_history(competition, before=fixture.kickoff)
+                try:
+                    league_home, league_away = store.league_goal_averages(history)
+                except ValueError:
+                    abstained += 1
+                    print(f"ABSTENTION — {competition} / {fixture.match_id}: historique terminé insuffisant")
+                    continue
+                result = engine.analyze(
+                    fixture, history,
+                    league_home_goals=league_home,
+                    league_away_goals=league_away,
                 )
-            print(
-                f"ANALYSE PRÊTE — {competition}: {fixture.home_team_name} - "
-                f"{fixture.away_team_name}; 1X2={p.home_win:.3f}/{p.draw:.3f}/{p.away_win:.3f}; "
-                f"{stored_markets} probabilités multi-marchés sauvegardées"
-            )
-
-    for selection_date, candidates in sorted(daily_candidates.items()):
-        candidates.sort(key=lambda pair: (pair[1].expected_value is not None, pair[1].expected_value or 0.0, pair[1].probability), reverse=True)
-        for match_id, selection in candidates[:5]:
-            store.upsert_daily_selections(
-                selection_date,
-                match_id,
-                "dixon-coles-multimarket-v1",
-                now.isoformat(),
-                [selection],
-            )
-            print(
-                f"SELECTION STATISTIQUE — {selection_date} — {match_id}: {selection.market} / "
-                f"{selection.selection}; p={selection.probability:.1%}; "
-                f"cote juste théorique={selection.fair_odds:.2f}; "
-                f"cote bookmaker={selection.offered_odds if selection.offered_odds is not None else 'indisponible'}; "
-                f"EV={selection.expected_value if selection.expected_value is not None else 'non calculée'}"
-            )
+                if not result.ready:
+                    abstained += 1
+                    print(f"ABSTENTION — {competition} / {fixture.match_id}: {','.join(result.reasons)}")
+                    continue
+    
+                ready += 1
+                p = result.probabilities
+                generated_at = now.isoformat()
+                store.upsert_model_prediction(
+                    fixture.match_id,
+                    "dixon-coles-multimarket-v1",
+                    generated_at,
+                    result.expected_goals_home,
+                    result.expected_goals_away,
+                    asdict(p),
+                )
+                market_rows = derive_markets(
+                    engine.poisson.score_matrix(result.expected_goals_home, result.expected_goals_away)
+                )
+                stored_markets = store.upsert_market_probabilities(
+                    fixture.match_id,
+                    "dixon-coles-multimarket-v1",
+                    generated_at,
+                    market_rows,
+                )
+                offered = odds_by_match.get(fixture.match_id, {})
+                priced_shortlist = screen_value(
+                    market_rows, offered,
+                    min_probability=0.55,
+                    min_expected_value=0.03,
+                    max_selections=5,
+                ) if offered else []
+                shortlist = priced_shortlist if offered else model_shortlist(market_rows)
+                if shortlist:
+                    local_date = fixture.kickoff.astimezone(ZoneInfo("Africa/Porto-Novo")).date().isoformat()
+                    daily_candidates.setdefault(local_date, []).extend(
+                        (fixture.match_id, selection) for selection in shortlist
+                    )
+                print(
+                    f"ANALYSE PRÊTE — {competition}: {fixture.home_team_name} - "
+                    f"{fixture.away_team_name}; 1X2={p.home_win:.3f}/{p.draw:.3f}/{p.away_win:.3f}; "
+                    f"{stored_markets} probabilités multi-marchés sauvegardées"
+                )
+    
+        for selection_date, candidates in sorted(daily_candidates.items()):
+            candidates.sort(key=lambda pair: (pair[1].expected_value is not None, pair[1].expected_value or 0.0, pair[1].probability), reverse=True)
+            for match_id, selection in candidates[:5]:
+                store.upsert_daily_selections(
+                    selection_date,
+                    match_id,
+                    "dixon-coles-multimarket-v1",
+                    now.isoformat(),
+                    [selection],
+                )
+                print(
+                    f"SELECTION STATISTIQUE — {selection_date} — {match_id}: {selection.market} / "
+                    f"{selection.selection}; p={selection.probability:.1%}; "
+                    f"cote juste théorique={selection.fair_odds:.2f}; "
+                    f"cote bookmaker={selection.offered_odds if selection.offered_odds is not None else 'indisponible'}; "
+                    f"EV={selection.expected_value if selection.expected_value is not None else 'non calculée'}"
+                )
+    else:
+        settlement = {
+            "newly_settled": 0, "total_settled": 0, "hit_rate": 0.0,
+            "priced_selections": 0, "profit_units": 0.0, "roi_percent": 0.0,
+        }
+        ready = abstained = 0
+        daily_candidates = {}
+        print(
+            "SÉCURITÉ — collecte incomplète ; règlement, nouvelles analyses et "
+            "nouvelles sélections suspendus pour ne pas exploiter des calendriers/résultats périmés."
+        )
 
     for row in report_by_market(store):
         print(
@@ -198,11 +211,10 @@ def main() -> int:
     print("MARCHÉS : probabilités et cotes théoriques sauvegardées ; aucune cote bookmaker n'est supposée.")
     print("PUBLICATION : désactivée tant que le Bot API Telegram n'est pas authentifié et autorisé.")
     if not succeeded:
-        if rate_limited and store.count_matches() > 0 and ready > 0:
+        if rate_limited and store.count_matches() > 0:
             print(
                 "MODE DÉGRADÉ — collecte bloquée par la limite fournisseur ; "
-                "analyses calculées sur le dernier historique conservé. "
-                "Aucune donnée n'est présentée comme fraîche."
+                "base conservée, mais analyses, règlement et nouvelles sélections suspendus."
             )
         else:
             print("ÉCHEC — aucun championnat n'a pu être collecté et aucune base exploitable n'est disponible.", file=sys.stderr)
