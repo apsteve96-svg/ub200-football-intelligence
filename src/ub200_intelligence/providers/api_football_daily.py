@@ -15,7 +15,9 @@ from .api_football_sync import _injuries, _norm
 
 
 TZ = ZoneInfo("Africa/Porto-Novo")
-CACHE_HOURS = 23.5
+FIXTURES_CACHE_HOURS = 23.5
+ODDS_CACHE_HOURS = 5.5
+INJURIES_CACHE_HOURS = 5.5
 MAX_ODDS_PAGES = 20
 
 
@@ -23,8 +25,10 @@ def _cached_page_data(
     store: SQLiteStore,
     key: str,
     fetch,
+    *,
+    ttl_hours: float,
 ) -> tuple[list[dict[str, Any]], bool, str, dict[str, Any]]:
-    cached = store.get_provider_payload("api-football", key, max_age_hours=CACHE_HOURS)
+    cached = store.get_provider_payload("api-football", key, max_age_hours=ttl_hours)
     if cached is not None and isinstance(cached.get("data"), list):
         return (
             cached["data"], True,
@@ -209,7 +213,7 @@ def sync_api_football_matchday(
     *,
     now: datetime | None = None,
 ) -> dict[str, Any]:
-    """Fetch tomorrow's odds (all pages) and injuries once per local matchday."""
+    """Refresh tomorrow's odds and injuries every six-hour production cycle within free quota."""
     now = now or datetime.now(timezone.utc)
     if now.tzinfo is None:
         now = now.replace(tzinfo=timezone.utc)
@@ -224,6 +228,7 @@ def sync_api_football_matchday(
     fixture_rows, fixtures_cached, _fixtures_retrieved_at, fixtures_cache = _cached_page_data(
         store, fixtures_key,
         lambda: client.fixtures_by_date(match_date),
+        ttl_hours=FIXTURES_CACHE_HOURS,
     )
     fixture_map = {
         str((item.get("fixture") or {}).get("id")): item
@@ -244,6 +249,7 @@ def sync_api_football_matchday(
     odds_rows, odds_cached, odds_retrieved_at, odds_cache = _cached_page_data(
         store, odds_key,
         lambda: client.odds_by_date(match_date, page=1),
+        ttl_hours=ODDS_CACHE_HOURS,
     )
     odds_pages = int((odds_cache.get("paging") or {}).get("total") or 1)
     odds_pages = max(1, min(odds_pages, MAX_ODDS_PAGES))
@@ -252,6 +258,7 @@ def sync_api_football_matchday(
             page_rows, _, page_retrieved_at, _ = _cached_page_data(
                 store, f"{odds_key}:page:{page}",
                 lambda page=page: client.odds_by_date(match_date, page=page),
+                ttl_hours=ODDS_CACHE_HOURS,
             )
             odds_rows.extend(page_rows)
             if page_retrieved_at > odds_retrieved_at:
@@ -275,6 +282,7 @@ def sync_api_football_matchday(
     injury_rows, injuries_cached, injury_retrieved_at, injury_cache = _cached_page_data(
         store, injury_key,
         lambda: client.injuries_by_date(match_date),
+        ttl_hours=INJURIES_CACHE_HOURS,
     )
     local_teams = store.list_teams()
     retrieved = datetime.fromisoformat(injury_retrieved_at)
