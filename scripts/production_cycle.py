@@ -15,6 +15,7 @@ from pathlib import Path
 from ub200_intelligence.engine import FootballAnalysisEngine
 from ub200_intelligence.markets import derive_markets, model_shortlist
 from ub200_intelligence.providers.football_data import FootballDataClient, ProviderError
+from ub200_intelligence.providers.odds_api import TheOddsAPIClient
 from ub200_intelligence.providers.rss_news import RSSNewsCollector
 from ub200_intelligence.storage import SQLiteStore
 from ub200_intelligence.settlement import report_by_market, settle_pending
@@ -81,9 +82,25 @@ def main() -> int:
     engine = FootballAnalysisEngine(min_history=5, min_venue_history=3)
     ready = abstained = 0
     daily_candidates: dict[str, list[tuple[str, object]]] = {}
+    odds_enabled = os.getenv("UB200_ENABLE_ODDS_COLLECTION", "false").strip().lower() in {"1", "true", "yes", "on"}
+    odds_client = None
+    if odds_enabled:
+        try:
+            odds_client = TheOddsAPIClient()
+            print("COTES — collecte activée explicitement ; les appels peuvent consommer le quota du fournisseur.")
+        except ProviderError as exc:
+            print(f"COTES — collecte demandée mais indisponible : {exc}")
+
     for competition in COMPETITIONS:
         fixtures = store.upcoming_fixtures(competition, after=now, limit=100)
         print(f"FENÊTRE — {competition}: {len(fixtures)} rencontres à analyser")
+        if odds_client is not None and fixtures:
+            try:
+                snapshots = odds_client.get_snapshots(competition, fixtures, now.isoformat())
+                saved = store.upsert_market_snapshots(snapshots)
+                print(f"COTES RÉELLES — {competition}: {saved} lignes bookmaker enregistrées")
+            except ProviderError as exc:
+                print(f"COTES — {competition}: fournisseur indisponible ({exc})")
         for fixture in fixtures:
             history = store.load_history(competition, before=fixture.kickoff)
             try:
