@@ -48,6 +48,8 @@ def test_priced_settlement_roi_uses_real_offered_price_only(tmp_path):
     store.upsert_daily_selections(
         "2026-11-20", match.match_id, "test-v1", "2026-11-19T00:00:00+00:00", [item]
     )
+    with store.connect() as con:
+        assert con.execute("SELECT status FROM daily_selections").fetchone()["status"] == "pending"
     report = settle_pending(store)
     assert report["priced_selections"] == 1
     assert round(report["profit_units"], 2) == 1.2
