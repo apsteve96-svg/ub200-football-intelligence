@@ -30,7 +30,7 @@ class Session:
 
 def test_api_football_uses_expected_auth_header_and_league_mapping():
     session = Session({"response": [{"fixture": {"id": 123}}], "errors": []})
-    client = APIFootballClient("hidden-key", session=session)
+    client = APIFootballClient("hidden-key", session=session, min_interval_seconds=0)
     result = client.fixtures(
         "PL", season=2026, date_from=date(2026, 11, 24), date_to=date(2026, 12, 1)
     )
@@ -42,7 +42,7 @@ def test_api_football_uses_expected_auth_header_and_league_mapping():
 
 def test_api_football_injuries_and_standings_use_league_season():
     session = Session({"response": [], "errors": []})
-    client = APIFootballClient("key", session=session)
+    client = APIFootballClient("key", session=session, min_interval_seconds=0)
     client.injuries("PD", season=2026)
     client.standings("SA", season=2026)
     assert session.calls[0][1]["params"] == {"league": 140, "season": 2026}
@@ -50,7 +50,7 @@ def test_api_football_injuries_and_standings_use_league_season():
 
 
 def test_api_football_rejects_auth_errors_without_leaking_key():
-    client = APIFootballClient("secret-key", session=Session({}, status=401))
+    client = APIFootballClient("secret-key", session=Session({}, status=401), min_interval_seconds=0)
     with pytest.raises(APIFootballError) as exc:
         client.check_account()
     assert "401" in str(exc.value)
@@ -58,7 +58,7 @@ def test_api_football_rejects_auth_errors_without_leaking_key():
 
 
 def test_api_football_rejects_provider_validation_errors():
-    client = APIFootballClient("key", session=Session({"response": [], "errors": {"token": "bad"}}))
+    client = APIFootballClient("key", session=Session({"response": [], "errors": {"token": "bad"}}), min_interval_seconds=0)
     with pytest.raises(APIFootballError):
         client.check_account()
 
