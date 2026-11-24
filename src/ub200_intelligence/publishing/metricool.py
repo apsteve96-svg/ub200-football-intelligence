@@ -44,7 +44,7 @@ class MetricoolPublisher:
                 "failed",
                 error="Metricool REST API non configurée dans les secrets du workflow",
             )
-        if self.network not in {"facebook", "instagram", "tiktok", "twitter", "linkedin", "threads", "bluesky"}:
+        if self.network != "facebook":
             return MetricoolPublishResult("failed", error="Réseau Metricool non pris en charge")
         try:
             zone = ZoneInfo(self.timezone_name)
