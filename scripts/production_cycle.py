@@ -35,7 +35,7 @@ from ub200_intelligence.publishing.metricool import MetricoolPublisher
 
 COMPETITIONS = tuple(
     item.strip().upper()
-    for item in os.getenv("UB200_COMPETITIONS", "PL,PD,SA,BL1,FL1").split(",")
+    for item in os.getenv("UB200_COMPETITIONS", "PL,ELC,BL1,SA,PD,FL1,DED,PPL,BSA,CL,WC,EC").split(",")
     if item.strip()
 )
 
