@@ -270,7 +270,8 @@ def main() -> int:
             check_api_football()
         else:
             print("NON CONFIGURÉ — API_FOOTBALL_KEY")
-        check_metricool()\n        check_telegram()
+        check_metricool()
+        check_telegram()
     except (RuntimeError, requests.RequestException, ValueError) as exc:
         print(f"ÉCHEC — {exc}", file=sys.stderr)
         return 1
