@@ -70,6 +70,21 @@ class FootballDataClient:
             raise ProviderError("football-data.org response must be a JSON object")
         return payload
 
+    def get_competitions(self) -> list[dict[str, Any]]:
+        """Return the competitions visible to this authenticated account.
+
+        football-data.org filters this catalogue by the authenticated plan. This is
+        the source of truth; never assume that a hard-coded list equals account coverage.
+        """
+        payload = self._get("competitions")
+        rows = payload.get("competitions") or []
+        return [
+            item for item in rows
+            if isinstance(item, dict)
+            and str(item.get("code") or "").strip()
+            and str(item.get("type") or "").upper() in {"LEAGUE", "CUP"}
+        ]
+
     @staticmethod
     def _score(value: Any) -> int | None:
         return value if isinstance(value, int) and value >= 0 else None
