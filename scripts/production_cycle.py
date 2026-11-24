@@ -21,6 +21,8 @@ from ub200_intelligence.providers.football_data import FootballDataClient, Provi
 from ub200_intelligence.providers.odds_api import TheOddsAPIClient
 from ub200_intelligence.providers.api_football import APIFootballClient, APIFootballError
 from ub200_intelligence.providers.api_football_sync import sync_competition
+from ub200_intelligence.providers.free_sources import ExternalProviderError, SportmonksClient
+from ub200_intelligence.providers.sportmonks_sync import sync_sportmonks
 from ub200_intelligence.providers.rss_news import RSSNewsCollector
 from ub200_intelligence.storage import SQLiteStore
 from ub200_intelligence.settlement import report_by_market, settle_pending
@@ -167,6 +169,24 @@ def main() -> int:
             print(f"API-FOOTBALL — clé présente mais fournisseur indisponible ({exc})")
     else:
         print("API-FOOTBALL — API_FOOTBALL_KEY absente ; enrichissement structuré ignoré.")
+
+    if os.getenv("SPORTMONKS_API_KEY", "").strip():
+        try:
+            sportmonks = sync_sportmonks(
+                store, SportmonksClient(), now=datetime.now(timezone.utc)
+            )
+            print(
+                f"SPORTMONKS — fixtures={sportmonks['fixtures_received']} reçues ; "
+                f"{sportmonks['fixtures_matched']} rapprochées ; "
+                f"{sportmonks['evidence_saved']} indisponibilités enregistrées ; "
+                f"{sportmonks['advanced_stats_saved']} statistiques de match enregistrées ; "
+                f"détails={sportmonks['details_fetched']} ; "
+                f"erreurs={sportmonks['detail_errors']} ; cache={sportmonks['cache_hit']}"
+            )
+        except ExternalProviderError as exc:
+            print(f"SPORTMONKS — fournisseur indisponible : {exc}")
+    else:
+        print("SPORTMONKS — SPORTMONKS_API_KEY absente ; enrichissement ignoré.")
     corrected_dates = store.normalize_daily_selection_dates("Africa/Porto-Novo")
     if corrected_dates:
         print(f"HISTORIQUE — {corrected_dates} dates de sélections réalignées sur les coups d'envoi locaux")
