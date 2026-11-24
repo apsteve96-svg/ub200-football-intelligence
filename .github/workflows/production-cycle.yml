@@ -30,6 +30,7 @@ jobs:
       UB200_HISTORY_DAYS: "365"
       UB200_FUTURE_DAYS: "14"
       UB200_COMPETITIONS: PL,PD,SA,BL1,FL1
+      UB200_ENABLE_ODDS_COLLECTION: ${{ vars.UB200_ENABLE_ODDS_COLLECTION || 'false' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
