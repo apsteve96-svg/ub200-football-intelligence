@@ -105,6 +105,8 @@ def main() -> int:
                             (str(quote["market"]), str(quote["selection"]))
                         ] = float(quote["best_odds"])
                 print(f"COTES RÉELLES — {competition}: {saved} lignes bookmaker enregistrées")
+                if odds_client.quota_remaining is not None:
+                    print(f"QUOTA ODDS API — restant={odds_client.quota_remaining}; utilisé={odds_client.quota_used}; dernier coût={odds_client.quota_last_cost}")
             except ProviderError as exc:
                 print(f"COTES — {competition}: fournisseur indisponible ({exc})")
         for fixture in fixtures:
