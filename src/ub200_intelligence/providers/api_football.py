@@ -70,6 +70,8 @@ class APIFootballClient:
             # Error values can contain provider details; expose only the fact that the API rejected the request.
             raise APIFootballError("API-Football returned provider validation errors")
         rows = payload.get("response") if isinstance(payload, dict) else None
+        if isinstance(rows, dict):
+            rows = [rows]
         if not isinstance(rows, list):
             raise APIFootballError("API-Football response has an unexpected shape")
         return APIFootballPayload(
