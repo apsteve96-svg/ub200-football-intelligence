@@ -1,0 +1,267 @@
+"""Daily API-Football enrichment: injuries, standings and team statistics."""
+from __future__ import annotations
+
+import re
+import unicodedata
+from dataclasses import dataclass
+from datetime import date, datetime, timezone
+from typing import Any, Callable
+
+from ..domain import Evidence, EvidenceStatus, EvidenceType
+from ..storage import SQLiteStore
+from .api_football import APIFootballClient, APIFootballPayload
+
+
+@dataclass(frozen=True, slots=True)
+class APIFootballStandingRow:
+    competition_id: str
+    season: int
+    position: int
+    team_id: str
+    team_name: str
+    played: int
+    won: int
+    draw: int
+    lost: int
+    goals_for: int
+    goals_against: int
+    points: int
+
+
+def _norm(value: str) -> str:
+    value = unicodedata.normalize("NFKD", value or "")
+    value = "".join(ch for ch in value if not unicodedata.combining(ch))
+    return re.sub(r"[^a-z0-9]+", "", value.lower())
+
+
+def _cached(
+    store: SQLiteStore,
+    resource_key: str,
+    ttl_hours: float,
+    fetch: Callable[[], APIFootballPayload],
+) -> tuple[list[dict[str, Any]], bool]:
+    cached = store.get_provider_payload("api-football", resource_key, max_age_hours=ttl_hours)
+    if cached is not None and isinstance(cached.get("data"), list):
+        return cached["data"], True
+    result = fetch()
+    store.upsert_provider_payload(
+        "api-football", resource_key, {"data": result.data}, result.retrieved_at
+    )
+    return result.data, False
+
+
+def _standings(rows: list[dict[str, Any]], competition: str, season: int):
+    output = []
+    for item in rows:
+        league = item.get("league") or {}
+        tables = league.get("standings") or []
+        for table in tables:
+            for row in table:
+                team = row.get("team") or {}
+                all_stats = row.get("all") or {}
+                goals = row.get("goals") or {}
+                if not team.get("id") or not team.get("name"):
+                    continue
+                output.append(APIFootballStandingRow(
+                    competition_id=competition,
+                    season=season,
+                    position=int(row.get("rank") or 0),
+                    team_id=f"apifootball:{team['id']}",
+                    team_name=str(team["name"]),
+                    played=int(all_stats.get("played") or 0),
+                    won=int(all_stats.get("win") or 0),
+                    draw=int(all_stats.get("draw") or 0),
+                    lost=int(all_stats.get("lose") or 0),
+                    goals_for=int(goals.get("for") or 0),
+                    goals_against=int(goals.get("against") or 0),
+                    points=int(row.get("points") or 0),
+                ))
+    return output
+
+
+def _injuries(
+    rows: list[dict[str, Any]],
+    *,
+    competition: str,
+    local_teams: dict[str, str],
+    retrieved_at: datetime,
+) -> list[Evidence]:
+    local_by_name = {_norm(name): team_id for team_id, name in local_teams.items()}
+    output = []
+    for item in rows:
+        player = item.get("player") or {}
+        team = item.get("team") or {}
+        fixture = item.get("fixture") or {}
+        if not player.get("id") or not team.get("id") or not player.get("name"):
+            continue
+        team_name = str(team.get("name") or "")
+        subject = local_by_name.get(_norm(team_name), f"apifootball:team:{team['id']}")
+        reason = str(player.get("reason") or player.get("type") or "Indisponibilité signalée")
+        kind = EvidenceType.SUSPENSION if any(
+            word in reason.lower() for word in ("suspend", "ban", "card")
+        ) else EvidenceType.INJURY
+        evidence_id = (
+            f"apifootball:{competition}:{fixture.get('id', 'unknown')}:"
+            f"{player['id']}:{_norm(reason)}"
+        )
+        output.append(Evidence(
+            evidence_id=evidence_id,
+            subject_id=subject,
+            evidence_type=kind,
+            status=EvidenceStatus.REPORTED,
+            source_name="API-Football (API-Sports)",
+            source_url="https://www.api-football.com/documentation-v3",
+            published_at=None,
+            retrieved_at=retrieved_at,
+            valid_from=None,
+            confidence=0.9,
+            details={
+                "player_id": player["id"],
+                "player_name": player["name"],
+                "team": team_name,
+                "reason": reason,
+                "availability_type": player.get("type"),
+                "fixture_id": fixture.get("id"),
+                "competition": competition,
+                "classification": "structured_provider_report",
+            },
+        ))
+    return output
+
+
+def _goal_average(statistics: dict[str, Any], scored: str, venue: str) -> float | None:
+    goals = statistics.get("goals") or {}
+    bucket = goals.get(scored) or {}
+    average = bucket.get("average") or {}
+    value = average.get(venue)
+    try:
+        parsed = float(value)
+    except (TypeError, ValueError):
+        return None
+    return parsed if 0.0 <= parsed <= 6.0 else None
+
+
+def sync_competition(
+    store: SQLiteStore,
+    client: APIFootballClient,
+    competition: str,
+    *,
+    today: date,
+    date_to: date,
+) -> dict[str, Any]:
+    """Refresh daily structured data and return fresh season stats keyed by local team ID."""
+    season = today.year
+    fixtures, fixtures_cached = _cached(
+        store, f"fixtures:{competition}:{season}:{today.isoformat()}",
+        5.5,
+        lambda: client.fixtures(
+            competition, season=season, date_from=today, date_to=date_to
+        ),
+    )
+    injuries, injuries_cached = _cached(
+        store, f"injuries:{competition}:{season}:{today.isoformat()}",
+        5.5,
+        lambda: client.injuries(competition, season=season),
+    )
+    standings, standings_cached = _cached(
+        store, f"standings:{competition}:{season}",
+        20.0,
+        lambda: client.standings(competition, season=season),
+    )
+
+    retrieved_at = datetime.now(timezone.utc)
+    local_teams = store.list_teams()
+    upcoming_injuries = []
+    upcoming_fixture_ids = {
+        str((item.get("fixture") or {}).get("id"))
+        for item in fixtures
+        if (item.get("fixture") or {}).get("id") is not None
+    }
+    for item in injuries:
+        fixture_id = str((item.get("fixture") or {}).get("id"))
+        if fixture_id in upcoming_fixture_ids:
+            upcoming_injuries.append(item)
+    evidence = _injuries(
+        upcoming_injuries, competition=competition,
+        local_teams=local_teams, retrieved_at=retrieved_at,
+    )
+    evidence_saved = store.upsert_evidence(evidence)
+
+    standing_rows = _standings(standings, competition, season)
+    standings_saved = store.upsert_standings(standing_rows) if standing_rows else 0
+
+    # Enrich only the next fixture's two teams per competition to keep free-tier quota bounded.
+    local_fixtures = store.upcoming_fixtures(
+        competition, after=datetime.now(timezone.utc), limit=1
+    )
+    local_fixture = local_fixtures[0] if local_fixtures else None
+    api_fixture = None
+    if local_fixture:
+        local_home = _norm(local_fixture.home_team_name or "")
+        local_away = _norm(local_fixture.away_team_name or "")
+        for item in fixtures:
+            teams = item.get("teams") or {}
+            home = teams.get("home") or {}
+            away = teams.get("away") or {}
+            if _norm(str(home.get("name") or "")) == local_home and _norm(str(away.get("name") or "")) == local_away:
+                api_fixture = item
+                break
+
+    external_team_stats: dict[str, dict[str, float]] = {}
+    stats_saved = 0
+    if api_fixture:
+        teams = api_fixture.get("teams") or {}
+        for side in ("home", "away"):
+            team = teams.get(side) or {}
+            api_team_id = team.get("id")
+            team_name = str(team.get("name") or "")
+            local_team_id = next(
+                (team_id for team_id, name in local_teams.items() if _norm(name) == _norm(team_name)),
+                None,
+            )
+            if not api_team_id or not local_team_id:
+                continue
+            resource_key = f"team-stats:{competition}:{season}:{api_team_id}"
+            try:
+                team_payload, cached = _cached(
+                    store, resource_key, 20.0,
+                    lambda team_id=int(api_team_id): client.team_statistics(
+                        competition, season=season, team_id=team_id
+                    ),
+                )
+            except Exception:
+                continue
+            if not team_payload:
+                continue
+            root = team_payload[0]
+            statistics = root.get("statistics") or {}
+            played = (statistics.get("fixtures") or {}).get("played") or {}
+            window_matches = int(played.get("total") or 0)
+            stats_saved += store.upsert_team_stat_snapshots([{
+                "team_id": local_team_id,
+                "team_name": team_name,
+                "competition_id": competition,
+                "as_of_utc": retrieved_at.isoformat(),
+                "window_matches": window_matches,
+                "stats": statistics,
+            }])
+            external_team_stats[local_team_id] = {
+                "home_goals_for": _goal_average(statistics, "for", "home"),
+                "home_goals_against": _goal_average(statistics, "against", "home"),
+                "away_goals_for": _goal_average(statistics, "for", "away"),
+                "away_goals_against": _goal_average(statistics, "against", "away"),
+            }
+
+    return {
+        "fixtures": len(fixtures),
+        "injuries": len(evidence),
+        "evidence_saved": evidence_saved,
+        "standings_saved": standings_saved,
+        "team_stats_saved": stats_saved,
+        "external_team_stats": external_team_stats,
+        "cache": {
+            "fixtures": fixtures_cached,
+            "injuries": injuries_cached,
+            "standings": standings_cached,
+        },
+    }
