@@ -68,6 +68,16 @@ def test_import_pronos_engine_preserves_provider_prefix(tmp_path):
           'news1','BBC Sport',1793900000,'Arsenal injury update',
           'https://example.test/news',1,'Arsenal',1,'Arsenal','out',1.0,1793905200
         );
+        CREATE TABLE news (
+          id TEXT PRIMARY KEY, seen REAL, published REAL, source TEXT, title TEXT,
+          link TEXT, team_id INTEGER, team TEXT, player TEXT, status TEXT,
+          severity INTEGER, method TEXT
+        );
+        INSERT INTO news VALUES (
+          'legacy-news-2',1793905200,1793900000,'GoogleActus',
+          'Arsenal reported injury update','https://example.test/legacy-news',
+          1,'Arsenal','Player A','out',2,'gemini'
+        );
         CREATE TABLE advanced_match_stats (
           match_id TEXT, provider TEXT, provider_fixture_id TEXT, league TEXT, utc_date TEXT,
           collected_ts REAL, raw_json TEXT, shots INTEGER, xg REAL,
@@ -89,7 +99,7 @@ def test_import_pronos_engine_preserves_provider_prefix(tmp_path):
     store = SQLiteStore(tmp_path / "new.db")
     result = import_pronos_engine(source, store)
     assert import_pronos_engine(source, store) == result
-    assert result == {"matches": 1, "standings": 0, "market_snapshots": 1, "news_evidence": 1, "advanced_stats": 1, "team_stat_snapshots": 1}
+    assert result == {"matches": 1, "standings": 0, "market_snapshots": 1, "news_evidence": 2, "advanced_stats": 1, "team_stat_snapshots": 1}
     with store.connect() as con:
         row = con.execute("SELECT match_id, home_team_id FROM matches").fetchone()
     assert row["match_id"] == "fd:55"
@@ -99,6 +109,12 @@ def test_import_pronos_engine_preserves_provider_prefix(tmp_path):
         assert con.execute("SELECT COUNT(*) FROM market_snapshots").fetchone()[0] == 1
         news = con.execute("SELECT subject_id, status, source_name FROM evidence").fetchone()
         assert tuple(news) == ("fd:1", "reported", "BBC Sport")
+        assert con.execute("SELECT COUNT(*) FROM evidence").fetchone()[0] == 2
+        legacy_news = con.execute(
+            "SELECT details_json FROM evidence WHERE source_name='GoogleActus'"
+        ).fetchone()[0]
+        assert '"legacy_status": "out"' in legacy_news
+        assert '"legacy_method": "gemini"' in legacy_news
         stats = con.execute("SELECT stats_json FROM advanced_stats").fetchone()[0]
         assert '"xg": 1.8' in stats
         team_stats = con.execute("SELECT stats_json FROM team_stat_snapshots").fetchone()[0]
