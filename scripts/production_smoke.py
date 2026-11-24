@@ -41,7 +41,7 @@ def check_telegram() -> None:
     me = requests.get(f"{base}/getMe", timeout=TIMEOUT)
     if me.status_code != 200 or not me.json().get("ok"):
         raise RuntimeError("Telegram : getMe a échoué (token invalide ou API indisponible)")
-    bot = me.json()["result"]
+    bot = me_payload["result"]
     chat_id = str(CONFIG["telegram"]["channel_id"])
     chat = requests.get(f"{base}/getChat", params={"chat_id": chat_id}, timeout=TIMEOUT)
     if chat.status_code != 200 or not chat.json().get("ok"):
