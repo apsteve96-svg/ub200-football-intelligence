@@ -18,7 +18,8 @@ from pathlib import Path
 
 from ub200_intelligence.engine import FootballAnalysisEngine
 from ub200_intelligence.markets import derive_markets, model_shortlist, screen_value
-from ub200_intelligence.providers.football_data import FootballDataClient, ProviderError
+from ub200_intelligence.providers.football_data import FootballDataClient, ProviderError, StandingRow
+from ub200_intelligence.domain import Match
 from ub200_intelligence.providers.odds_api import TheOddsAPIClient
 from ub200_intelligence.providers.api_football import APIFootballClient, APIFootballError, LEAGUE_IDS
 from ub200_intelligence.providers.api_football_sync import sync_competition
@@ -139,7 +140,7 @@ def main() -> int:
     date_from = today - timedelta(days=history_days)
     date_to = today + timedelta(days=future_days)
     store = SQLiteStore(db_path)
-    client = FootballDataClient()
+    client = FootballDataClient(min_interval_seconds=9.0)
     succeeded = 0
     failed: list[str] = []
     rate_limited = False
@@ -178,11 +179,58 @@ def main() -> int:
     print(f"Fenêtre : {date_from} → {date_to}")
 
     for competition in COMPETITIONS:
+        match_cache_key = f"matches:{competition}:{date_from.isoformat()}:{date_to.isoformat()}"
+        cached_matches = store.get_provider_payload(
+            "football-data.org", match_cache_key, max_age_hours=5.5
+        )
         try:
-            matches = client.get_matches(competition, date_from=date_from, date_to=date_to)
+            if cached_matches and isinstance(cached_matches.get("data"), list):
+                matches = [
+                    Match(
+                        match_id=row["match_id"],
+                        competition_id=row["competition_id"],
+                        home_team_id=row["home_team_id"],
+                        away_team_id=row["away_team_id"],
+                        kickoff=datetime.fromisoformat(row["kickoff"]),
+                        status=row["status"],
+                        home_score=row.get("home_score"),
+                        away_score=row.get("away_score"),
+                        home_team_name=row.get("home_team_name"),
+                        away_team_name=row.get("away_team_name"),
+                    )
+                    for row in cached_matches["data"]
+                ]
+                source = "cache"
+            else:
+                matches = client.get_matches(
+                    competition, date_from=date_from, date_to=date_to
+                )
+                store.upsert_provider_payload(
+                    "football-data.org", match_cache_key,
+                    {"data": [
+                        {
+                            "match_id": item.match_id,
+                            "competition_id": item.competition_id,
+                            "home_team_id": item.home_team_id,
+                            "away_team_id": item.away_team_id,
+                            "kickoff": item.kickoff.isoformat(),
+                            "status": item.status,
+                            "home_score": item.home_score,
+                            "away_score": item.away_score,
+                            "home_team_name": item.home_team_name,
+                            "away_team_name": item.away_team_name,
+                        }
+                        for item in matches
+                    ]},
+                    datetime.now(timezone.utc).isoformat(),
+                )
+                source = "API"
             stored = store.upsert_matches(matches)
             succeeded += 1
-            print(f"OK — {competition}: {len(matches)} matchs reçus, {stored} enregistrés")
+            print(
+                f"OK — {competition}: {len(matches)} matchs reçus, "
+                f"{stored} enregistrés (source={source})"
+            )
         except (ProviderError, ValueError) as exc:
             failed.append(competition)
             print(f"ÉCHEC — {competition}: {exc}")
@@ -190,6 +238,43 @@ def main() -> int:
                 rate_limited = True
                 print("PAUSE COLLECTE — limite fournisseur atteinte ; arrêt des appels pour protéger le quota.")
                 break
+
+    standings_total = 0
+    for competition in COMPETITIONS:
+        standings_key = f"standings:{competition}"
+        cached_standings = store.get_provider_payload(
+            "football-data.org", standings_key, max_age_hours=20.0
+        )
+        if cached_standings is not None:
+            standing_rows = [
+                StandingRow(**row) for row in (cached_standings.get("data") or [])
+            ]
+            source = "cache"
+        else:
+            try:
+                standing_rows = client.get_standings(competition)
+                store.upsert_provider_payload(
+                    "football-data.org", standings_key,
+                    {"data": [asdict(row) for row in standing_rows]},
+                    datetime.now(timezone.utc).isoformat(),
+                )
+                source = "API"
+            except ProviderError as exc:
+                standing_rows = []
+                store.upsert_provider_payload(
+                    "football-data.org", standings_key,
+                    {"status": "unavailable", "data": []},
+                    datetime.now(timezone.utc).isoformat(),
+                )
+                source = "indisponible"
+                print(f"CLASSEMENT — {competition}: non disponible ({exc})")
+        saved_standings = store.upsert_standings(standing_rows)
+        standings_total += saved_standings
+        print(
+            f"CLASSEMENT — {competition}: {len(standing_rows)} lignes "
+            f"({saved_standings} enregistrées; source={source})"
+        )
+    print(f"CLASSEMENTS — {standings_total} lignes au total")
 
     collector = RSSNewsCollector()
     articles = collector.collect()
