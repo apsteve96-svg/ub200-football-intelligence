@@ -174,7 +174,6 @@ def sync_competition(
         lambda: client.standings(competition, season=season),
     )
 
-    retrieved_at = datetime.now(timezone.utc)
     injury_retrieved_at = datetime.fromisoformat(injuries_retrieved_at)
     if injury_retrieved_at.tzinfo is None:
         injury_retrieved_at = injury_retrieved_at.replace(tzinfo=timezone.utc)
