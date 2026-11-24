@@ -115,3 +115,19 @@ def test_api_football_date_wide_injuries_use_date_without_season():
     assert session.calls[0][1]["params"] == {
         "date": "2026-11-25", "timezone": "Africa/Porto-Novo"
     }
+
+
+
+def test_api_football_date_wide_fixtures_include_timezone_without_season():
+    session = Session({
+        "response": [{"fixture": {"id": 456}, "teams": {"home": {"name": "Home"}}}],
+        "paging": {"current": 1, "total": 1},
+        "errors": [],
+    })
+    client = APIFootballClient("hidden-key", session=session, min_interval_seconds=0)
+    result = client.fixtures_by_date(date(2026, 11, 25))
+    assert result.data[0]["fixture"]["id"] == 456
+    assert session.calls[0][0].endswith("/fixtures")
+    assert session.calls[0][1]["params"] == {
+        "date": "2026-11-25", "timezone": "Africa/Porto-Novo"
+    }
