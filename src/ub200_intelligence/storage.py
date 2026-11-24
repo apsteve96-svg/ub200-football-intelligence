@@ -164,6 +164,18 @@ CREATE TABLE IF NOT EXISTS selection_settlements (
     profit_units REAL,
     PRIMARY KEY (selection_date, match_id, model_version, market, selection)
 );
+CREATE TABLE IF NOT EXISTS publication_log (
+    publication_id TEXT PRIMARY KEY,
+    channel_id TEXT NOT NULL,
+    publication_date TEXT NOT NULL,
+    content_hash TEXT NOT NULL,
+    status TEXT NOT NULL,
+    message_id TEXT,
+    published_at TEXT,
+    last_error TEXT,
+    updated_at TEXT NOT NULL,
+    UNIQUE(channel_id, publication_date, content_hash)
+);
 CREATE TABLE IF NOT EXISTS legacy_archive_records (
     dataset TEXT NOT NULL,
     record_id TEXT NOT NULL,
@@ -647,13 +659,52 @@ class SQLiteStore:
         tables = (
             "matches", "teams", "standings", "evidence", "news_articles",
             "market_snapshots", "market_probabilities", "model_predictions", "daily_selections",
-            "advanced_stats", "team_stat_snapshots", "legacy_archive_records", "selection_settlements",
+            "advanced_stats", "team_stat_snapshots", "legacy_archive_records", "selection_settlements", "publication_log", "provider_payloads",
         )
         with self.connect() as con:
             return {
                 table: int(con.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0])
                 for table in tables
             }
+
+    def begin_publication(self, publication_id: str, channel_id: str,
+                          publication_date: str, content_hash: str) -> bool:
+        """Claim an idempotent publication; sent/unknown/pending posts are never duplicated."""
+        now = datetime.now(timezone.utc).isoformat()
+        with self.connect() as con:
+            row = con.execute(
+                "SELECT status FROM publication_log WHERE publication_id=?",
+                (publication_id,),
+            ).fetchone()
+            if row and row["status"] in {"sent", "pending", "unknown"}:
+                return False
+            if row:
+                con.execute(
+                    "UPDATE publication_log SET status='pending',last_error=NULL,updated_at=? "
+                    "WHERE publication_id=?",
+                    (now, publication_id),
+                )
+            else:
+                con.execute(
+                    "INSERT INTO publication_log "
+                    "(publication_id,channel_id,publication_date,content_hash,status,updated_at) "
+                    "VALUES(?,?,?,?,?,?)",
+                    (publication_id, channel_id, publication_date, content_hash, "pending", now),
+                )
+        return True
+
+    def finish_publication(self, publication_id: str, *, status: str,
+                           message_id: str | None = None, error: str | None = None) -> None:
+        if status not in {"sent", "failed", "unknown"}:
+            raise ValueError("invalid publication status")
+        now = datetime.now(timezone.utc).isoformat()
+        published_at = now if status == "sent" else None
+        with self.connect() as con:
+            con.execute(
+                "UPDATE publication_log SET status=?,message_id=?,published_at=?,"
+                "last_error=?,updated_at=? WHERE publication_id=?",
+                (status, message_id, published_at, error, now, publication_id),
+            )
 
     def count_matches(self, competition_id: str | None = None) -> int:
         with self.connect() as con:
