@@ -1,5 +1,5 @@
 name: UB200 production verification
-# Temporary Sportmonks nested data inspection
+# Temporary Sportmonks team-level availability and statistics probe
 
 on:
   workflow_dispatch:
