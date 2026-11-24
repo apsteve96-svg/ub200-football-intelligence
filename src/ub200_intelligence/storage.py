@@ -3,6 +3,7 @@ import json
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo
 from typing import Iterable
 
 from .domain import Match
@@ -464,6 +465,29 @@ class SQLiteStore:
                 rows,
             )
         return len(rows)
+
+    def normalize_daily_selection_dates(self, timezone_name: str) -> int:
+        zone = ZoneInfo(timezone_name)
+        corrected = 0
+        with self.connect() as con:
+            rows = con.execute(
+                """SELECT s.selection_date, s.match_id, s.model_version, s.market,
+                          s.selection, m.kickoff
+                   FROM daily_selections s JOIN matches m ON m.match_id=s.match_id"""
+            ).fetchall()
+            for row in rows:
+                actual_date = datetime.fromisoformat(row["kickoff"]).astimezone(zone).date().isoformat()
+                if actual_date == row["selection_date"]:
+                    continue
+                con.execute(
+                    """UPDATE daily_selections SET selection_date=?
+                       WHERE selection_date=? AND match_id=? AND model_version=?
+                         AND market=? AND selection=?""",
+                    (actual_date, row["selection_date"], row["match_id"],
+                     row["model_version"], row["market"], row["selection"]),
+                )
+                corrected += 1
+        return corrected
 
     def upsert_daily_selections(self, selection_date: str, match_id: str,
                                 model_version: str, generated_at: str,
