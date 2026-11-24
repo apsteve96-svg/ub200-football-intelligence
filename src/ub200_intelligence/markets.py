@@ -46,11 +46,14 @@ def derive_markets(matrix: list[list[float]]) -> list[MarketSelection]:
     home_over = {line: _sum(matrix, lambda h, a, n=line: h > n) for line in (0, 1, 2)}
     away_over = {line: _sum(matrix, lambda h, a, n=line: a > n) for line in (0, 1, 2)}
 
-    add(("1X2", "1", home)); add(("1X2", "N", draw)); add(("1X2", "2", away))
+    add(("1X2", "1", home))
+    add(("1X2", "N", draw))
+    add(("1X2", "2", away))
     add(("double_chance", "1X", home + draw))
     add(("double_chance", "X2", draw + away))
     add(("double_chance", "12", home + away))
-    add(("BTTS", "Oui", btts_yes)); add(("BTTS", "Non", 1.0 - btts_yes))
+    add(("BTTS", "Oui", btts_yes))
+    add(("BTTS", "Non", 1.0 - btts_yes))
     for line, threshold in zip((0.5, 1.5, 2.5, 3.5, 4.5), range(5)):
         add(("total_goals", f"Over {line}", over[threshold]))
         add(("total_goals", f"Under {line}", 1.0 - over[threshold]))
