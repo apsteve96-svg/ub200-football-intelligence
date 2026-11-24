@@ -1,0 +1,20 @@
+{
+  "brand": "UB200 Nation",
+  "timezone": "Africa/Porto-Novo",
+  "telegram": {
+    "owner_username": "Steve_t13",
+    "owner_user_id": 1105001277,
+    "channel_id": "-1001821052725",
+    "channel_url": "https://t.me/UB200Nation"
+  },
+  "affiliate": {
+    "provider": "1xBet",
+    "registration_url": "https://reffpa.com/L?tag=d_436289m_97c_&site=436289&ad=97"
+  },
+  "publishing": {
+    "enabled": false,
+    "mode": "dry_run",
+    "require_manual_release": true,
+    "max_posts_per_day": 3
+  }
+}
