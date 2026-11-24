@@ -431,7 +431,7 @@ def main() -> int:
                 if competition not in SPORT_KEYS:
                     print(f"COTES — {competition}: aucun sport-key mappé; aucune cote inventée.")
                 else:
-                    check_key = f"daily-odds-check:{competition}"
+                    check_key = f"daily-odds-check-v2:{competition}"
                     checked = store.get_provider_payload(
                         "the-odds-api", check_key, max_age_hours=24.0
                     )
