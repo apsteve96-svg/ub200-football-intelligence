@@ -9,10 +9,11 @@ import os
 import sys
 from dataclasses import asdict
 from datetime import date, timedelta, datetime, timezone
+from zoneinfo import ZoneInfo
 from pathlib import Path
 
 from ub200_intelligence.engine import FootballAnalysisEngine
-from ub200_intelligence.markets import derive_markets
+from ub200_intelligence.markets import derive_markets, model_shortlist
 from ub200_intelligence.providers.football_data import FootballDataClient, ProviderError
 from ub200_intelligence.providers.rss_news import RSSNewsCollector
 from ub200_intelligence.storage import SQLiteStore
@@ -29,7 +30,7 @@ def main() -> int:
     db_path = Path(os.getenv("UB200_DB_PATH", "data/ub200_intelligence.db"))
     history_days = max(30, min(int(os.getenv("UB200_HISTORY_DAYS", "365")), 730))
     future_days = max(1, min(int(os.getenv("UB200_FUTURE_DAYS", "14")), 60))
-    today = date.today()
+    today = datetime.now(ZoneInfo("Africa/Porto-Novo")).date()
     date_from = today - timedelta(days=history_days)
     date_to = today + timedelta(days=future_days)
     store = SQLiteStore(db_path)
@@ -60,6 +61,7 @@ def main() -> int:
     now = datetime.now(timezone.utc)
     engine = FootballAnalysisEngine(min_history=5, min_venue_history=3)
     ready = abstained = 0
+    daily_candidates: list[tuple[str, object]] = []
     for competition in COMPETITIONS:
         fixture = store.next_fixture(competition, after=now)
         if fixture is None:
@@ -97,6 +99,9 @@ def main() -> int:
                 generated_at,
                 market_rows,
             )
+            shortlist = model_shortlist(market_rows)
+            if shortlist:
+                daily_candidates.append((fixture.match_id, shortlist[0]))
             print(
                 f"ANALYSE PRÊTE — {competition}: {fixture.home_team_name} - "
                 f"{fixture.away_team_name}; 1X2={p.home_win:.3f}/{p.draw:.3f}/{p.away_win:.3f}; "
@@ -106,9 +111,24 @@ def main() -> int:
             abstained += 1
             print(f"ABSTENTION — {competition}: {','.join(result.reasons)}")
 
+    for match_id, selection in daily_candidates[:5]:
+        store.upsert_daily_selections(
+            today.isoformat(),
+            match_id,
+            "dixon-coles-multimarket-v1",
+            now.isoformat(),
+            [selection],
+        )
+        print(
+            f"SELECTION STATISTIQUE — {match_id}: {selection.market} / "
+            f"{selection.selection}; p={selection.probability:.1%}; "
+            f"cote juste théorique={selection.fair_odds:.2f}; cote bookmaker indisponible"
+        )
+
     counts = store.summary_counts()
     print("BILAN BASE : " + " | ".join(f"{k}={v}" for k, v in counts.items()))
     print(f"ANALYSES : {ready} prêtes ; {abstained} abstentions")
+    print(f"SHORTLIST : {min(len(daily_candidates), 5)} candidats statistiques ; objectif 3 à 5 si les seuils le permettent")
     print("MARCHÉS : probabilités et cotes théoriques sauvegardées ; aucune cote bookmaker n'est supposée.")
     print("PUBLICATION : désactivée tant que le Bot API Telegram n'est pas authentifié et autorisé.")
     if not succeeded:
