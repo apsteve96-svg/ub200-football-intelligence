@@ -1,0 +1,141 @@
+"""Opt-in The Odds API adapter. No requests are made unless explicitly enabled."""
+from __future__ import annotations
+
+import os
+import re
+import unicodedata
+from datetime import datetime, timezone
+from typing import Any
+
+import requests
+
+from ..domain import Match
+from .football_data import ProviderError
+
+
+SPORT_KEYS = {
+    "PL": "soccer_epl",
+    "PD": "soccer_spain_la_liga",
+    "SA": "soccer_italy_serie_a",
+    "BL1": "soccer_germany_bundesliga",
+    "FL1": "soccer_france_ligue_one",
+}
+
+
+def _norm(value: str) -> str:
+    value = unicodedata.normalize("NFKD", value or "")
+    value = "".join(ch for ch in value if not unicodedata.combining(ch))
+    return re.sub(r"[^a-z0-9]+", "", value.lower())
+
+
+class TheOddsAPIClient:
+    BASE_URL = "https://api.the-odds-api.com/v4"
+
+    def __init__(self, api_key: str | None = None, *, regions: str | None = None,
+                 timeout: float = 12.0, session: Any = None):
+        self.api_key = (api_key if api_key is not None else os.getenv("THE_ODDS_API_KEY", "")).strip()
+        if not self.api_key:
+            raise ProviderError("THE_ODDS_API_KEY is not configured")
+        if timeout <= 0:
+            raise ValueError("timeout must be positive")
+        self.regions = (regions or os.getenv("UB200_ODDS_REGIONS", "eu")).strip()
+        self.timeout = timeout
+        self.session = session or requests.Session()
+
+    def get_snapshots(self, competition: str, fixtures: list[Match],
+                      captured_at: str | None = None) -> list[dict[str, object]]:
+        sport = SPORT_KEYS.get(competition.upper())
+        if not sport:
+            return []
+        try:
+            response = self.session.get(
+                f"{self.BASE_URL}/sports/{sport}/odds",
+                params={
+                    "apiKey": self.api_key,
+                    "regions": self.regions,
+                    "markets": "h2h,totals,btts",
+                    "oddsFormat": "decimal",
+                },
+                timeout=self.timeout,
+            )
+        except requests.RequestException as exc:
+            raise ProviderError(f"The Odds API network error: {type(exc).__name__}") from exc
+        if response.status_code == 429:
+            raise ProviderError("The Odds API rate limit reached (HTTP 429)")
+        if response.status_code in (401, 403):
+            raise ProviderError(f"The Odds API rejected credentials or plan (HTTP {response.status_code})")
+        if response.status_code >= 400:
+            raise ProviderError(f"The Odds API returned HTTP {response.status_code}")
+        try:
+            events = response.json()
+        except ValueError as exc:
+            raise ProviderError("The Odds API returned invalid JSON") from exc
+        if not isinstance(events, list):
+            raise ProviderError("The Odds API response must be a JSON list")
+
+        captured = captured_at or datetime.now(timezone.utc).isoformat()
+        fixtures_by_pair = {
+            (_norm(item.home_team_name or ""), _norm(item.away_team_name or "")): item
+            for item in fixtures
+        }
+        output: list[dict[str, object]] = []
+        for event in events:
+            if not isinstance(event, dict):
+                continue
+            fixture = fixtures_by_pair.get((_norm(event.get("home_team", "")), _norm(event.get("away_team", ""))))
+            if fixture is None:
+                continue
+            try:
+                kickoff = datetime.fromisoformat(str(event["commence_time"]).replace("Z", "+00:00"))
+                if abs((kickoff - fixture.kickoff).total_seconds()) > 18 * 3600:
+                    continue
+            except (KeyError, TypeError, ValueError):
+                continue
+
+            grouped: dict[tuple[str, str, float], list[tuple[str, float]]] = {}
+            for bookmaker in event.get("bookmakers") or []:
+                book_name = str(bookmaker.get("key") or bookmaker.get("title") or "unknown")
+                for market in bookmaker.get("markets") or []:
+                    key = market.get("key")
+                    for outcome in market.get("outcomes") or []:
+                        name = str(outcome.get("name") or "")
+                        price = outcome.get("price")
+                        if not isinstance(price, (int, float)) or price <= 1:
+                            continue
+                        line = float(outcome.get("point") or 0.0)
+                        if key == "h2h":
+                            if _norm(name) == _norm(fixture.home_team_name or ""):
+                                market_name, selection = "1X2", "1"
+                            elif _norm(name) == _norm(fixture.away_team_name or ""):
+                                market_name, selection = "1X2", "2"
+                            elif _norm(name) in {"draw", "tie"}:
+                                market_name, selection = "1X2", "N"
+                            else:
+                                continue
+                        elif key == "totals":
+                            if name not in {"Over", "Under"}:
+                                continue
+                            market_name, selection = "total_goals", f"{name} {line:g}"
+                        elif key == "btts":
+                            if name.lower() not in {"yes", "no"}:
+                                continue
+                            market_name, selection = "BTTS", "Oui" if name.lower() == "yes" else "Non"
+                        else:
+                            continue
+                        grouped.setdefault((market_name, selection, line), []).append((book_name, float(price)))
+
+            for (market_name, selection, line), quotes in grouped.items():
+                prices = [price for _, price in quotes]
+                output.append({
+                    "match_id": fixture.match_id,
+                    "provider_event_id": str(event.get("id") or ""),
+                    "captured_at": captured,
+                    "market": market_name,
+                    "selection": selection,
+                    "line": line,
+                    "best_odds": max(prices),
+                    "average_odds": sum(prices) / len(prices),
+                    "fair_probability": None,
+                    "bookmaker_count": len({name for name, _ in quotes}),
+                })
+        return output
