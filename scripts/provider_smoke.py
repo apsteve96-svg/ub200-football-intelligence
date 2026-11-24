@@ -10,7 +10,8 @@ import os
 import sys
 from datetime import date, timedelta
 
-from ub200_intelligence.providers.api_football import APIFootballClient\nfrom ub200_intelligence.providers.free_sources import (
+from ub200_intelligence.providers.api_football import APIFootballClient
+from ub200_intelligence.providers.free_sources import (
     FootballDataIOClient,
     SportmonksClient,
     TheOddsAPIClient,
