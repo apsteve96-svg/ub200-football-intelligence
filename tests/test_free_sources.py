@@ -75,7 +75,7 @@ def test_sportmonks_league_search_and_sidelined_fixture_include():
     assert s.calls[0][1]["params"]["include"] == "currentSeason"
     client.fixture(123, include="participants;sidelined.player;sidelined.type;statistics.type")
     assert s.calls[1][0].endswith("/fixtures/123")
-    assert s.calls[1][1]["params"]["include"] == "participants;sidelined;statistics"
+    assert s.calls[1][1]["params"]["include"] == "participants;sidelined.player;sidelined.type;statistics.type"
 
 
 
