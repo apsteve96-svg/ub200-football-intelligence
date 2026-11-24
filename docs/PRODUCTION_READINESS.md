@@ -100,3 +100,8 @@ Metricool peut servir à diffuser des résumés UB200 sur des réseaux sociaux s
 - Metricool ne publie pas sur Telegram ; une diffusion sociale secondaire nécessite la bonne marque et des identifiants API pour le runner.
 - L'archive historique de 7 008 matchs doit être retrouvée et importée avant de revendiquer sa conservation.
 - Les cotes bookmaker, le backtest chronologique, la calibration, les statistiques avancées de marché et le reporting ROI restent à compléter/valider.
+
+
+## Vérification alternative Sportmonks
+
+L'adaptateur Sportmonks inclut maintenant les recherches de ligues, ainsi que les ressources fixture `sidelined` (blessures/suspensions) et `statistics`. Une vérification ponctuelle des cinq ligues est lancée pour savoir si le forfait du compte couvre réellement Premier League, La Liga, Serie A, Bundesliga et Ligue 1. Un simple succès sur `/fixtures` ne suffit pas à prouver la couverture de ces championnats ni l'accès aux inclusions blessure/statistiques.
