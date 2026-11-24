@@ -459,9 +459,16 @@ def main() -> int:
                                     competition, fixtures, now.isoformat(), markets=markets
                                 )
                                 saved = store.upsert_market_snapshots(snapshots)
+                                print(
+                                    f"COTES API — {competition}: événements reçus={odds_client.events_received} ; "
+                                    f"appariés={odds_client.events_matched} ; "
+                                    f"lignes de cotes={saved} ; région={odds_client.regions}"
+                                )
                                 store.upsert_provider_payload(
                                     "the-odds-api", check_key,
                                     {"status": "success", "markets": markets, "snapshots": saved,
+                                     "events_received": odds_client.events_received,
+                                     "events_matched": odds_client.events_matched,
                                      "quota_remaining": odds_client.quota_remaining},
                                     now.isoformat(),
                                 )
@@ -488,7 +495,10 @@ def main() -> int:
                     else:
                         print(
                             f"COTES — {competition}: collecte quotidienne déjà effectuée "
-                            f"({checked.get('status', 'cache')}); prix récents réutilisés."
+                            f"({checked.get('status', 'cache')}); "
+                            f"événements={checked.get('events_received', '?')} ; "
+                            f"appariés={checked.get('events_matched', '?')} ; "
+                            f"lignes={checked.get('snapshots', '?')} ; prix récents réutilisés."
                         )
             for fixture in fixtures:
                 competition_history = store.load_history(
