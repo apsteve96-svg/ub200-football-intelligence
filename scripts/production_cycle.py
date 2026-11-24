@@ -84,7 +84,8 @@ def main() -> int:
                         f"{synced['injuries']} indisponibilités enregistrées ; "
                         f"{synced['standings_saved']} lignes de classement ; "
                         f"{synced['team_stats_saved']} instantanés statistiques ; "
-                        f"fixtures={synced['fixtures']} ; cache={synced['cache']}"
+                        f"fixtures={synced['fixtures']} ; cache={synced['cache']} ; "
+                        f"erreurs_stats={synced['team_stats_errors']}"
                     )
                 except APIFootballError as exc:
                     print(f"API-FOOTBALL — {competition}: données non actualisées ({exc})")
