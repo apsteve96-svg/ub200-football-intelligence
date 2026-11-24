@@ -107,7 +107,8 @@ def test_api_football_daily_sync_maps_all_odds_markets_and_injuries(tmp_path):
     result = sync_api_football_matchday(store, client, ["PL"], now=now)
 
     assert result["fixtures_api"] == 1
-    assert result["fixtures_matched"] == 1
+    assert result["fixtures_local_window"] == 1
+    assert result["fixtures_api_matched"] == 1
     assert result["odds_events"] == 1
     assert result["odds_pages"] == 2
     assert result["odds_events_matched"] == 1
