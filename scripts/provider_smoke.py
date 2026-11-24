@@ -159,27 +159,31 @@ def main() -> int:
 
     if os.getenv("API_FOOTBALL_KEY", "").strip():
         configured += 1
-        probe_date = date.today() + timedelta(days=3)
+        probe_date = date.today() + timedelta(days=1)
+        api_football = APIFootballClient()
         def probe_api_football_odds():
-            payload = APIFootballClient().odds_by_date(probe_date, page=1)
-            fixtures = payload.data
-            bookmaker_count = sum(
-                len(item.get("bookmakers") or []) for item in fixtures
-            )
-            market_count = sum(
-                len(bookmaker.get("bets") or [])
-                for item in fixtures
-                for bookmaker in (item.get("bookmakers") or [])
-            )
+            payload = api_football.odds_by_date(probe_date, page=1)
             print(
                 f"API-FOOTBALL COTES — date={probe_date.isoformat()} ; "
-                f"matchs={len(fixtures)} ; bookmakers={bookmaker_count} ; "
-                f"marchés={market_count} ; requêtes restantes={payload.requests_remaining}"
+                f"matchs={len(payload.data)} ; pages={(payload.paging or {}).get('total', 1)} ; "
+                f"requêtes restantes={payload.requests_remaining}"
+            )
+            return payload
+        def probe_api_football_injuries():
+            payload = api_football.injuries_by_date(probe_date)
+            print(
+                f"API-FOOTBALL INDISPONIBILITÉS — date={probe_date.isoformat()} ; "
+                f"joueurs={len(payload.data)} ; requêtes restantes={payload.requests_remaining}"
             )
             return payload
         checks.append(run(
-            "API-Football pre-match odds (date-wide, page 1)",
+            "API-Football pre-match odds for tomorrow",
             probe_api_football_odds,
+            lambda d: isinstance(d, list),
+        ))
+        checks.append(run(
+            "API-Football injuries for tomorrow",
+            probe_api_football_injuries,
             lambda d: isinstance(d, list),
         ))
     else:
