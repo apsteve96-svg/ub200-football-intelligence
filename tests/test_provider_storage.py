@@ -114,7 +114,7 @@ def test_summary_counts_cover_every_operational_dataset(tmp_path):
     store = SQLiteStore(tmp_path / "status.db")
     counts = store.summary_counts()
     assert set(counts) == {
-        "matches", "teams", "standings", "evidence",
+        "matches", "teams", "standings", "evidence", "news_articles",
         "market_snapshots", "market_probabilities", "model_predictions", "daily_selections",
         "advanced_stats", "team_stat_snapshots", "legacy_archive_records", "selection_settlements",
     }
