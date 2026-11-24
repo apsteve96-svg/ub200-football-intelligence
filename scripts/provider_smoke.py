@@ -180,7 +180,7 @@ def main() -> int:
         checks.append(run(
             "API-Football pre-match odds (date-wide, page 1)",
             probe_api_football_odds,
-            lambda d: hasattr(d, "data") and isinstance(d.data, list),
+            lambda d: isinstance(d, list),
         ))
     else:
         print("NON CONFIGURÉ — API-Football")
