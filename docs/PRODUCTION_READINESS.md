@@ -1,50 +1,66 @@
-# UB200 Nation — production readiness
+# UB200 Nation — état de production vérifié
 
-## Identité et distribution
+## Configuration non secrète
 
-The non-secret channel configuration is stored in `config/ub200.json`:
-- Owner Telegram ID: `1105001277`
-- Channel: `@UB200Nation` / `-1001821052725`
-- Affiliate destination: the 1xBet registration URL supplied by the owner
-- Timezone: `Africa/Porto-Novo`
+Le canal et l'affiliation sont configurés dans `config/ub200.json` :
+- Canal : `@UB200Nation` / `-1001821052725`
+- Fuseau : `Africa/Porto-Novo`
+- Lien affilié : lien 1xBet fourni par le propriétaire.
 
-The bot token and provider credentials must only exist as GitHub Actions repository
-**Secrets**. Never put them in repository Variables, source files, commits, logs,
-workflow outputs, or artifacts.
+Les clés ne doivent jamais apparaître dans le dépôt, les journaux, les artefacts ou les sorties Actions.
 
-## Required GitHub Actions secrets
+## Secrets GitHub utilisés
 
-- `FOOTBALL_DATA_API_KEY` — required for the current live fixture/standings adapter
-- `TELEGRAM_BOT_TOKEN` — required for channel access and later publishing
-- `API_FOOTBALL_KEY` — optional until its adapter is implemented and tested
-- `ODDS_API_KEY` — optional until its adapter is implemented and tested
-- `GEMINI_API_KEY` — optional until its adapter is implemented and tested
-- `OPENAI_API_KEY` — optional fallback; never required for the core statistical engine
+- `FOOTBALL_DATA_API_KEY` — football-data.org.
+- `FOOTBALLDATA_IO_API` — FootballData.io.
+- `SPORTMONKS_API_KEY` — Sportmonks.
+- `THE_ODDS_API_KEY` — The Odds API.
+- `GEMINI_API_KEY` — Gemini 3.5 Flash-Lite par défaut.
+- `OPENAI_API_KEY` — secours payant uniquement.
+- `BOT_TOKEN` — Bot API Telegram.
+- `TELEGRAM_API_ID` et `TELEGRAM_API_HASH` — MTProto uniquement ; pas nécessaires à la publication Bot API.
 
-GitHub does not allow repository secret values to be read back through this integration.
-The manual workflow `UB200 production smoke test` checks the required credentials
-without printing them and verifies football-data.org authentication plus Telegram
-bot/channel access. It does not send a message.
+GitHub ne permet pas de relire les valeurs des secrets via cette intégration.
 
-## Release gates
+## Vérifications réelles du 24 novembre 2026
 
-Do not enable unattended publication until all gates are green:
+Les workflows GitHub Actions ont exécuté des requêtes réelles avec les secrets du dépôt :
+- football-data.org : authentification PL réussie.
+- FootballData.io : fixtures du jour réussies.
+- Sportmonks v3 : fixtures réussies sur la couverture réellement autorisée par le compte.
+- The Odds API : catalogue des sports accessible sans consommer de quota.
+- Gemini 3.5 Flash-Lite : génération de texte réussie.
+- Telegram : `getMe` retourne HTTP 401 Unauthorized. Le secret `BOT_TOKEN` est transmis mais sa valeur est rejetée par Telegram ; le propriétaire doit le remplacer par un token valide obtenu auprès de BotFather.
+- OpenAI : volontairement non appelé pendant les tests, afin d'éviter toute dépense. Son fallback n'est donc pas certifié par un appel réel.
 
-1. Read-only provider and Telegram smoke test passes.
-2. Live fixture collection, standings refresh, and RSS ingestion succeed.
-3. Migration report confirms deduplication and source preservation.
-4. Chronological out-of-sample backtest and probability calibration are reviewed.
-5. Telegram messages are tested in preview mode and approved.
-6. Publishing limits, duplicate prevention, failure recovery, and responsible-gambling
-   disclaimers are verified.
+Important : l'offre gratuite de The Odds API ne doit pas être considérée comme une source de cotes football. Le catalogue est consultable sans quota, mais les marchés disponibles dépendent du forfait. Sportmonks gratuit couvre uniquement les compétitions incluses dans le compte ; les données sont refusées hors couverture.
 
-The core currently has no production Telegram publisher. The channel configuration
-is ready, but publishing remains explicitly disabled. A successful CI test suite is
-not proof of live provider access or production operation.
+## Cycle automatique de collecte
 
-## Database archive policy
+Le workflow `UB200 scheduled football intelligence cycle` est installé :
+- exécution à chaque push pertinent, manuellement ou toutes les six heures ;
+- collecte réelle de PL, PD, SA, BL1 et FL1 via football-data.org ;
+- collecte RSS et association prudente des titres aux équipes ;
+- stockage SQLite persistant entre exécutions via cache GitHub ;
+- export d'un instantané de base en artefact GitHub (14 jours) ;
+- analyse statistique lorsque l'historique minimum est disponible ;
+- aucune publication Telegram automatique.
 
-Keep the source database immutable. Before placing an archive in Git, remove API
-response caches, operational API logs, and runtime key/value caches. Preserve a
-checksum and an integrity-check result. The normalized central database should be
-built through idempotent migration rather than treating an old archive as live state.
+Première exécution réelle réussie le 24 novembre 2026 :
+- 1 826 matchs enregistrés sur cinq compétitions ;
+- 157 articles RSS collectés ;
+- 5 analyses statistiques prêtes ;
+- 0 message envoyé au canal ;
+- base SQLite exportée en artefact.
+
+Ces probabilités sont des sorties du modèle courant, pas une preuve de rentabilité. Elles ne doivent pas être présentées comme des garanties ou des conseils financiers. La calibration et le backtest chronologique sur l'historique consolidé restent des critères de validation avant diffusion publique.
+
+## Conditions de mise en publication
+
+La publication reste désactivée dans `config/ub200.json`. Ne pas l'activer tant que :
+1. `BOT_TOKEN` n'est pas valide et que le bot n'est pas administrateur du canal avec le droit de publier ;
+2. la base historique locale de Pronos Engine/LassiProno n'a pas été migrée et contrôlée ;
+3. les performances hors échantillon et la calibration du modèle n'ont pas été évaluées ;
+4. l'anti-doublon, les limites quotidiennes, la reprise après incident et les mentions de jeu responsable n'ont pas été testés.
+
+La réussite de la CI ne signifie pas que Telegram fonctionne. L'ingestion football fonctionne ; la publication reste bloquée par le token Telegram invalide et les critères de validation du modèle.
