@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+from difflib import SequenceMatcher
 from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
 from statistics import mean
@@ -89,17 +90,36 @@ def _match_for_odds_event(
         kickoff = datetime.fromisoformat(
             str(fixture.get("date") or "").replace("Z", "+00:00")
         )
-        if kickoff.tzinfo is None:
-            kickoff = kickoff.replace(tzinfo=timezone.utc)
-        kickoff = kickoff.astimezone(timezone.utc)
     except (TypeError, ValueError):
         return None
-    matches = [
+    if kickoff.tzinfo is None:
+        kickoff = kickoff.replace(tzinfo=timezone.utc)
+    kickoff = kickoff.astimezone(timezone.utc)
+
+    exact = [
         match for match, local_home, local_away in candidates
         if home and away and local_home == home and local_away == away
-        and abs((match.kickoff.astimezone(timezone.utc) - kickoff).total_seconds()) <= 12 * 3600
+        and abs((match.kickoff.astimezone(timezone.utc) - kickoff).total_seconds()) <= 6 * 3600
     ]
-    return matches[0] if len(matches) == 1 else None
+    if len(exact) == 1:
+        return exact[0]
+    if exact:
+        return None
+
+    ranked = []
+    for match, local_home, local_away in candidates:
+        if abs((match.kickoff.astimezone(timezone.utc) - kickoff).total_seconds()) > 6 * 3600:
+            continue
+        home_score = SequenceMatcher(None, home, local_home).ratio() if home and local_home else 0.0
+        away_score = SequenceMatcher(None, away, local_away).ratio() if away and local_away else 0.0
+        if min(home_score, away_score) >= 0.88:
+            ranked.append(((home_score + away_score) / 2, match))
+    ranked.sort(key=lambda item: item[0], reverse=True)
+    if not ranked or ranked[0][0] < 0.90:
+        return None
+    if len(ranked) > 1 and ranked[0][0] - ranked[1][0] < 0.04:
+        return None
+    return ranked[0][1]
 
 
 def _market_and_selection(bet_name: str, value: str):
