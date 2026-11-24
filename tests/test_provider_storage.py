@@ -116,7 +116,7 @@ def test_summary_counts_cover_every_operational_dataset(tmp_path):
     assert set(counts) == {
         "matches", "teams", "standings", "evidence", "news_articles",
         "market_snapshots", "market_probabilities", "model_predictions", "daily_selections",
-        "advanced_stats", "team_stat_snapshots", "legacy_archive_records", "selection_settlements",
+        "advanced_stats", "team_stat_snapshots", "legacy_archive_records", "selection_settlements", "publication_log", "provider_payloads",
     }
     assert all(value == 0 for value in counts.values())
 
@@ -159,3 +159,22 @@ def test_upcoming_fixture_window_returns_all_ordered_candidates(tmp_path):
     )
     assert [row.match_id for row in rows] == ["fd:1", "fd:2", "fd:3"]
     assert store.upcoming_fixtures("PL", after=base, limit=2)[-1].match_id == "fd:2"
+
+
+
+def test_publication_ledger_allows_one_post_per_channel_day(tmp_path):
+    store = SQLiteStore(tmp_path / "publications.db")
+    assert store.begin_publication("p1", "-1001", "2026-11-24", "hash-1") is True
+    assert store.begin_publication("p2", "-1001", "2026-11-24", "hash-2") is False
+    store.finish_publication("p1", status="sent", message_id="123")
+    assert store.begin_publication("p3", "-1001", "2026-11-24", "hash-3") is False
+    assert store.begin_publication("p4", "-1001", "2026-11-25", "hash-4") is True
+
+
+def test_failed_publication_can_retry_same_content_but_unknown_cannot(tmp_path):
+    store = SQLiteStore(tmp_path / "publication-retry.db")
+    assert store.begin_publication("p1", "-1001", "2026-11-24", "hash-1") is True
+    store.finish_publication("p1", status="failed", error="401")
+    assert store.begin_publication("p1", "-1001", "2026-11-24", "hash-1") is True
+    store.finish_publication("p1", status="unknown", error="timeout")
+    assert store.begin_publication("p1", "-1001", "2026-11-24", "hash-1") is False
