@@ -8,6 +8,8 @@ on:
       - 'scripts/production_cycle.py'
       - 'src/ub200_intelligence/providers/**'
       - 'src/ub200_intelligence/storage.py'
+      - 'src/ub200_intelligence/settlement.py'
+      - 'src/ub200_intelligence/publishing/**'
   workflow_dispatch:
   schedule:
     - cron: "47 */6 * * *"
