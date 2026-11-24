@@ -103,6 +103,14 @@ CREATE TABLE IF NOT EXISTS provider_payloads (
     payload_json TEXT NOT NULL,
     PRIMARY KEY(provider, resource_key)
 );
+CREATE TABLE IF NOT EXISTS legacy_archive_records (
+    dataset TEXT NOT NULL,
+    record_id TEXT NOT NULL,
+    source_key TEXT,
+    payload_json TEXT NOT NULL,
+    imported_at TEXT NOT NULL,
+    PRIMARY KEY(dataset, record_id)
+);
 """
 
 
@@ -356,10 +364,34 @@ class SQLiteStore:
             sum(match.away_goals for match in rows) / len(rows),
         )
 
+    def upsert_legacy_archive_records(self, records: Iterable[dict[str, object]]) -> int:
+        imported_at = datetime.now(timezone.utc).isoformat()
+        rows = [
+            (str(item["dataset"]), str(item["record_id"]),
+             str(item["source_key"]) if item.get("source_key") is not None else None,
+             json.dumps(item.get("payload") or {}, ensure_ascii=False, sort_keys=True, default=str),
+             imported_at)
+            for item in records
+        ]
+        if not rows:
+            return 0
+        with self.connect() as con:
+            con.executemany(
+                """INSERT INTO legacy_archive_records
+                (dataset, record_id, source_key, payload_json, imported_at)
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(dataset, record_id) DO UPDATE SET
+                  source_key=excluded.source_key,
+                  payload_json=excluded.payload_json,
+                  imported_at=excluded.imported_at""",
+                rows,
+            )
+        return len(rows)
+
     def summary_counts(self) -> dict[str, int]:
         tables = (
             "matches", "teams", "standings", "evidence",
-            "market_snapshots", "advanced_stats", "team_stat_snapshots",
+            "market_snapshots", "advanced_stats", "team_stat_snapshots", "legacy_archive_records",
         )
         with self.connect() as con:
             return {
