@@ -24,9 +24,6 @@ class Response:
                         {"name": "Over", "point": 2.5, "price": 1.9},
                         {"name": "Under", "point": 2.5, "price": 1.9},
                     ]},
-                    {"key": "btts", "outcomes": [
-                        {"name": "Yes", "price": 1.8}, {"name": "No", "price": 2.0}
-                    ]},
                 ],
             }],
         }]
@@ -48,11 +45,11 @@ def test_odds_api_normalizes_real_quotes_without_claiming_fair_probability():
     session = Session()
     client = TheOddsAPIClient("not-logged", session=session)
     rows = client.get_snapshots("PL", [fixture], "2026-11-27T12:00:00+00:00")
-    assert len(rows) == 7
-    assert {row["market"] for row in rows} == {"1X2", "total_goals", "BTTS"}
+    assert len(rows) == 5
+    assert {row["market"] for row in rows} == {"1X2", "total_goals"}
     assert next(row for row in rows if row["selection"] == "1")["best_odds"] == 2.0
     assert all(row["fair_probability"] is None for row in rows)
-    assert session.calls[0][1]["params"]["markets"] == "h2h,totals,btts"
+    assert session.calls[0][1]["params"]["markets"] == "h2h,totals"
 
 
 def test_odds_api_ignores_non_matching_events():
