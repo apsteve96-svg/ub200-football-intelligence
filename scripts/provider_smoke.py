@@ -176,6 +176,13 @@ def main() -> int:
                 f"joueurs={len(payload.data)} ; requêtes restantes={payload.requests_remaining}"
             )
             return payload
+        def probe_api_football_fixtures():
+            payload = api_football.fixtures_by_date(probe_date)
+            print(
+                f"API-FOOTBALL FIXTURES — date={probe_date.isoformat()} ; "
+                f"matchs={len(payload.data)} ; requêtes restantes={payload.requests_remaining}"
+            )
+            return payload
         checks.append(run(
             "API-Football pre-match odds for tomorrow",
             probe_api_football_odds,
@@ -184,6 +191,11 @@ def main() -> int:
         checks.append(run(
             "API-Football injuries for tomorrow",
             probe_api_football_injuries,
+            lambda d: isinstance(d, list),
+        ))
+        checks.append(run(
+            "API-Football fixtures for tomorrow",
+            probe_api_football_fixtures,
             lambda d: isinstance(d, list),
         ))
     else:
