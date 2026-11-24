@@ -17,6 +17,9 @@ DEFAULT_FEEDS = (
     ("BBC Sport", "https://feeds.bbci.co.uk/sport/football/rss.xml"),
     ("Sky Sports", "https://www.skysports.com/rss/11095"),
     ("The Guardian", "https://www.theguardian.com/football/rss"),
+    ("ESPN FC", "https://www.espn.com/espn/rss/soccer/news"),
+    ("The Athletic", "https://www.nytimes.com/athletic/rss/news/"),
+    ("Google News Football", "https://news.google.com/rss/search?q=football+injury+team+news&hl=en-US&gl=US&ceid=US:en"),
 )
 
 
@@ -94,9 +97,9 @@ class RSSNewsCollector:
         retrieved_at = retrieved_at or datetime.now(timezone.utc)
         evidence: list[Evidence] = []
         patterns = (
-            (EvidenceType.INJURY, ("injury", "injured", "injuries", "hamstring", "ankle", "blessure", "blesse")),
-            (EvidenceType.SUSPENSION, ("suspended", "suspension", "banned", "suspendu")),
-            (EvidenceType.RETURN, ("returns", "return to training", "back in training", "fit again", "retour")),
+            (EvidenceType.INJURY, ("injury", "injured", "injuries", "hamstring", "ankle", "ruled out", "doubtful", "fitness test", "blessure", "blesse", "absent")),
+            (EvidenceType.SUSPENSION, ("suspended", "suspension", "banned", "ban", "suspendu")),
+            (EvidenceType.RETURN, ("returns", "return to training", "back in training", "fit again", "available", "availability", "line-up", "lineup", "retour")),
         )
         for article in articles:
             folded = f" {_fold(article.title)} "
