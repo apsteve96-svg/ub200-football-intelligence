@@ -41,7 +41,14 @@ Les probabilités sont des estimations, pas des garanties. Le projet ne promet a
 
 ## Collecte réelle des données
 
-Le premier adaptateur opérationnel utilise football-data.org v4 pour les calendriers, résultats et classements. Il nécessite une clé API compatible avec les compétitions demandées.
+Les connecteurs de collecte sont organisés par fournisseur et activables séparément :
+- football-data.org v4 : calendriers, résultats et classements selon les compétitions autorisées par le compte ;
+- Footballdata.io : fixtures du jour et à venir via Bearer token ;
+- Sportmonks v3 : fixtures ; le forfait gratuit est limité notamment à la Danish Superliga et à la Scottish Premiership ;
+- The Odds API v4 : catalogue des sports et cotes selon quota, régions et marchés disponibles ;
+- RSS : actualités rapportées, jamais converties automatiquement en faits confirmés.
+
+Les offres gratuites ne donnent pas une couverture illimitée : chaque fournisseur peut limiter les ligues, les saisons, les appels et les données. Le système doit conserver la provenance et s'abstenir lorsqu'une source ne couvre pas un match. Il ne doit jamais remplacer une donnée absente par une supposition.
 
 ```bash
 cp .env.example .env
@@ -76,3 +83,16 @@ La commande `migrate` importe les données sportives présentes dans les schéma
 Les identifiants Telegram, utilisateurs, clés, caches HTTP, journaux d'appels et anciennes prédictions ne sont pas importés. Les actualités héritées ne deviennent jamais des blessures confirmées. Les sources ne sont jamais modifiées.
 
 Le dépôt contient également la configuration non secrète du canal UB200 Nation. Le contrôle de connectivité réel se lance depuis GitHub Actions avec le workflow manuel « UB200 production smoke test ». Il ne publie aucun message. La préparation de production et les prérequis sont détaillés dans [PRODUCTION_READINESS.md](docs/PRODUCTION_READINESS.md).
+
+
+## Priorité aux API gratuites et IA à coût contrôlé
+
+Les variables d'environnement exactes sont documentées dans `.env.example` :
+- `FOOTBALL_DATA_API_KEY`, `FOOTBALLDATA_IO_API`, `SPORTMONKS_API_KEY`, `THE_ODDS_API_KEY` ;
+- `GEMINI_API_KEY` avec `GEMINI_MODEL=gemini-3.1-flash-lite` par défaut ;
+- `OPENAI_API_KEY` et `OPENAI_MODEL` uniquement comme secours payant ;
+- `BOT_TOKEN` pour le Bot API Telegram. `TELEGRAM_API_ID` et `TELEGRAM_API_HASH` ne sont nécessaires que pour une fonctionnalité MTProto distincte.
+
+Le générateur IA essaie Gemini en premier. OpenAI n'est appelé qu'en cas d'échec Gemini et si la clé OpenAI est configurée. Le contrôle de production ne sonde volontairement pas OpenAI afin d'éviter une dépense de test. Attention : le fallback OpenAI peut être facturé lorsqu'une vraie génération de production l'utilise.
+
+Les contrôles de connectivité `production-smoke` et `provider-smoke` sont en lecture seule. Ils vérifient les fournisseurs configurés mais ne lancent aucune publication Telegram. Pour lancer le contrôle : GitHub → Actions → UB200 production smoke test → Run workflow.
