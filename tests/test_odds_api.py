@@ -74,3 +74,43 @@ def test_odds_api_supports_all_free_tier_competition_keys_and_h2h_only():
         "DED", [fixture], markets="h2h"
     )
     assert session.calls[0][1]["params"]["markets"] == "h2h"
+
+
+
+def test_odds_api_matches_common_provider_club_aliases():
+    class AliasResponse:
+        status_code = 200
+        def json(self):
+            return [{
+                "id": "alias-event",
+                "home_team": "Bournemouth",
+                "away_team": "Bayer Leverkusen",
+                "commence_time": "2026-11-27T19:00:00Z",
+                "bookmakers": [{
+                    "key": "book-a",
+                    "markets": [{
+                        "key": "h2h",
+                        "outcomes": [
+                            {"name": "Bournemouth", "price": 2.1},
+                            {"name": "Draw", "price": 3.2},
+                            {"name": "Bayer Leverkusen", "price": 3.4},
+                        ],
+                    }],
+                }],
+            }]
+    class AliasSession:
+        def get(self, url, **kwargs):
+            return AliasResponse()
+
+    fixture = Match(
+        "fd:alias", "PL", "h", "a",
+        datetime(2026, 11, 27, 19, tzinfo=timezone.utc),
+        status="timed",
+        home_team_name="AFC Bournemouth",
+        away_team_name="Bayer 04 Leverkusen",
+    )
+    rows = TheOddsAPIClient("not-logged", session=AliasSession()).get_snapshots(
+        "PL", [fixture]
+    )
+    assert len(rows) == 3
+    assert {row["match_id"] for row in rows} == {"fd:alias"}
