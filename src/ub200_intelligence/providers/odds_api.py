@@ -41,6 +41,9 @@ class TheOddsAPIClient:
         self.regions = (regions or os.getenv("UB200_ODDS_REGIONS", "eu")).strip()
         self.timeout = timeout
         self.session = session or requests.Session()
+        self.quota_remaining: str | None = None
+        self.quota_used: str | None = None
+        self.quota_last_cost: str | None = None
 
     def get_snapshots(self, competition: str, fixtures: list[Match],
                       captured_at: str | None = None) -> list[dict[str, object]]:
@@ -60,6 +63,10 @@ class TheOddsAPIClient:
             )
         except requests.RequestException as exc:
             raise ProviderError(f"The Odds API network error: {type(exc).__name__}") from exc
+        headers = getattr(response, "headers", {}) or {}
+        self.quota_remaining = headers.get("x-requests-remaining")
+        self.quota_used = headers.get("x-requests-used")
+        self.quota_last_cost = headers.get("x-requests-last")
         if response.status_code == 429:
             raise ProviderError("The Odds API rate limit reached (HTTP 429)")
         if response.status_code in (401, 403):
