@@ -62,6 +62,16 @@ CREATE TABLE IF NOT EXISTS evidence (
     PRIMARY KEY (evidence_id, subject_id)
 );
 CREATE INDEX IF NOT EXISTS idx_evidence_subject_type ON evidence(subject_id, evidence_type, published_at);
+CREATE TABLE IF NOT EXISTS news_articles (
+    article_id TEXT PRIMARY KEY,
+    source_name TEXT NOT NULL,
+    title TEXT NOT NULL,
+    summary TEXT,
+    source_url TEXT,
+    published_at TEXT,
+    retrieved_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_news_articles_published ON news_articles(published_at);
 CREATE TABLE IF NOT EXISTS market_snapshots (
     match_id TEXT NOT NULL,
     provider_event_id TEXT,
@@ -308,6 +318,28 @@ class SQLiteStore:
                   published_at=excluded.published_at, retrieved_at=excluded.retrieved_at,
                   valid_from=excluded.valid_from, confidence=excluded.confidence,
                   details_json=excluded.details_json""",
+                rows,
+            )
+        return len(rows)
+
+    def upsert_news_articles(self, articles: Iterable[object]) -> int:
+        retrieved_at = datetime.now(timezone.utc).isoformat()
+        rows = [
+            (item.article_id, item.source_name, item.title, item.summary, item.url,
+             item.published_at.isoformat() if item.published_at else None, retrieved_at)
+            for item in articles
+        ]
+        if not rows:
+            return 0
+        with self.connect() as con:
+            con.executemany(
+                "INSERT INTO news_articles "
+                "(article_id,source_name,title,summary,source_url,published_at,retrieved_at) "
+                "VALUES(?,?,?,?,?,?,?) "
+                "ON CONFLICT(article_id) DO UPDATE SET "
+                "source_name=excluded.source_name,title=excluded.title,"
+                "summary=excluded.summary,source_url=excluded.source_url,"
+                "published_at=excluded.published_at,retrieved_at=excluded.retrieved_at",
                 rows,
             )
         return len(rows)
@@ -613,7 +645,7 @@ class SQLiteStore:
 
     def summary_counts(self) -> dict[str, int]:
         tables = (
-            "matches", "teams", "standings", "evidence",
+            "matches", "teams", "standings", "evidence", "news_articles",
             "market_snapshots", "market_probabilities", "model_predictions", "daily_selections",
             "advanced_stats", "team_stat_snapshots", "legacy_archive_records", "selection_settlements",
         )
