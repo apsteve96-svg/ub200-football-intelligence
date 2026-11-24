@@ -32,7 +32,7 @@ def _norm(value: str) -> str:
     value = unicodedata.normalize("NFKD", value or "")
     value = "".join(ch for ch in value if not unicodedata.combining(ch))
     folded = re.sub(r"[^a-z0-9]+", " ", value.lower()).strip()
-    folded = re.sub(r"\\b(fc|afc|cf|sc|football club)\\b", " ", folded)
+    folded = re.sub(r"\b(fc|afc|cf|sc|football club)\b", " ", folded)
     return re.sub(r"[^a-z0-9]+", "", folded)
 
 
