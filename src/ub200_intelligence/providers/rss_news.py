@@ -25,6 +25,14 @@ DEFAULT_FEEDS = (
     ("Google News Serie A", "https://news.google.com/rss/search?q=Serie+A+injury+team+news&hl=en-US&gl=US&ceid=US:en"),
     ("Google News Bundesliga", "https://news.google.com/rss/search?q=Bundesliga+injury+team+news&hl=en-US&gl=US&ceid=US:en"),
     ("Google News Ligue 1", "https://news.google.com/rss/search?q=Ligue+1+injury+team+news&hl=en-US&gl=US&ceid=US:en"),
+    ("Google News Champions League", "https://news.google.com/rss/search?q=UEFA+Champions+League+injury+suspension+team+news+lineup&hl=en-US&gl=US&ceid=US:en"),
+    ("Google News EFL Championship", "https://news.google.com/rss/search?q=EFL+Championship+injury+suspension+team+news&hl=en-GB&gl=GB&ceid=GB:en"),
+    ("Google News Eredivisie", "https://news.google.com/rss/search?q=Eredivisie+injury+suspension+team+news&hl=en-US&gl=US&ceid=US:en"),
+    ("Google News Primeira Liga", "https://news.google.com/rss/search?q=Primeira+Liga+injury+suspension+team+news&hl=en-US&gl=US&ceid=US:en"),
+    ("Google News Brazil Serie A", "https://news.google.com/rss/search?q=Brazil+Serie+A+injury+suspension+team+news&hl=en-US&gl=US&ceid=US:en"),
+    ("Google News World Cup", "https://news.google.com/rss/search?q=FIFA+World+Cup+injury+suspension+squad+team+news&hl=en-US&gl=US&ceid=US:en"),
+    ("Google News European Championship", "https://news.google.com/rss/search?q=UEFA+European+Championship+injury+suspension+squad+team+news&hl=en-US&gl=US&ceid=US:en"),
+    ("Google News global football availability", "https://news.google.com/rss/search?q=football+injury+return+from+injury+suspension+probable+lineup+team+news&hl=en-US&gl=US&ceid=US:en"),
 )
 
 
