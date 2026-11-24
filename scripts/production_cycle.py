@@ -18,7 +18,10 @@ from pathlib import Path
 
 from ub200_intelligence.engine import FootballAnalysisEngine
 from ub200_intelligence.markets import derive_markets, model_shortlist, screen_value
-from ub200_intelligence.providers.football_data import FootballDataClient, ProviderError, StandingRow
+from ub200_intelligence.providers.football_data import (
+    FREE_TIER_COMPETITIONS, FootballDataClient, ProviderError, StandingRow,
+    free_tier_competition_codes,
+)
 from ub200_intelligence.domain import Match
 from ub200_intelligence.providers.odds_api import TheOddsAPIClient
 from ub200_intelligence.providers.api_football import APIFootballClient, APIFootballError, LEAGUE_IDS
@@ -35,7 +38,7 @@ from ub200_intelligence.publishing.metricool import MetricoolPublisher
 
 COMPETITIONS = tuple(
     item.strip().upper()
-    for item in os.getenv("UB200_COMPETITIONS", "PL,ELC,BL1,SA,PD,FL1,DED,PPL,BSA,CL,WC,EC").split(",")
+    for item in os.getenv("UB200_COMPETITIONS", ",".join(FREE_TIER_COMPETITIONS)).split(",")
     if item.strip()
 )
 
@@ -158,21 +161,34 @@ def main() -> int:
                 datetime.now(timezone.utc).isoformat(),
             )
             catalogue_source = "API"
-        discovered = tuple(dict.fromkeys(
-            str(item.get("code") or "").strip().upper()
-            for item in catalogue if str(item.get("code") or "").strip()
-        ))
+        discovered = free_tier_competition_codes(catalogue)
         if not discovered:
-            raise ProviderError("authenticated competition catalogue is empty")
+            raise ProviderError(
+                "aucune des douze compétitions du forfait gratuit n'est visible dans le catalogue authentifié"
+            )
         COMPETITIONS = discovered
         catalogue_labels = [
             f"{item.get('code')} ({item.get('name') or 'nom non fourni'})"
-            for item in catalogue if str(item.get("code") or "").strip()
+            for item in catalogue
+            if str(item.get("code") or "").strip().upper() in set(FREE_TIER_COMPETITIONS)
+        ]
+        extra_codes = sorted({
+            str(item.get("code") or "").strip().upper()
+            for item in catalogue
+            if str(item.get("code") or "").strip().upper()
+            and str(item.get("code") or "").strip().upper() not in set(FREE_TIER_COMPETITIONS)
+        })
+        missing_codes = [
+            code for code in FREE_TIER_COMPETITIONS if code not in set(COMPETITIONS)
         ]
         print(
-            f"COMPÉTITIONS — {len(COMPETITIONS)} réellement accessibles via le compte "
-            f"football-data.org ({catalogue_source}) : {', '.join(catalogue_labels)}"
+            f"COMPÉTITIONS — {len(COMPETITIONS)}/12 du forfait gratuit réellement visibles "
+            f"via football-data.org ({catalogue_source}) : {', '.join(catalogue_labels)}"
         )
+        if missing_codes:
+            print(f"COMPÉTITIONS NON EXPOSÉES PAR LE COMPTE — {', '.join(missing_codes)}")
+        if extra_codes:
+            print(f"COMPÉTITIONS HORS FORFAIT GRATUIT IGNORÉES — {', '.join(extra_codes)}")
     except ProviderError as exc:
         catalogue_ok = False
         failed.append("CATALOGUE_FOOTBALL_DATA")
