@@ -152,6 +152,7 @@ def main() -> int:
                     api_team_stats[competition] = synced["external_team_stats"]
                     print(
                         f"API-FOOTBALL — {competition}: "
+                        f"season={synced['season']} ; current={synced['current_season_available']} ; "
                         f"{synced['injuries']} indisponibilités enregistrées ; "
                         f"{synced['standings_saved']} lignes de classement ; "
                         f"{synced['team_stats_saved']} instantanés statistiques ; "
