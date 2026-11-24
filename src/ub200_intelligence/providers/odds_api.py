@@ -26,6 +26,7 @@ SPORT_KEYS = {
     "CL": "soccer_uefa_champs_league",
     "EC": "soccer_uefa_european_championship",
     "WC": "soccer_fifa_world_cup",
+    "CLI": "soccer_conmebol_copa_libertadores",
 }
 
 
