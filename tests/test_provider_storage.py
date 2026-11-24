@@ -239,3 +239,41 @@ def test_latest_market_odds_returns_newest_fresh_bookmaker_quote(tmp_path):
     assert store.latest_market_odds(
         ["fd:1"], since=now.isoformat()
     ) == {}
+
+
+
+def test_load_team_history_uses_all_competitions_without_future_leakage(tmp_path):
+    store = SQLiteStore(tmp_path / "team-history.db")
+    base = datetime(2026, 11, 1, tzinfo=timezone.utc)
+    store.upsert_matches([
+        Match(
+            "fd:league", "PL", "fd:arsenal", "fd:chelsea",
+            base, status="finished", home_score=2, away_score=0,
+            home_team_name="Arsenal", away_team_name="Chelsea",
+        ),
+        Match(
+            "fd:cup", "CL", "fd:real", "fd:arsenal",
+            base + timedelta(days=2), status="finished", home_score=1, away_score=1,
+            home_team_name="Real Madrid", away_team_name="Arsenal",
+        ),
+        Match(
+            "fd:future", "CL", "fd:arsenal", "fd:barcelona",
+            base + timedelta(days=20), status="finished", home_score=3, away_score=1,
+            home_team_name="Arsenal", away_team_name="Barcelona",
+        ),
+        Match(
+            "fd:other", "BL1", "fd:bayern", "fd:dortmund",
+            base + timedelta(days=1), status="finished", home_score=2, away_score=2,
+            home_team_name="Bayern", away_team_name="Dortmund",
+        ),
+        Match(
+            "fd:unfinished", "PL", "fd:arsenal", "fd:spurs",
+            base + timedelta(days=3), status="timed",
+            home_team_name="Arsenal", away_team_name="Spurs",
+        ),
+    ])
+    rows = store.load_team_history(
+        ["fd:arsenal"], before=base + timedelta(days=10)
+    )
+    assert [row.competition_id for row in rows] == ["PL", "CL"]
+    assert [row.home_goals for row in rows] == [2, 1]
