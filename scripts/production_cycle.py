@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 from pathlib import Path
 
 from ub200_intelligence.engine import FootballAnalysisEngine
-from ub200_intelligence.markets import derive_markets, model_shortlist
+from ub200_intelligence.markets import derive_markets, model_shortlist, screen_value
 from ub200_intelligence.providers.football_data import FootballDataClient, ProviderError
 from ub200_intelligence.providers.odds_api import TheOddsAPIClient
 from ub200_intelligence.providers.rss_news import RSSNewsCollector
@@ -94,10 +94,16 @@ def main() -> int:
     for competition in COMPETITIONS:
         fixtures = store.upcoming_fixtures(competition, after=now, limit=100)
         print(f"FENÊTRE — {competition}: {len(fixtures)} rencontres à analyser")
+        odds_by_match: dict[str, dict[tuple[str, str], float]] = {}
         if odds_client is not None and fixtures:
             try:
                 snapshots = odds_client.get_snapshots(competition, fixtures, now.isoformat())
                 saved = store.upsert_market_snapshots(snapshots)
+                for quote in snapshots:
+                    if quote.get("best_odds") is not None:
+                        odds_by_match.setdefault(str(quote["match_id"]), {})[
+                            (str(quote["market"]), str(quote["selection"]))
+                        ] = float(quote["best_odds"])
                 print(f"COTES RÉELLES — {competition}: {saved} lignes bookmaker enregistrées")
             except ProviderError as exc:
                 print(f"COTES — {competition}: fournisseur indisponible ({exc})")
@@ -139,10 +145,19 @@ def main() -> int:
                 generated_at,
                 market_rows,
             )
-            shortlist = model_shortlist(market_rows)
+            offered = odds_by_match.get(fixture.match_id, {})
+            priced_shortlist = screen_value(
+                market_rows, offered,
+                min_probability=0.55,
+                min_expected_value=0.03,
+                max_selections=5,
+            ) if offered else []
+            shortlist = priced_shortlist or model_shortlist(market_rows)
             if shortlist:
                 local_date = fixture.kickoff.astimezone(ZoneInfo("Africa/Porto-Novo")).date().isoformat()
-                daily_candidates.setdefault(local_date, []).append((fixture.match_id, shortlist[0]))
+                daily_candidates.setdefault(local_date, []).extend(
+                    (fixture.match_id, selection) for selection in shortlist
+                )
             print(
                 f"ANALYSE PRÊTE — {competition}: {fixture.home_team_name} - "
                 f"{fixture.away_team_name}; 1X2={p.home_win:.3f}/{p.draw:.3f}/{p.away_win:.3f}; "
@@ -150,7 +165,7 @@ def main() -> int:
             )
 
     for selection_date, candidates in sorted(daily_candidates.items()):
-        candidates.sort(key=lambda pair: pair[1].probability, reverse=True)
+        candidates.sort(key=lambda pair: (pair[1].expected_value is not None, pair[1].expected_value or 0.0, pair[1].probability), reverse=True)
         for match_id, selection in candidates[:5]:
             store.upsert_daily_selections(
                 selection_date,
@@ -162,7 +177,9 @@ def main() -> int:
             print(
                 f"SELECTION STATISTIQUE — {selection_date} — {match_id}: {selection.market} / "
                 f"{selection.selection}; p={selection.probability:.1%}; "
-                f"cote juste théorique={selection.fair_odds:.2f}; cote bookmaker indisponible"
+                f"cote juste théorique={selection.fair_odds:.2f}; "
+                f"cote bookmaker={selection.offered_odds if selection.offered_odds is not None else 'indisponible'}; "
+                f"EV={selection.expected_value if selection.expected_value is not None else 'non calculée'}"
             )
 
     for row in report_by_market(store):
