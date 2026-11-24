@@ -88,7 +88,7 @@ def main() -> int:
                     if fixtures:
                         sample = fixtures[0]
                         participants = [
-                            {"id": item.get("id"), "name": item.get("name")}
+                            {"id": item.get("id"), "name": item.get("name"), "keys": sorted(item.keys()), "meta": item.get("meta")}
                             for item in (sample.get("participants") or [])
                         ]
                         sidelined_sample = next(
@@ -104,7 +104,10 @@ def main() -> int:
                             f"fixture_keys={sorted(sample.keys())}; "
                             f"participants={participants}; "
                             f"sidelined_keys={sorted(sidelined_sample.keys())}; "
-                            f"statistics_keys={sorted(statistics_sample.keys())}"
+                            f"sidelined_player={(sidelined_sample.get('player') or {}).get('display_name') or (sidelined_sample.get('player') or {}).get('name')}; "
+                            f"sidelined_type={(sidelined_sample.get('type') or {}).get('name')}; "
+                            f"statistics_keys={sorted(statistics_sample.keys())}; "
+                            f"statistics_type={(statistics_sample.get('type') or {}).get('name')}"
                         )
                     print(
                         f"SPORTMONKS ENRICHISSEMENT — fixtures={len(fixtures)} ; "
