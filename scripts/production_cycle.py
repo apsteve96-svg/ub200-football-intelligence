@@ -1,7 +1,8 @@
 """Scheduled production ingestion for the leagues available to football-data.org.
 
-Collects a rolling results/fixtures window and RSS evidence into a persistent SQLite
-database. Prediction readiness is reported conservatively; this job never publishes.
+Collects the authenticated competition catalogue, rolling fixtures/results, RSS evidence,
+structured provider enrichment, real bookmaker snapshots and conservative selections;
+publication is attempted only after complete fixture ingestion and channel permission checks.
 """
 from __future__ import annotations
 
