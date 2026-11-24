@@ -28,6 +28,8 @@ def test_metricool_fallback_schedules_facebook_text_post():
     assert url.endswith("/v2/scheduler/posts")
     assert kwargs["params"] == {"blogId": "7958595", "userId": "6242851"}
     assert kwargs["headers"]["X-Mc-Auth"] == "secret"
+    assert kwargs["json"]["text"] == "UB200 Nation"
+    assert "<b>" not in kwargs["json"]["text"]
     assert kwargs["json"]["providers"] == [{"network": "facebook"}]
     assert kwargs["json"]["facebookData"] == {"type": "POST"}
     assert kwargs["json"]["autoPublish"] is True
@@ -51,3 +53,10 @@ def test_metricool_fallback_refuses_text_only_instagram_posts():
     ).schedule("2026-12-01", "post")
     assert result.status == "failed"
     assert session.calls == []
+
+
+
+def test_metricool_plain_text_keeps_affiliate_link_url():
+    message = '<b>UB200</b> <a href="https://example.com/?a=1&amp;b=2">Offre</a>'
+    plain = MetricoolPublisher._plain_text(message)
+    assert plain == "UB200 Offre — https://example.com/?a=1&b=2"
