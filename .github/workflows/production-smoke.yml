@@ -10,6 +10,7 @@ on:
       - "scripts/provider_smoke.py"
       - "src/ub200_intelligence/providers/**"
       - "src/ub200_intelligence/ai_writer.py"
+      - "docs/PRODUCTION_READINESS.md"
   schedule:
     - cron: "17 */6 * * *"
 
