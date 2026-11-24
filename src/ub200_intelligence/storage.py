@@ -222,6 +222,42 @@ class SQLiteStore:
             rows = con.execute("SELECT team_id, team_name FROM teams ORDER BY team_name").fetchall()
         return {row["team_id"]: row["team_name"] for row in rows}
 
+    def get_provider_payload(self, provider: str, resource_key: str, *, max_age_hours: float) -> dict | None:
+        """Return a cached JSON payload only while it is within the caller's freshness window."""
+        from datetime import timedelta
+
+        if max_age_hours < 0:
+            raise ValueError("max_age_hours cannot be negative")
+        with self.connect() as con:
+            row = con.execute(
+                "SELECT retrieved_at, payload_json FROM provider_payloads WHERE provider=? AND resource_key=?",
+                (provider, resource_key),
+            ).fetchone()
+        if row is None:
+            return None
+        try:
+            retrieved = datetime.fromisoformat(row["retrieved_at"])
+            if retrieved.tzinfo is None:
+                retrieved = retrieved.replace(tzinfo=timezone.utc)
+            if datetime.now(timezone.utc) - retrieved.astimezone(timezone.utc) > timedelta(hours=max_age_hours):
+                return None
+            return json.loads(row["payload_json"])
+        except (TypeError, ValueError, json.JSONDecodeError):
+            return None
+
+    def upsert_provider_payload(self, provider: str, resource_key: str, payload: dict,
+                                retrieved_at: str | None = None) -> None:
+        retrieved_at = retrieved_at or datetime.now(timezone.utc).isoformat()
+        with self.connect() as con:
+            con.execute(
+                """INSERT INTO provider_payloads(provider,resource_key,retrieved_at,payload_json)
+                   VALUES(?,?,?,?)
+                   ON CONFLICT(provider,resource_key) DO UPDATE SET
+                     retrieved_at=excluded.retrieved_at,payload_json=excluded.payload_json""",
+                (provider, resource_key, retrieved_at,
+                 json.dumps(payload, ensure_ascii=False, sort_keys=True)),
+            )
+
     def upsert_standings(self, standings: Iterable[object]) -> int:
         retrieved_at = datetime.now(timezone.utc).isoformat()
         rows = [
