@@ -444,13 +444,32 @@ def main() -> int:
                             f"({checked.get('status', 'cache')}); prix récents réutilisés."
                         )
             for fixture in fixtures:
-                history = store.load_history(competition, before=fixture.kickoff)
+                competition_history = store.load_history(
+                    competition, before=fixture.kickoff
+                )
                 try:
-                    league_home, league_away = store.league_goal_averages(history)
+                    league_home, league_away = store.league_goal_averages(
+                        competition_history
+                    )
                 except ValueError:
                     abstained += 1
-                    print(f"ABSTENTION — {competition} / {fixture.match_id}: historique terminé insuffisant")
+                    print(
+                        f"ABSTENTION — {competition} / {fixture.match_id}: "
+                        "historique de compétition terminé insuffisant"
+                    )
                     continue
+                team_history = store.load_team_history(
+                    [fixture.home_team_id, fixture.away_team_id],
+                    before=fixture.kickoff,
+                )
+                combined_history = {
+                    (
+                        item.competition_id, item.kickoff,
+                        item.home_team_id, item.away_team_id,
+                    ): item
+                    for item in [*competition_history, *team_history]
+                }
+                history = list(combined_history.values())
                 result = engine.analyze(
                     fixture, history,
                     league_home_goals=league_home,
