@@ -165,6 +165,15 @@ def sync_competition(
     date_to: date,
 ) -> dict[str, Any]:
     """Refresh daily structured data and return fresh season stats keyed by local team ID."""
+    cached_plan = store.get_provider_payload(
+        "api-football", "plan-season-range", max_age_hours=168.0
+    )
+    if cached_plan is not None:
+        try:
+            client.allowed_season_min = int(cached_plan["min"])
+            client.allowed_season_max = int(cached_plan["max"])
+        except (KeyError, TypeError, ValueError):
+            pass
     if not client.season_allowed(today.year):
         return {
             "fixtures": 0, "injuries": 0, "evidence_saved": 0,
@@ -240,6 +249,16 @@ def sync_competition(
     except APIFootballError as exc:
         fixtures, fixtures_cached, fixtures_retrieved_at = [], False, datetime.now(timezone.utc).isoformat()
         provider_errors.append(f"fixtures: {exc}")
+        if client.allowed_season_min is not None and client.allowed_season_max is not None:
+            store.upsert_provider_payload(
+                "api-football", "plan-season-range",
+                {
+                    "min": client.allowed_season_min,
+                    "max": client.allowed_season_max,
+                    "reason": str(exc)[:180],
+                },
+                datetime.now(timezone.utc).isoformat(),
+            )
 
     if not client.season_allowed(season):
         injuries, injuries_cached, injuries_retrieved_at = [], False, fixtures_retrieved_at
