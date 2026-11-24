@@ -40,6 +40,7 @@ jobs:
       UB200_DB_PATH: data/ub200_intelligence.db
       UB200_HISTORY_DAYS: "365"
       UB200_FUTURE_DAYS: "14"
+      UB200_COMPETITIONS: "PL,ELC,BL1,SA,PD,FL1,DED,PPL,BSA,CL,WC,EC"
       UB200_ENABLE_ODDS_COLLECTION: ${{ vars.UB200_ENABLE_ODDS_COLLECTION || 'true' }}
     steps:
       - uses: actions/checkout@v4
