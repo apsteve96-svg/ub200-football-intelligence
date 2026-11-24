@@ -20,7 +20,7 @@ class MatchTextGenerator:
         key = os.getenv("GEMINI_API_KEY", "").strip()
         if not key:
             raise AIProviderError("Gemini key not configured")
-        model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
+        model = os.getenv("GEMINI_MODEL", "gemini-3.1-flash-lite").strip()
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
         try:
             response = self.session.post(
