@@ -140,9 +140,16 @@ def _sidelined_evidence(
             continue
         category = str(sideline.get("category") or item.get("category") or "").lower()
         type_name = str(absence_type.get("name") or "").strip()
-        if "suspend" in category or "suspend" in type_name.lower():
+        normalized_type = type_name.lower()
+        if "suspend" in category or "suspend" in normalized_type:
             evidence_type = EvidenceType.SUSPENSION
-        elif "injur" in category or type_name:
+        elif "injur" in category or any(
+            marker in normalized_type
+            for marker in (
+                "injur", "illness", "surgery", "strain", "fracture",
+                "muscle", "ligament", "knee", "ankle", "hamstring",
+            )
+        ):
             evidence_type = EvidenceType.INJURY
         else:
             evidence_type = EvidenceType.TEAM_NEWS
