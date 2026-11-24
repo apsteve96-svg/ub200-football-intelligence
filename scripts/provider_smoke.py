@@ -1,4 +1,8 @@
-"""Live read-only probes for configured free-tier providers; never prints credentials."""
+"""Live, read-only probes for the configured free-tier APIs.
+
+The Odds API free tier currently does not include soccer odds: only its sports
+catalogue is probed because that endpoint is quota-free. OpenAI is never called.
+"""
 from __future__ import annotations
 
 import os
@@ -12,42 +16,70 @@ from ub200_intelligence.providers.free_sources import (
 from ub200_intelligence.ai_writer import MatchTextGenerator
 
 
-def run(name, callback):
+def run(name, callback, validate=lambda _value: True):
     try:
         result = callback()
         data = result.data if hasattr(result, "data") else result
-        if isinstance(data, dict) and data.get("errors"):
-            raise RuntimeError("provider returned an API error payload")
+        if not validate(data):
+            raise RuntimeError("réponse vide ou structure inattendue")
         print(f"OK — {name}")
         return True
     except Exception as exc:
+        # Provider exceptions are sanitized by the adapters; no URL or key is printed.
         print(f"ÉCHEC — {name}: {type(exc).__name__}: {exc}")
         return False
 
 
 def main() -> int:
-    checks = []
+    checks: list[bool] = []
+    configured = 0
     if os.getenv("FOOTBALLDATA_IO_API", "").strip():
-        checks.append(run("FootballData.io fixtures", lambda: FootballDataIOClient().fixtures_today(limit=5)))
+        configured += 1
+        checks.append(run(
+            "FootballData.io fixtures/today",
+            lambda: FootballDataIOClient().fixtures_today(limit=5),
+            lambda d: isinstance(d, (dict, list)),
+        ))
     else:
         print("NON CONFIGURÉ — FootballData.io")
+
     if os.getenv("SPORTMONKS_API_KEY", "").strip():
-        checks.append(run("Sportmonks fixtures (couverture du forfait)", lambda: SportmonksClient().fixtures(per_page=1)))
+        configured += 1
+        checks.append(run(
+            "Sportmonks v3 fixtures (couverture du compte)",
+            lambda: SportmonksClient().fixtures(per_page=1),
+            lambda d: isinstance(d, dict) and not d.get("errors"),
+        ))
     else:
         print("NON CONFIGURÉ — Sportmonks")
+
     if os.getenv("THE_ODDS_API_KEY", "").strip():
-        checks.append(run("The Odds API sports catalog (sans crédit de cotes)", lambda: TheOddsAPIClient().sports()))
+        configured += 1
+        checks.append(run(
+            "The Odds API sports catalogue (endpoint sans quota)",
+            lambda: TheOddsAPIClient().sports(),
+            lambda d: isinstance(d, list) and len(d) > 0,
+        ))
+        print("INFO — forfait gratuit The Odds API : ne pas supposer la disponibilité des cotes football.")
     else:
         print("NON CONFIGURÉ — The Odds API")
+
     if os.getenv("GEMINI_API_KEY", "").strip():
-        checks.append(run("Gemini generation (requête minimale)", lambda: MatchTextGenerator()._gemini(
-            "Réponds uniquement par le mot OK."
-        )))
+        configured += 1
+        checks.append(run(
+            "Gemini 2.5 Flash-Lite generateContent",
+            lambda: MatchTextGenerator()._gemini("Réponds uniquement par le mot OK."),
+            lambda d: isinstance(d, str) and bool(d.strip()),
+        ))
     else:
         print("NON CONFIGURÉ — Gemini")
-    # OpenAI is deliberately NOT probed: it is the paid fallback and a probe could incur cost.
-    print("IGNORÉ — OpenAI (service payant, aucun appel de test facturable)")
-    return 1 if checks and not all(checks) else 0
+
+    print("IGNORÉ — OpenAI : API payante, aucun appel de test ne sera facturé.")
+    print("INFO — TELEGRAM_API_ID/HASH : identifiants MTProto ; le Bot API est vérifié séparément.")
+    if not configured:
+        print("AVERTISSEMENT — aucun fournisseur optionnel configuré à sonder.")
+        return 0
+    return 0 if all(checks) else 1
 
 
 if __name__ == "__main__":
