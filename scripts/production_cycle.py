@@ -386,7 +386,7 @@ def main() -> int:
                 else:
                     check_key = f"daily-odds-check:{competition}"
                     checked = store.get_provider_payload(
-                        "the-odds-api", check_key, max_age_hours=20.0
+                        "the-odds-api", check_key, max_age_hours=23.5
                     )
                     if checked is None:
                         markets = "h2h,totals" if competition in {"PL", "PD", "SA"} else "h2h"
