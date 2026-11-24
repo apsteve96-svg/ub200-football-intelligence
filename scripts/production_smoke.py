@@ -54,28 +54,43 @@ def check_api_football() -> None:
     if not isinstance(status, dict) or not status.get("account") or not status.get("subscription"):
         raise RuntimeError("API-Football : compte ou abonnement non confirmé par /status")
     requests_info = status.get("requests") or {}
-    remaining = requests_info.get("current")
+    used = requests_info.get("current")
     limit = requests_info.get("limit_day")
-    print(f"OK — API-Football : authentification validée ; quota journalier={remaining}/{limit}")
+    print(f"OK — API-Football : authentification validée ; appels consommés={used}/{limit}")
 
 
 def check_telegram() -> None:
-    token = require("TELEGRAM_BOT_TOKEN")
-    token_id, separator, token_secret = token.partition(":")
-    if separator and token_id.isdecimal() and len(token_secret) >= 20:
-        print("OK — format du secret Telegram plausible (valeur masquée)")
-    else:
-        print("ALERTE — format du secret Telegram atypique (valeur masquée)")
-    base = f"https://api.telegram.org/bot{token}"
-    me = requests.get(f"{base}/getMe", timeout=TIMEOUT)
-    try:
-        me_payload = me.json()
-    except ValueError as exc:
-        raise RuntimeError(f"Telegram : réponse getMe invalide (HTTP {me.status_code})") from exc
-    if me.status_code != 200 or not me_payload.get("ok"):
-        description = str(me_payload.get("description") or "erreur non précisée")[:180]
-        raise RuntimeError(f"Telegram : getMe refusé (HTTP {me.status_code}) — {description}")
-    bot = me_payload["result"]
+    candidates = [
+        ("TELEGRAM_BOT_TOKEN", os.getenv("TELEGRAM_BOT_TOKEN", "").strip()),
+        ("BOT_TOKEN (legacy)", os.getenv("TELEGRAM_BOT_TOKEN_LEGACY", "").strip()),
+    ]
+    candidates = [(name, token) for name, token in candidates if token]
+    if not candidates:
+        raise RuntimeError("Secret manquant : TELEGRAM_BOT_TOKEN")
+    selected_name = None
+    selected_token = None
+    failures = []
+    for name, token in candidates:
+        token_id, separator, token_secret = token.partition(":")
+        if not (separator and token_id.isdecimal() and len(token_secret) >= 20):
+            failures.append(f"{name}: format atypique")
+            continue
+        base = f"https://api.telegram.org/bot{token}"
+        try:
+            me = requests.get(f"{base}/getMe", timeout=TIMEOUT)
+            payload = me.json()
+        except (requests.RequestException, ValueError):
+            failures.append(f"{name}: getMe non joignable")
+            continue
+        if me.status_code == 200 and payload.get("ok"):
+            selected_name, selected_token = name, token
+            bot = payload["result"]
+            break
+        description = str(payload.get("description") or "erreur non précisée")[:100]
+        failures.append(f"{name}: HTTP {me.status_code} — {description}")
+    if selected_token is None:
+        raise RuntimeError("Telegram : aucun token valide — " + " ; ".join(failures))
+    base = f"https://api.telegram.org/bot{selected_token}"
     chat_id = str(CONFIG["telegram"]["channel_id"])
     chat = requests.get(f"{base}/getChat", params={"chat_id": chat_id}, timeout=TIMEOUT)
     try:
@@ -107,7 +122,7 @@ def check_telegram() -> None:
         raise RuntimeError("Telegram : le bot doit être administrateur du canal")
     if member.get("can_post_messages") is not True:
         raise RuntimeError("Telegram : le bot n'a pas le droit can_post_messages")
-    print(f"OK — Telegram : bot @{bot.get('username', 'sans_username')} authentifié")
+    print(f"OK — Telegram : token valide via {selected_name}; bot @{bot.get('username', 'sans_username')}")
     print("OK — Telegram : canal UB200 accessible")
     print("OK — Telegram : administrateur avec droit de publication (aucun message envoyé)")
 
