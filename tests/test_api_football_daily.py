@@ -146,3 +146,31 @@ def test_api_football_daily_sync_caches_all_pages_and_injuries(tmp_path):
     assert second["injury_cached"] is True
     assert second["odds_saved"] == 10
     assert client.calls == ["fixtures", "odds:1", "odds:2", "injuries"]
+
+
+
+def test_api_football_team_aliases_match_local_club_names(tmp_path):
+    from ub200_intelligence.providers.api_football_daily import (
+        _match_for_odds_event, _match_lookup,
+    )
+    from ub200_intelligence.providers.api_football_sync import _norm
+
+    now = datetime.now(timezone.utc)
+    match = Match(
+        "fd:inter-leverkusen", "CL", "inter", "leverkusen",
+        now + timedelta(hours=2), status="timed",
+        home_team_name="FC Internazionale Milano",
+        away_team_name="Bayer 04 Leverkusen",
+    )
+    matched = _match_for_odds_event(
+        {
+            "fixture": {"date": (now + timedelta(hours=2)).isoformat()},
+            "teams": {
+                "home": {"name": "Inter Milan"},
+                "away": {"name": "Bayer Leverkusen"},
+            },
+        },
+        _match_lookup([match]),
+    )
+    assert matched.match_id == "fd:inter-leverkusen"
+    assert _norm("Bayern Munich") == _norm("FC Bayern München")
