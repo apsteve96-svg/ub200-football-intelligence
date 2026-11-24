@@ -58,3 +58,19 @@ def test_odds_api_ignores_non_matching_events():
         status="timed", home_team_name="Liverpool", away_team_name="Chelsea",
     )
     assert TheOddsAPIClient("not-logged", session=Session()).get_snapshots("PL", [fixture]) == []
+
+
+
+def test_odds_api_supports_all_free_tier_competition_keys_and_h2h_only():
+    from ub200_intelligence.providers.odds_api import SPORT_KEYS
+
+    assert {"PL", "PD", "SA", "BL1", "FL1", "ELC", "DED", "PPL", "BSA", "CL", "EC", "WC"} <= set(SPORT_KEYS)
+    fixture = Match(
+        "fd:1", "DED", "h", "a", datetime(2026, 11, 27, 19, tzinfo=timezone.utc),
+        status="timed", home_team_name="Ajax", away_team_name="PSV",
+    )
+    session = Session()
+    TheOddsAPIClient("not-logged", session=session).get_snapshots(
+        "DED", [fixture], markets="h2h"
+    )
+    assert session.calls[0][1]["params"]["markets"] == "h2h"
