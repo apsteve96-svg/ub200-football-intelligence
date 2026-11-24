@@ -113,6 +113,35 @@ def main() -> int:
                         f"SPORTMONKS ENRICHISSEMENT — fixtures={len(fixtures)} ; "
                         f"indisponibilités={sidelined} ; blocs_statistiques={statistics}"
                     )
+                    if fixtures:
+                        sample_fixture = fixtures[0]
+                        participants = sample_fixture.get("participants") or []
+                        if participants:
+                            team_id = int(participants[0]["id"])
+                            season_id = int(sample_fixture["season_id"])
+                            team_payload = sportmonks.team(team_id, season_id=season_id)
+                            team_data = (team_payload.data or {}).get("data") or {}
+                            team_sidelined = team_data.get("sidelined") or []
+                            team_statistics = team_data.get("statistics") or []
+                            print(
+                                f"SPORTMONKS TEAM — team_id={team_id} season_id={season_id} ; "
+                                f"sidelined={len(team_sidelined)} ; statistics={len(team_statistics)} ; "
+                                f"team_keys={sorted(team_data.keys())}"
+                            )
+                            if team_sidelined:
+                                print(
+                                    "SPORTMONKS TEAM SIDELINED — "
+                                    f"keys={sorted(team_sidelined[0].keys())}; "
+                                    f"player={(team_sidelined[0].get('player') or {}).get('display_name')}; "
+                                    f"type={(team_sidelined[0].get('type') or {}).get('name')}"
+                                )
+                            if team_statistics:
+                                stat = team_statistics[0]
+                                print(
+                                    "SPORTMONKS TEAM STAT — "
+                                    f"keys={sorted(stat.keys())}; "
+                                    f"details={len(stat.get('details') or [])}"
+                                )
                 except Exception as exc:
                     print(f"ÉCHEC — Sportmonks sidelined/statistics: {type(exc).__name__}: {exc}")
         else:
