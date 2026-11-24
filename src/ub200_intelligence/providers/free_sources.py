@@ -111,7 +111,7 @@ class SportmonksClient(_JSONClient):
             params={"api_token": self.api_key, "include": "currentSeason"},
         )
 
-    def fixture(self, fixture_id: int, *, include: str = "participants;sidelined;statistics") -> ProviderPayload:
+    def fixture(self, fixture_id: int, *, include: str = "participants;sidelined.player;sidelined.type;statistics.type") -> ProviderPayload:
         if fixture_id <= 0:
             raise ValueError("fixture_id must be positive")
         return self._get(
