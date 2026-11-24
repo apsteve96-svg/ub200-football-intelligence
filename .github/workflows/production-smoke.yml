@@ -1,6 +1,13 @@
 name: UB200 production verification
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/production-smoke.yml'
+      - 'scripts/production_smoke.py'
+      - 'scripts/provider_smoke.py'
+      - 'src/ub200_intelligence/providers/**'
   workflow_dispatch:
   schedule:
     - cron: "17 */6 * * *"
