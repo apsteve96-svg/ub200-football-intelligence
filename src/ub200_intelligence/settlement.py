@@ -66,9 +66,7 @@ def settle_pending(store: SQLiteStore) -> dict[str, int | float]:
                 continue
             outcome = "won" if result else "lost"
             odds = row["offered_odds"]
-            profit = (float(odds) - 1.0) if result else -1.0 if odds is not None else None
-            if odds is None:
-                profit = None
+            profit = ((float(odds) - 1.0) if result else -1.0) if odds is not None else None
             con.execute(
                 """INSERT OR IGNORE INTO selection_settlements
                    (selection_date,match_id,model_version,market,selection,outcome,
