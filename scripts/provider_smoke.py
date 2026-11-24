@@ -1,7 +1,7 @@
 """Live, read-only probes for configured football data providers.
 
-The Odds API catalogue is probed without credits; actual odds are quota-capped in
-production. API-Football date-wide pre-match odds are probed once per smoke run.
+The Odds API catalogue is probed without credits. API-Football date feeds are
+quota-managed by the scheduled production cycle, not duplicated by this smoke.
 OpenAI is never called.
 """
 from __future__ import annotations
@@ -10,7 +10,6 @@ import os
 import sys
 from datetime import date, timedelta
 
-from ub200_intelligence.providers.api_football import APIFootballClient
 from ub200_intelligence.providers.free_sources import (
     FootballDataIOClient,
     SportmonksClient,
@@ -156,78 +155,6 @@ def main() -> int:
             print("INFO — Sportmonks league coverage probe skipped; enable UB200_EXTENDED_PROVIDER_DIAGNOSTICS for a one-time audit.")
     else:
         print("NON CONFIGURÉ — Sportmonks")
-
-    if os.getenv("API_FOOTBALL_KEY", "").strip():
-        configured += 1
-        probe_date = date.today() + timedelta(days=1)
-        api_football = APIFootballClient()
-        def probe_api_football_odds():
-            payload = api_football.odds_by_date(probe_date, page=1)
-            print(
-                f"API-FOOTBALL COTES — date={probe_date.isoformat()} ; "
-                f"matchs={len(payload.data)} ; pages={(payload.paging or {}).get('total', 1)} ; "
-                f"requêtes restantes={payload.requests_remaining}"
-            )
-            return payload
-        def probe_api_football_injuries():
-            payload = api_football.injuries_by_date(probe_date)
-            print(
-                f"API-FOOTBALL INDISPONIBILITÉS — date={probe_date.isoformat()} ; "
-                f"joueurs={len(payload.data)} ; requêtes restantes={payload.requests_remaining}"
-            )
-            return payload
-        def probe_api_football_fixtures():
-            payload = api_football.fixtures_by_date(probe_date)
-            print(
-                f"API-FOOTBALL FIXTURES — date={probe_date.isoformat()} ; "
-                f"matchs={len(payload.data)} ; requêtes restantes={payload.requests_remaining}"
-            )
-            return payload
-        def probe_api_football_yesterday_stats():
-            yesterday = date.today() - timedelta(days=1)
-            fixtures_payload = api_football.fixtures_by_date(yesterday)
-            finished = [
-                item for item in fixtures_payload.data
-                if str(((item.get("fixture") or {}).get("status") or {}).get("short") or "")
-                in {"FT", "AET", "PEN"}
-            ]
-            if not finished:
-                print(
-                    f"API-FOOTBALL STATISTIQUES — date={yesterday.isoformat()} ; "
-                    "aucun match terminé disponible pour le test"
-                )
-                return []
-            fixture_id = int(finished[0]["fixture"]["id"])
-            stats_payload = api_football.fixture_statistics(fixture_id)
-            stat_count = sum(len(item.get("statistics") or []) for item in stats_payload.data)
-            print(
-                f"API-FOOTBALL STATISTIQUES — fixture={fixture_id} ; "
-                f"équipes={len(stats_payload.data)} ; indicateurs={stat_count} ; "
-                f"requêtes restantes={stats_payload.requests_remaining}"
-            )
-            return stats_payload
-        checks.append(run(
-            "API-Football pre-match odds for tomorrow",
-            probe_api_football_odds,
-            lambda d: isinstance(d, list),
-        ))
-        checks.append(run(
-            "API-Football injuries for tomorrow",
-            probe_api_football_injuries,
-            lambda d: isinstance(d, list),
-        ))
-        checks.append(run(
-            "API-Football fixtures for tomorrow",
-            probe_api_football_fixtures,
-            lambda d: isinstance(d, list),
-        ))
-        checks.append(run(
-            "API-Football completed-match statistics",
-            probe_api_football_yesterday_stats,
-            lambda d: isinstance(d, list),
-        ))
-    else:
-        print("NON CONFIGURÉ — API-Football")
 
     if os.getenv("THE_ODDS_API_KEY", "").strip():
         configured += 1
