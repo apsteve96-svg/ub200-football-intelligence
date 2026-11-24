@@ -201,7 +201,7 @@ def sync_api_football_matchday(
     candidates = _match_lookup(fixtures)
 
     fixtures_key = f"daily-fixtures:{date_key}"
-    fixture_rows, fixtures_cached, fixtures_retrieved_at, fixtures_cache = _cached_page_data(
+    fixture_rows, fixtures_cached, _fixtures_retrieved_at, fixtures_cache = _cached_page_data(
         store, fixtures_key,
         lambda: client.fixtures_by_date(match_date),
     )
@@ -229,7 +229,7 @@ def sync_api_football_matchday(
     odds_pages = max(1, min(odds_pages, MAX_ODDS_PAGES))
     if odds_pages > 1:
         for page in range(2, odds_pages + 1):
-            page_rows, page_cached, page_retrieved_at, _page_cache = _cached_page_data(
+            page_rows, _, page_retrieved_at, _ = _cached_page_data(
                 store, f"{odds_key}:page:{page}",
                 lambda page=page: client.odds_by_date(match_date, page=page),
             )
