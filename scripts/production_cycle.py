@@ -329,7 +329,6 @@ def main() -> int:
     print(f"ANALYSES : {ready} prêtes ; {abstained} abstentions")
     print(f"SHORTLIST : {sum(min(len(items), 5) for items in daily_candidates.values())} candidats statistiques au maximum par date locale ; abstention si les seuils ne sont pas atteints")
     print("MARCHÉS : probabilités et cotes théoriques sauvegardées ; aucune cote bookmaker n'est supposée.")
-    print("PUBLICATION : désactivée tant que le Bot API Telegram n'est pas authentifié et autorisé.")
     if not succeeded:
         if rate_limited and store.count_matches() > 0:
             print(
