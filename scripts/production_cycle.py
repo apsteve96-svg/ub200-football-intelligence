@@ -356,6 +356,14 @@ def main() -> int:
         )
         if settlement["priced_selections"] == 0:
             print("ROI — non calculable : aucune cote bookmaker réelle n'est enregistrée.")
+        for market_report in report_by_market(store):
+            print(
+                f"PERFORMANCE MARCHÉ — {market_report['market']}: "
+                f"{market_report['settled']} réglées ; "
+                f"réussite={market_report['hit_rate']:.1%} ; "
+                f"cotes réelles={market_report['priced']} ; "
+                f"profit={market_report['profit_units']:.2f} unités"
+            )
     
         now = datetime.now(timezone.utc)
         engine = FootballAnalysisEngine(min_history=5, min_venue_history=3)
