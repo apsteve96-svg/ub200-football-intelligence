@@ -88,3 +88,13 @@ def test_free_plan_error_learns_accessible_season_range():
         )
     assert client.season_allowed(2024) is True
     assert client.season_allowed(2026) is False
+
+
+
+def test_api_football_date_wide_odds_query_does_not_require_season():
+    session = Session({"response": [{"fixture": {"id": 456}, "bookmakers": []}], "errors": []})
+    client = APIFootballClient("hidden-key", session=session, min_interval_seconds=0)
+    result = client.odds_by_date(date(2026, 11, 27), page=2)
+    assert result.data[0]["fixture"]["id"] == 456
+    assert session.calls[0][0].endswith("/odds")
+    assert session.calls[0][1]["params"] == {"date": "2026-11-27", "page": 2}
