@@ -12,6 +12,13 @@ class FakeClient:
     def _payload(self, endpoint, data):
         self.calls.append(endpoint)
         return APIFootballPayload(endpoint, data, datetime.now(timezone.utc).isoformat(), "90")
+    def league_info(self, competition):
+        return self._payload("leagues", [{
+            "seasons": [{
+                "year": 2026, "current": True,
+                "coverage": {"injuries": True, "standings": True},
+            }]
+        }])
     def fixtures(self, competition, *, season, date_from, date_to):
         return self._payload("fixtures", [{
             "fixture": {"id": 9901, "date": "2026-11-27T19:00:00+00:00"},
@@ -60,6 +67,8 @@ def test_sync_persists_injuries_standings_and_uses_team_stats(tmp_path):
     result = sync_competition(
         store, client, "PL", today=date(2026, 11, 24), date_to=date(2026, 12, 8)
     )
+    assert result["season"] == 2026
+    assert result["current_season_available"] is True
     assert result["injuries"] == 1
     assert result["standings_saved"] == 1
     assert result["team_stats_saved"] == 2
