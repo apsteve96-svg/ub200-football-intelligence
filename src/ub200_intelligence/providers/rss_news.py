@@ -20,6 +20,11 @@ DEFAULT_FEEDS = (
     ("ESPN FC", "https://www.espn.com/espn/rss/soccer/news"),
     ("The Athletic", "https://www.nytimes.com/athletic/rss/news/"),
     ("Google News Football", "https://news.google.com/rss/search?q=football+injury+team+news&hl=en-US&gl=US&ceid=US:en"),
+    ("Google News Premier League", "https://news.google.com/rss/search?q=Premier+League+injury+team+news&hl=en-US&gl=US&ceid=US:en"),
+    ("Google News La Liga", "https://news.google.com/rss/search?q=La+Liga+injury+team+news&hl=en-US&gl=US&ceid=US:en"),
+    ("Google News Serie A", "https://news.google.com/rss/search?q=Serie+A+injury+team+news&hl=en-US&gl=US&ceid=US:en"),
+    ("Google News Bundesliga", "https://news.google.com/rss/search?q=Bundesliga+injury+team+news&hl=en-US&gl=US&ceid=US:en"),
+    ("Google News Ligue 1", "https://news.google.com/rss/search?q=Ligue+1+injury+team+news&hl=en-US&gl=US&ceid=US:en"),
 )
 
 
