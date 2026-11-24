@@ -27,19 +27,32 @@ def _cached_page_data(
     fetch,
     *,
     ttl_hours: float,
+    force_retry_errors: bool = False,
 ) -> tuple[list[dict[str, Any]], bool, str, dict[str, Any]]:
+    suspended = store.get_provider_payload("api-football", key, max_age_hours=24.0)
+    if suspended is not None and suspended.get("status") == "suspended" and not force_retry_errors:
+        return (
+            suspended.get("data") or [], True,
+            str(suspended.get("source_retrieved_at") or datetime.now(timezone.utc).isoformat()),
+            suspended,
+        )
     cached = store.get_provider_payload("api-football", key, max_age_hours=ttl_hours)
     if cached is not None and isinstance(cached.get("data"), list):
-        return (
-            cached["data"], True,
-            str(cached.get("source_retrieved_at") or datetime.now(timezone.utc).isoformat()),
-            cached,
-        )
+        if not (force_retry_errors and cached.get("status") in {"suspended", "error"}):
+            return (
+                cached["data"], True,
+                str(cached.get("source_retrieved_at") or datetime.now(timezone.utc).isoformat()),
+                cached,
+            )
     try:
         payload: APIFootballPayload = fetch()
     except APIFootballError as exc:
         retrieved = datetime.now(timezone.utc).isoformat()
-        failed = {"status": "error", "data": [], "error": str(exc)[:240]}
+        status = "suspended" if "suspend" in str(exc).lower() else "error"
+        failed = {
+            "status": status, "data": [], "error": str(exc)[:240],
+            "source_retrieved_at": retrieved,
+        }
         store.upsert_provider_payload("api-football", key, failed, retrieved)
         return [], False, retrieved, failed
     value = {
