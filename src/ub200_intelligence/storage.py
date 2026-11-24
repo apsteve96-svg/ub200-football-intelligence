@@ -387,30 +387,35 @@ class SQLiteStore:
     def latest_market_odds(
         self, match_ids: Iterable[str], *, since: str
     ) -> dict[str, dict[tuple[str, str], float]]:
-        """Return the newest real bookmaker prices captured within the freshness window."""
+        """Return the best current price across the latest snapshot from each provider."""
         ids = list(dict.fromkeys(str(item) for item in match_ids if item))
         if not ids:
             return {}
         placeholders = ",".join("?" for _ in ids)
         with self.connect() as con:
             rows = con.execute(
-                f"""SELECT match_id,market,selection,best_odds,captured_at
+                f"""SELECT match_id,provider_event_id,market,selection,best_odds,captured_at
                     FROM market_snapshots
                     WHERE match_id IN ({placeholders})
                       AND captured_at>=? AND best_odds IS NOT NULL
                     ORDER BY captured_at DESC""",
                 (*ids, since),
             ).fetchall()
-        result: dict[str, dict[tuple[str, str], float]] = {}
-        seen: set[tuple[str, str, str]] = set()
+        latest_by_provider: dict[tuple[str, str, str, str], tuple[str, float]] = {}
         for row in rows:
-            key = (row["match_id"], row["market"], row["selection"])
-            if key in seen:
-                continue
-            seen.add(key)
-            result.setdefault(row["match_id"], {})[
-                (row["market"], row["selection"])
-            ] = float(row["best_odds"])
+            provider_event = str(row["provider_event_id"] or "")
+            provider = "api-football" if provider_event.startswith("apifootball:") else "the-odds-api"
+            key = (row["match_id"], row["market"], row["selection"], provider)
+            if key not in latest_by_provider:
+                latest_by_provider[key] = (
+                    str(row["captured_at"]), float(row["best_odds"])
+                )
+        result: dict[str, dict[tuple[str, str], float]] = {}
+        for (match_id, market, selection, _provider), (_captured_at, odds) in latest_by_provider.items():
+            market_key = (market, selection)
+            current = result.setdefault(match_id, {}).get(market_key)
+            if current is None or odds > current:
+                result[match_id][market_key] = odds
         return result
 
     def upsert_market_snapshots(self, snapshots: Iterable[dict[str, object]]) -> int:
