@@ -52,7 +52,8 @@ def _norm(value: str) -> str:
         "athleticbilbao": "athleticclub",
         "psg": "parissaintgermain",
         "ajax": "ajaxamsterdam",
-        "racing santander": "realracingclubsantander",
+        "racingsantander": "realracingclubsantander",
+        "realracingclubdesantander": "realracingclubsantander",
         "realracingclubsantander": "realracingclubsantander",
     }
     return aliases.get(compact, compact)
