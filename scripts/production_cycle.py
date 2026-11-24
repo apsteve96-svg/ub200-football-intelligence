@@ -175,7 +175,14 @@ def main() -> int:
     if os.getenv("API_FOOTBALL_KEY", "").strip():
         try:
             api_client = APIFootballClient()
-            for competition in COMPETITIONS:
+            supported_api_competitions = [
+                competition for competition in COMPETITIONS if competition in LEAGUE_IDS
+            ]
+            print(
+                f"API-FOOTBALL — {len(supported_api_competitions)} compétitions avec identifiants "
+                f"API vérifiés : {', '.join(supported_api_competitions) or 'aucune'}"
+            )
+            for competition in supported_api_competitions:
                 try:
                     synced = sync_competition(
                         store, api_client, competition,
