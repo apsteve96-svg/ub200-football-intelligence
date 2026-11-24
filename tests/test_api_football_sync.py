@@ -1,4 +1,4 @@
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timezone
 
 from ub200_intelligence.domain import Match
 from ub200_intelligence.providers.api_football import APIFootballPayload
@@ -35,7 +35,6 @@ class FakeClient:
             }]]}
         }])
     def team_statistics(self, competition, *, season, team_id):
-        home = team_id == 10
         return self._payload("teams/statistics", [{
             "team": {"id": team_id},
             "statistics": {
