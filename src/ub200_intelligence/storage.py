@@ -103,6 +103,28 @@ CREATE TABLE IF NOT EXISTS provider_payloads (
     payload_json TEXT NOT NULL,
     PRIMARY KEY(provider, resource_key)
 );
+CREATE TABLE IF NOT EXISTS model_predictions (
+    match_id TEXT NOT NULL,
+    model_version TEXT NOT NULL,
+    generated_at TEXT NOT NULL,
+    expected_home_goals REAL NOT NULL,
+    expected_away_goals REAL NOT NULL,
+    probabilities_json TEXT NOT NULL,
+    PRIMARY KEY (match_id, model_version)
+);
+CREATE TABLE IF NOT EXISTS market_probabilities (
+    match_id TEXT NOT NULL,
+    model_version TEXT NOT NULL,
+    generated_at TEXT NOT NULL,
+    market TEXT NOT NULL,
+    selection TEXT NOT NULL,
+    probability REAL NOT NULL,
+    fair_odds REAL,
+    offered_odds REAL,
+    expected_value REAL,
+    PRIMARY KEY (match_id, model_version, market, selection)
+);
+CREATE INDEX IF NOT EXISTS idx_market_probabilities_match ON market_probabilities(match_id, generated_at);
 CREATE TABLE IF NOT EXISTS legacy_archive_records (
     dataset TEXT NOT NULL,
     record_id TEXT NOT NULL,
@@ -388,10 +410,52 @@ class SQLiteStore:
             )
         return len(rows)
 
+    def upsert_model_prediction(self, match_id: str, model_version: str, generated_at: str,
+                                expected_home_goals: float, expected_away_goals: float,
+                                probabilities: dict[str, object]) -> None:
+        with self.connect() as con:
+            con.execute(
+                """INSERT INTO model_predictions
+                (match_id, model_version, generated_at, expected_home_goals,
+                 expected_away_goals, probabilities_json)
+                VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT(match_id, model_version) DO UPDATE SET
+                  generated_at=excluded.generated_at,
+                  expected_home_goals=excluded.expected_home_goals,
+                  expected_away_goals=excluded.expected_away_goals,
+                  probabilities_json=excluded.probabilities_json""",
+                (match_id, model_version, generated_at, expected_home_goals,
+                 expected_away_goals, json.dumps(probabilities, sort_keys=True)),
+            )
+
+    def upsert_market_probabilities(self, match_id: str, model_version: str,
+                                    generated_at: str, selections: Iterable[object]) -> int:
+        rows = [
+            (match_id, model_version, generated_at, item.market, item.selection,
+             item.probability, item.fair_odds, item.offered_odds, item.expected_value)
+            for item in selections
+        ]
+        if not rows:
+            return 0
+        with self.connect() as con:
+            con.executemany(
+                """INSERT INTO market_probabilities
+                (match_id, model_version, generated_at, market, selection, probability,
+                 fair_odds, offered_odds, expected_value)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(match_id, model_version, market, selection) DO UPDATE SET
+                  generated_at=excluded.generated_at, probability=excluded.probability,
+                  fair_odds=excluded.fair_odds, offered_odds=excluded.offered_odds,
+                  expected_value=excluded.expected_value""",
+                rows,
+            )
+        return len(rows)
+
     def summary_counts(self) -> dict[str, int]:
         tables = (
             "matches", "teams", "standings", "evidence",
-            "market_snapshots", "advanced_stats", "team_stat_snapshots", "legacy_archive_records",
+            "market_snapshots", "market_probabilities", "model_predictions",
+            "advanced_stats", "team_stat_snapshots", "legacy_archive_records",
         )
         with self.connect() as con:
             return {
