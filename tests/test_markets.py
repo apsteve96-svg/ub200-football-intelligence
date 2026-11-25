@@ -54,7 +54,7 @@ def test_half_goal_asian_handicaps_are_derived_without_push_lines():
 
 
 def test_model_shortlist_can_select_1x2_or_asian_handicap():
-    rows = derive_markets([[0.05, 0.05, 0.05], [0.05, 0.10, 0.10], [0.10, 0.15, 0.30]])
+    rows = derive_markets([[0.05, 0.05, 0.05], [0.05, 0.10, 0.10], [0.10, 0.15, 0.35]])
     selected = model_shortlist(rows, min_probability=0.60, max_probability=0.85)
     assert len(selected) <= 1
     assert all(item.market in {
