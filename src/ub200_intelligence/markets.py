@@ -61,6 +61,16 @@ def derive_markets(matrix: list[list[float]]) -> list[MarketSelection]:
         for line, threshold in zip((0.5, 1.5, 2.5), range(3)):
             add((f"{side}_team_goals", f"Over {line}", values[threshold]))
             add((f"{side}_team_goals", f"Under {line}", 1.0 - values[threshold]))
+
+    # Half-goal Asian handicaps have no push outcome; integer and quarter
+    # lines are omitted because they require non-binary settlement handling.
+    for handicap in (-2.5, -1.5, -0.5, 0.5, 1.5, 2.5):
+        add(("asian_handicap", f"1 {handicap:+g}", _sum(
+            matrix, lambda h, a, n=handicap: h + n > a
+        )))
+        add(("asian_handicap", f"2 {-handicap:+g}", _sum(
+            matrix, lambda h, a, n=handicap: a - n > h
+        )))
     add(("combo", "BTTS Oui + Over 2.5", _sum(matrix, lambda h, a: h > 0 and a > 0 and h + a >= 3)))
     add(("combo", "BTTS Non + Under 2.5", _sum(matrix, lambda h, a: (h == 0 or a == 0) and h + a <= 2)))
     add(("combo", "1 + Over 1.5", _sum(matrix, lambda h, a: h > a and h + a >= 2)))
@@ -121,8 +131,8 @@ def model_shortlist(
     eligible = [
         item for item in selections
         if item.market in {
-            "double_chance", "BTTS", "total_goals",
-            "home_team_goals", "away_team_goals",
+            "1X2", "double_chance", "BTTS", "total_goals",
+            "home_team_goals", "away_team_goals", "asian_handicap", "combo",
         }
         and min_probability <= item.probability <= max_probability
     ]
