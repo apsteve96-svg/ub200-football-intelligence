@@ -24,9 +24,6 @@ from ub200_intelligence.providers.football_data import (
 )
 from ub200_intelligence.domain import Match
 from ub200_intelligence.providers.odds_api import TheOddsAPIClient
-from ub200_intelligence.providers.api_football import APIFootballClient, APIFootballError, LEAGUE_IDS
-from ub200_intelligence.providers.api_football_sync import sync_competition
-from ub200_intelligence.providers.api_football_daily import sync_api_football_matchday
 from ub200_intelligence.providers.free_sources import ExternalProviderError, SportmonksClient
 from ub200_intelligence.providers.sportmonks_sync import sync_sportmonks
 from ub200_intelligence.providers.rss_news import RSSNewsCollector
@@ -307,74 +304,7 @@ def main() -> int:
     evidence_count = store.upsert_evidence(evidence)
     print(f"RSS — {len(articles)} articles collectés, {news_saved} archivés, {evidence_count} éléments associés à des équipes")
 
-    api_team_stats: dict[str, dict[str, dict[str, float | None]]] = {}
-    if os.getenv("API_FOOTBALL_KEY", "").strip():
-        try:
-            api_client = APIFootballClient()
-            api_client.check_account()
-            print("API-FOOTBALL — compte et abonnement validés avant collecte.")
-            supported_api_competitions = [
-                competition for competition in COMPETITIONS if competition in LEAGUE_IDS
-            ]
-            print(
-                f"API-FOOTBALL — {len(supported_api_competitions)} compétitions avec identifiants "
-                f"API vérifiés : {', '.join(supported_api_competitions) or 'aucune'}"
-            )
-            for competition in supported_api_competitions:
-                try:
-                    synced = sync_competition(
-                        store, api_client, competition,
-                        today=today, date_to=date_to,
-                    )
-                    api_team_stats[competition] = synced["external_team_stats"]
-                    print(
-                        f"API-FOOTBALL — {competition}: "
-                        f"season={synced['season']} ; current={synced['current_season_available']} ; "
-                        f"{synced['injuries']} indisponibilités enregistrées ; "
-                        f"{synced['standings_saved']} lignes de classement ; "
-                        f"{synced['team_stats_saved']} instantanés statistiques ; "
-                        f"fixtures={synced['fixtures']} ; cache={synced['cache']} ; "
-                        f"erreurs_stats={synced['team_stats_errors']} ; "
-                        f"erreurs_fournisseur={synced['provider_errors']}"
-                    )
-                except APIFootballError as exc:
-                    print(f"API-FOOTBALL — {competition}: données non actualisées ({exc})")
-            try:
-                daily_api = sync_api_football_matchday(
-                    store, api_client, COMPETITIONS,
-                    now=datetime.now(timezone.utc), force_retry_errors=True,
-                )
-                print(
-                    f"API-FOOTBALL MATCHDAY — date={daily_api['date']} ; "
-                    f"fixtures_API={daily_api['fixtures_api']} ; "
-                    f"fixtures locales={daily_api['fixtures_local_window']} ; "
-                    f"fixtures API rapprochées={daily_api['fixtures_api_matched']} ; "
-                    f"cotes={daily_api['odds_saved']} lignes / "
-                    f"{daily_api['odds_matches_local']} matchs locaux avec prix ; "
-                    f"événements enrichis={daily_api['odds_events_with_fixture_info']} ; "
-                    f"pages={daily_api['odds_pages']} ; "
-                    f"cache_cotes={daily_api['odds_cached']} ; "
-                    f"indisponibilités={daily_api['injury_saved']} enregistrées / "
-                    f"{daily_api['injury_reports_matched']} rapprochées ; "
-                    f"cache_indisponibilités={daily_api['injury_cached']} ; "
-                    f"requêtes_API_Football_restantes={daily_api['requests_remaining']}"
-                )
-                if daily_api["odds_error"] or daily_api["injury_error"] or daily_api["fixtures_error"]:
-                    print(
-                        "API-FOOTBALL MATCHDAY — avertissements : "
-                        f"fixtures={daily_api['fixtures_error']} ; "
-                        f"odds={daily_api['odds_error']} ; "
-                        f"injuries={daily_api['injury_error']}"
-                    )
-            except Exception as exc:
-                print(
-                    f"API-FOOTBALL MATCHDAY — échec contrôlé : "
-                    f"{type(exc).__name__}: {exc}"
-                )
-        except APIFootballError as exc:
-            print(f"API-FOOTBALL — clé présente mais fournisseur indisponible ({exc})")
-    else:
-        print("API-FOOTBALL — API_FOOTBALL_KEY absente ; enrichissement structuré ignoré.")
+    print("API-FOOTBALL — ignorée volontairement ; aucune requête ni dépendance à ce fournisseur.")
 
     if os.getenv("SPORTMONKS_API_KEY", "").strip():
         try:
@@ -558,7 +488,6 @@ def main() -> int:
                     fixture, history,
                     league_home_goals=league_home,
                     league_away_goals=league_away,
-                    external_team_stats=api_team_stats.get(competition, {}),
                 )
                 if not result.ready:
                     abstained += 1
