@@ -26,6 +26,10 @@ class BacktestReport:
     brier_over_25: float | None
     log_loss_over_25: float | None
     mean_predicted_confidence: float | None
+    baseline_accuracy_1x2: float | None
+    baseline_brier_1x2: float | None
+    baseline_log_loss_1x2: float | None
+    log_loss_improvement_vs_baseline: float | None
 
     def to_dict(self) -> dict[str, object]:
         return asdict(self)
@@ -48,6 +52,8 @@ def rolling_backtest(
     )
     evaluated = abstained = correct = 0
     brier_1x2 = logloss_1x2 = brier_over = logloss_over = confidence = 0.0
+    baseline_brier = baseline_logloss = 0.0
+    baseline_correct = 0
     engine = FootballAnalysisEngine(
         min_history=min_history, min_venue_history=min_venue_history
     )
@@ -85,6 +91,17 @@ def rolling_backtest(
         actual_index = 0 if target.home_goals > target.away_goals else 1 if target.home_goals == target.away_goals else 2
         actual = tuple(1.0 if i == actual_index else 0.0 for i in range(3))
         brier_1x2 += sum((prob - outcome) ** 2 for prob, outcome in zip(probs, actual))
+        # Laplace-smoothed league outcome frequencies form a simple, honest baseline.
+        counts = [
+            sum(m.home_goals > m.away_goals for m in train),
+            sum(m.home_goals == m.away_goals for m in train),
+            sum(m.home_goals < m.away_goals for m in train),
+        ]
+        baseline_total = sum(counts) + 3
+        baseline_probs = tuple((count + 1) / baseline_total for count in counts)
+        baseline_brier += sum((prob - outcome) ** 2 for prob, outcome in zip(baseline_probs, actual))
+        baseline_logloss -= log(max(1e-15, baseline_probs[actual_index]))
+        baseline_correct += int(max(range(3), key=lambda i: baseline_probs[i]) == actual_index)
         logloss_1x2 -= log(max(1e-15, probs[actual_index]))
         predicted_index = max(range(3), key=lambda i: probs[i])
         correct += int(predicted_index == actual_index)
@@ -109,7 +126,8 @@ def rolling_backtest(
 
     if not evaluated:
         return BacktestReport(
-            competition_id, 0, abstained, None, None, None, None, None, None
+            competition_id, 0, abstained, None, None, None, None, None, None,
+            None, None, None, None
         )
     return BacktestReport(
         competition_id=competition_id,
@@ -121,4 +139,8 @@ def rolling_backtest(
         brier_over_25=brier_over / evaluated,
         log_loss_over_25=logloss_over / evaluated,
         mean_predicted_confidence=confidence / evaluated,
+        baseline_accuracy_1x2=baseline_correct / evaluated,
+        baseline_brier_1x2=baseline_brier / evaluated,
+        baseline_log_loss_1x2=baseline_logloss / evaluated,
+        log_loss_improvement_vs_baseline=(baseline_logloss - logloss_1x2) / evaluated,
     )
