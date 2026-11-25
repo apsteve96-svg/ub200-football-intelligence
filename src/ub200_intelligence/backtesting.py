@@ -51,8 +51,12 @@ def rolling_backtest(
     engine = FootballAnalysisEngine(
         min_history=min_history, min_venue_history=min_venue_history
     )
+    train: list[HistoricalMatch] = []
+    cursor = 0
     for target in rows:
-        train = [m for m in rows if m.kickoff < target.kickoff]
+        while cursor < len(rows) and rows[cursor].kickoff < target.kickoff:
+            train.append(rows[cursor])
+            cursor += 1
         if len(train) < min_training_matches:
             abstained += 1
             continue
