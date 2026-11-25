@@ -24,6 +24,14 @@ class Response:
                         {"name": "Over", "point": 2.5, "price": 1.9},
                         {"name": "Under", "point": 2.5, "price": 1.9},
                     ]},
+                    {"key": "spreads", "outcomes": [
+                        {"name": "Arsenal", "point": -0.5, "price": 2.1},
+                        {"name": "Chelsea", "point": 0.5, "price": 1.8},
+                    ]},
+                    {"key": "btts", "outcomes": [
+                        {"name": "Yes", "price": 1.7},
+                        {"name": "No", "price": 2.1},
+                    ]},
                 ],
             }],
         }]
@@ -45,11 +53,14 @@ def test_odds_api_normalizes_real_quotes_without_claiming_fair_probability():
     session = Session()
     client = TheOddsAPIClient("not-logged", session=session)
     rows = client.get_snapshots("PL", [fixture], "2026-11-27T12:00:00+00:00")
-    assert len(rows) == 5
+    assert len(rows) == 9
     assert client.events_received == 1
     assert client.events_matched == 1
-    assert client.snapshots_generated == 5
-    assert {row["market"] for row in rows} == {"1X2", "total_goals"}
+    assert client.snapshots_generated == 9
+    assert {row["market"] for row in rows} == {
+        "1X2", "total_goals", "asian_handicap", "BTTS"
+    }
+    assert next(row for row in rows if row["market"] == "asian_handicap")["selection"] == "1 -0.5"
     assert next(row for row in rows if row["selection"] == "1")["best_odds"] == 2.0
     assert all(row["fair_probability"] is None for row in rows)
     assert session.calls[0][1]["params"]["markets"] == "h2h,totals"
