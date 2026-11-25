@@ -62,6 +62,26 @@ python -m ub200_intelligence analyze --competition PL
 
 Les données sont stockées dans `data/ub200_intelligence.db` par défaut. Les commandes ne publient rien sur Telegram et ne produisent pas de pronostic tant que l'historique, les caractéristiques et les contrôles de qualité ne le permettent pas. Le fournisseur peut limiter les saisons et compétitions selon le forfait de la clé.
 
+## Modèles et backtests chronologiques
+
+Le moteur de scores Dixon-Coles produit des probabilités 1X2 et des marchés dérivés de la distribution des scores. Les nouvelles versions doivent être comparées sur un backtest à origine glissante : chaque match est prédit uniquement à partir des rencontres terminées avant son coup d'envoi.
+
+Après chaque cycle de production réussi, le workflow lance automatiquement `scripts/backtest.py`. Le rapport mesure :
+- précision 1X2 ;
+- score de Brier et log-loss 1X2 ;
+- score de Brier et log-loss Over 2.5 ;
+- nombre de matchs évalués et abstentions.
+
+Commande locale :
+
+```bash
+python scripts/backtest.py
+```
+
+Le ROI reste volontairement non calculé tant que des cotes bookmaker historiques horodatées ne sont pas disponibles. Une cote actuelle ne peut pas servir à simuler une décision prise dans le passé.
+
+API-Football n'est plus appelée par le cycle de production et n'est plus une dépendance du pipeline. Les sources actives restent indépendantes : football-data.org pour les matchs et résultats, RSS pour les informations rapportées, Sportmonks lorsqu'une clé et une couverture valides sont disponibles, et The Odds API pour les prix réels dans les limites du quota.
+
 ## Import des bases historiques
 
 Le nouvel outil peut reprendre les matchs/résultats de LassiProno et Pronos Engine sans importer leurs utilisateurs Telegram, jetons, caches API, journaux ou anciennes prédictions.
