@@ -42,6 +42,7 @@ jobs:
       UB200_FUTURE_DAYS: "14"
       UB200_COMPETITIONS: "PL,ELC,BL1,SA,PD,FL1,DED,PPL,BSA,CL,WC,EC"
       UB200_ENABLE_ODDS_COLLECTION: ${{ vars.UB200_ENABLE_ODDS_COLLECTION || 'true' }}
+      UB200_ODDS_MARKETS: ${{ vars.UB200_ODDS_MARKETS || 'h2h,totals' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
