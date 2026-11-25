@@ -143,7 +143,7 @@ class TheOddsAPIClient:
                         if not isinstance(price, (int, float)) or price <= 1:
                             continue
                         line = float(outcome.get("point") or 0.0)
-                        if key == "h2h":
+                        if key in {"h2h", "h2h_3_way"}:
                             if _norm(name) == _norm(fixture.home_team_name or ""):
                                 market_name, selection = "1X2", "1"
                             elif _norm(name) == _norm(fixture.away_team_name or ""):
@@ -152,11 +152,38 @@ class TheOddsAPIClient:
                                 market_name, selection = "1X2", "N"
                             else:
                                 continue
-                        elif key == "totals":
+                        elif key in {"totals", "alternate_totals"}:
                             if name not in {"Over", "Under"}:
                                 continue
                             market_name, selection = "total_goals", f"{name} {line:g}"
+                        elif key in {"spreads", "alternate_spreads"}:
+                            if not isinstance(outcome.get("point"), (int, float)):
+                                continue
+                            if _norm(name) == _norm(fixture.home_team_name or ""):
+                                market_name, selection = "asian_handicap", f"1 {line:+g}"
+                            elif _norm(name) == _norm(fixture.away_team_name or ""):
+                                market_name, selection = "asian_handicap", f"2 {line:+g}"
+                            else:
+                                continue
+                        elif key == "team_totals":
+                            if name not in {"Over", "Under"}:
+                                continue
+                            team = _norm(str(outcome.get("description") or ""))
+                            if team == _norm(fixture.home_team_name or ""):
+                                market_name = "home_team_goals"
+                            elif team == _norm(fixture.away_team_name or ""):
+                                market_name = "away_team_goals"
+                            else:
+                                continue
+                            selection = f"{name} {line:g}"
+                        elif key == "btts":
+                            normalized = name.strip().lower()
+                            if normalized not in {"yes", "no"}:
+                                continue
+                            market_name, selection = "BTTS", "Oui" if normalized == "yes" else "Non"
                         else:
+                            # No corners/cards/player/first-half mapping without
+                            # independent features and settlement logic.
                             continue
                         grouped.setdefault((market_name, selection, line), []).append((book_name, float(price)))
 
