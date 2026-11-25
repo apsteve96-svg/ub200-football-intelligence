@@ -400,6 +400,7 @@ def main() -> int:
     collection_complete = catalogue_ok and not failed and succeeded == len(COMPETITIONS)
     match_labels: dict[str, str] = {}
     analysis_available = catalogue_ok and succeeded > 0
+    if analysis_available:
         if collection_complete:
             settlement = settle_pending(store)
             print(
