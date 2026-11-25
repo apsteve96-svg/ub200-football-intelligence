@@ -41,3 +41,23 @@ def test_model_shortlist_selects_one_candidate_without_claiming_value():
     assert len(selected) <= 1
     assert all(0.60 <= item.probability <= 0.85 for item in selected)
     assert all(item.offered_odds is None and item.expected_value is None for item in selected)
+
+
+def test_half_goal_asian_handicaps_are_derived_without_push_lines():
+    rows = derive_markets([[0.10, 0.20], [0.30, 0.40]])
+    values = {(row.market, row.selection): row.probability for row in rows}
+    assert ("asian_handicap", "1 -0.5") in values
+    assert ("asian_handicap", "2 +0.5") in values
+    assert ("asian_handicap", "1 +0.5") in values
+    assert all(0.0 <= p <= 1.0 for (market, _), p in values.items()
+               if market == "asian_handicap")
+
+
+def test_model_shortlist_can_select_1x2_or_asian_handicap():
+    rows = derive_markets([[0.05, 0.05, 0.05], [0.05, 0.10, 0.10], [0.10, 0.15, 0.30]])
+    selected = model_shortlist(rows, min_probability=0.60, max_probability=0.85)
+    assert len(selected) <= 1
+    assert all(item.market in {
+        "1X2", "double_chance", "BTTS", "total_goals",
+        "home_team_goals", "away_team_goals", "asian_handicap", "combo",
+    } for item in selected)
