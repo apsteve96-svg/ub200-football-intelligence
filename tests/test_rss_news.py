@@ -38,3 +38,40 @@ def test_duplicate_articles_collapse_by_url():
             return Response()
     collector = RSSNewsCollector(feeds=(("Test", "https://example.test/rss"),), session=Session())
     assert len(collector.collect()) == 1
+
+
+def test_atom_feed_is_parsed_with_iso_timestamp():
+    class Response:
+        content = b"""<feed xmlns="http://www.w3.org/2005/Atom">
+          <entry><title>Arsenal injury update</title>
+          <link href="https://example.test/atom-story"/>
+          <published>2026-11-24T10:30:00Z</published>
+          <summary>Player unavailable</summary></entry></feed>"""
+        def raise_for_status(self):
+            return None
+    class Session:
+        def get(self, *args, **kwargs):
+            return Response()
+    collector = RSSNewsCollector(feeds=(("Atom", "https://example.test/atom"),), session=Session())
+    articles = collector.collect()
+    assert len(articles) == 1
+    assert articles[0].url == "https://example.test/atom-story"
+    assert articles[0].published_at == datetime(2026, 11, 24, 10, 30, tzinfo=timezone.utc)
+
+
+def test_failed_feed_does_not_block_successful_feed():
+    class Response:
+        content = b"<rss><channel><item><title>Valid story</title></item></channel></rss>"
+        def raise_for_status(self):
+            return None
+    class Session:
+        def get(self, url, **kwargs):
+            if url.endswith("bad"):
+                import requests
+                raise requests.Timeout()
+            return Response()
+    collector = RSSNewsCollector(
+        feeds=(("Bad", "https://example.test/bad"), ("Good", "https://example.test/good")),
+        session=Session(), max_workers=2,
+    )
+    assert [item.title for item in collector.collect()] == ["Valid story"]
