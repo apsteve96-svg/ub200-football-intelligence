@@ -1,0 +1,120 @@
+"""Leakage-safe rolling-origin backtest for the Dixon-Coles 1X2 and goals model.
+
+Every prediction is generated strictly before its target kickoff. This evaluates
+historical forecasting quality; it does not estimate bookmaker ROI without archived
+pre-kickoff odds.
+"""
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass
+from math import log
+from typing import Iterable
+
+from .domain import Match
+from .engine import FootballAnalysisEngine
+from .features import HistoricalMatch
+
+
+@dataclass(frozen=True, slots=True)
+class BacktestReport:
+    competition_id: str
+    evaluated: int
+    abstained: int
+    accuracy_1x2: float | None
+    brier_1x2: float | None
+    log_loss_1x2: float | None
+    brier_over_25: float | None
+    log_loss_over_25: float | None
+    mean_predicted_confidence: float | None
+
+    def to_dict(self) -> dict[str, object]:
+        return asdict(self)
+
+
+def rolling_backtest(
+    matches: Iterable[HistoricalMatch],
+    *,
+    competition_id: str,
+    min_training_matches: int = 30,
+    min_history: int = 5,
+    min_venue_history: int = 3,
+) -> BacktestReport:
+    """Evaluate each finished match using only earlier finished matches."""
+    if min_training_matches < 1:
+        raise ValueError("min_training_matches must be positive")
+    rows = sorted(
+        (m for m in matches if m.competition_id == competition_id),
+        key=lambda m: m.kickoff,
+    )
+    evaluated = abstained = correct = 0
+    brier_1x2 = logloss_1x2 = brier_over = logloss_over = confidence = 0.0
+    engine = FootballAnalysisEngine(
+        min_history=min_history, min_venue_history=min_venue_history
+    )
+    for target in rows:
+        train = [m for m in rows if m.kickoff < target.kickoff]
+        if len(train) < min_training_matches:
+            abstained += 1
+            continue
+        league_home = sum(m.home_goals for m in train) / len(train)
+        league_away = sum(m.away_goals for m in train) / len(train)
+        fixture = Match(
+            match_id=f"backtest:{competition_id}:{target.kickoff.isoformat()}:{target.home_team_id}:{target.away_team_id}",
+            competition_id=competition_id,
+            home_team_id=target.home_team_id,
+            away_team_id=target.away_team_id,
+            kickoff=target.kickoff,
+            status="finished",
+            home_score=target.home_goals,
+            away_score=target.away_goals,
+        )
+        result = engine.analyze(
+            fixture, train,
+            league_home_goals=league_home,
+            league_away_goals=league_away,
+        )
+        if not result.ready or result.probabilities is None:
+            abstained += 1
+            continue
+        p = result.probabilities
+        probs = (p.home_win, p.draw, p.away_win)
+        actual_index = 0 if target.home_goals > target.away_goals else 1 if target.home_goals == target.away_goals else 2
+        actual = tuple(1.0 if i == actual_index else 0.0 for i in range(3))
+        brier_1x2 += sum((prob - outcome) ** 2 for prob, outcome in zip(probs, actual))
+        logloss_1x2 -= log(max(1e-15, probs[actual_index]))
+        predicted_index = max(range(3), key=lambda i: probs[i])
+        correct += int(predicted_index == actual_index)
+        confidence += probs[predicted_index]
+
+        matrix = engine.poisson.score_matrix(
+            result.expected_goals_home, result.expected_goals_away
+        )
+        over_probability = sum(
+            probability
+            for home, row in enumerate(matrix)
+            for away, probability in enumerate(row)
+            if home + away >= 3
+        )
+        over_actual = float(target.home_goals + target.away_goals >= 3)
+        brier_over += (over_probability - over_actual) ** 2
+        logloss_over -= log(max(
+            1e-15,
+            over_probability if over_actual else 1.0 - over_probability,
+        ))
+        evaluated += 1
+
+    if not evaluated:
+        return BacktestReport(
+            competition_id, 0, abstained, None, None, None, None, None, None
+        )
+    return BacktestReport(
+        competition_id=competition_id,
+        evaluated=evaluated,
+        abstained=abstained,
+        accuracy_1x2=correct / evaluated,
+        brier_1x2=brier_1x2 / evaluated,
+        log_loss_1x2=logloss_1x2 / evaluated,
+        brier_over_25=brier_over / evaluated,
+        log_loss_over_25=logloss_over / evaluated,
+        mean_predicted_confidence=confidence / evaluated,
+    )
