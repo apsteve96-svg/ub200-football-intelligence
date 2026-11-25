@@ -20,7 +20,7 @@ def evaluate(market: str, selection: str, home: int, away: int) -> bool | None:
     if market == "BTTS":
         return {"Oui": home > 0 and away > 0, "Non": home == 0 or away == 0}.get(selection)
     if market == "asian_handicap":
-        match = re.fullmatch(r"([12])\\s+([+-]?\\d+(?:\\.\\d+)?)", selection.strip())
+        match = re.fullmatch(r"([12])\s+([+-]?\d+(?:\.\d+)?)", selection.strip())
         if not match:
             return None
         side, raw_handicap = match.groups()
