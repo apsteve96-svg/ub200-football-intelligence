@@ -455,7 +455,8 @@ def main() -> int:
                         "the-odds-api", check_key, max_age_hours=24.0
                     )
                     if checked is None:
-                        markets = "h2h,totals" if competition in {"PL", "PD", "SA"} else "h2h"
+                        # Quota-safe default; broader markets can be enabled per account plan.
+                        markets = os.getenv("UB200_ODDS_MARKETS", "h2h,totals").strip() or "h2h"
                         estimated_cost = len(markets.split(","))
                         remaining = (
                             int(odds_client.quota_remaining)
@@ -675,7 +676,12 @@ def main() -> int:
     print("BILAN BASE : " + " | ".join(f"{k}={v}" for k, v in counts.items()))
     print(f"ANALYSES : {ready} prêtes ; {abstained} abstentions")
     print(f"SHORTLIST : {sum(min(len(items), 5) for items in daily_candidates.values())} candidats statistiques au maximum par date locale ; abstention si les seuils ne sont pas atteints")
-    print("MARCHÉS : probabilités et cotes théoriques sauvegardées ; aucune cote bookmaker n'est supposée.")
+    print(
+        "MARCHÉS : 1X2, double chance, BTTS, totaux, buts par équipe, "
+        "handicaps asiatiques demi-buts et combinaisons ; cotes fournisseur "
+        "configurables via UB200_ODDS_MARKETS. Corners, cartons, joueurs et "
+        "mi-temps restent désactivés sans modèle/données dédiés."
+    )
     if not succeeded:
         if rate_limited and store.count_matches() > 0:
             print(
