@@ -79,3 +79,12 @@ def test_refreshing_existing_selection_never_resets_a_settled_outcome(tmp_path):
         status = con.execute("SELECT status FROM daily_selections").fetchone()["status"]
     assert status == "won"
     assert settle_pending(store)["newly_settled"] == 0
+
+
+def test_asian_handicap_half_goal_settlement():
+    assert evaluate("asian_handicap", "1 -0.5", 2, 1) is True
+    assert evaluate("asian_handicap", "1 -0.5", 1, 1) is False
+    assert evaluate("asian_handicap", "2 +1.5", 1, 2) is True
+    assert evaluate("asian_handicap", "2 +1.5", 3, 2) is True
+    assert evaluate("asian_handicap", "1 +0.5", 0, 1) is False
+    assert evaluate("asian_handicap", "1 0", 1, 1) is None
