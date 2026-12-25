@@ -90,6 +90,8 @@ def _passing_calibration_evidence():
             "sample_size": 250, "ece": 0.04, "raw_ece": 0.06,
             "brier": 0.18, "raw_brier": 0.19,
             "log_loss": 0.52, "raw_log_loss": 0.54,
+            "competition_id": "PL", "season": "2026/27",
+            "validated_at": "2026-11-22T12:00:00+00:00",
         }
         for market in ("1X2", "BTTS", "total_goals", "asian_handicap")
     }
@@ -178,3 +180,27 @@ def test_engine_refuses_stale_history():
     )
     assert result.ready is False
     assert any(reason.startswith("historique_trop_ancien") for reason in result.reasons)
+
+
+def test_market_calibration_must_match_competition_season_and_be_pre_match():
+    evidence = _passing_calibration_evidence()
+    evidence["BTTS"] = {
+        **evidence["BTTS"], "competition_id": "PD",
+    }
+    evidence["total_goals"] = {
+        **evidence["total_goals"], "validated_at": "2026-11-24T12:00:00+00:00",
+    }
+    evidence["asian_handicap"] = {
+        **evidence["asian_handicap"], "season": "2025/26",
+    }
+    result = FootballAnalysisEngine().analyze(
+        fixture(), history(), league_home_goals=1.5, league_away_goals=1.1,
+        calibration_evidence=evidence,
+    )
+    assert result.market_ready["1X2"] is True
+    assert result.market_ready["BTTS"] is False
+    assert "championnat_calibration_incompatible" in result.market_reasons["BTTS"]
+    assert result.market_ready["total_goals"] is False
+    assert "calibration_posterieure_au_match" in result.market_reasons["total_goals"]
+    assert result.market_ready["asian_handicap"] is False
+    assert "saison_calibration_incompatible" in result.market_reasons["asian_handicap"]
