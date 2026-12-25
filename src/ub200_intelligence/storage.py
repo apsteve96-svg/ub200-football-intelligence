@@ -1116,8 +1116,10 @@ class SQLiteStore:
             raise ValueError("before must be timezone-aware")
         if limit < 1:
             raise ValueError("limit must be positive")
-        cutoff = before.astimezone(timezone.utc).isoformat()
-        query = """SELECT mp.probabilities_json,m.home_score,m.away_score
+        cutoff_dt = before.astimezone(timezone.utc)
+        cutoff = cutoff_dt.isoformat()
+        query = """SELECT mp.probabilities_json,m.home_score,m.away_score,
+                          m.kickoff,m.updated_at
                    FROM model_predictions mp
                    JOIN matches m ON m.match_id=mp.match_id
                    WHERE mp.model_version=?
@@ -1136,6 +1138,17 @@ class SQLiteStore:
         history = []
         for row in reversed(rows):
             try:
+                kickoff = datetime.fromisoformat(str(row["kickoff"]))
+                if kickoff.tzinfo is None or kickoff.utcoffset() is None:
+                    kickoff = kickoff.replace(tzinfo=timezone.utc)
+                kickoff = kickoff.astimezone(timezone.utc)
+                if kickoff + timedelta(hours=3) > cutoff_dt:
+                    continue
+                updated_at = datetime.fromisoformat(str(row["updated_at"]))
+                if updated_at.tzinfo is None or updated_at.utcoffset() is None:
+                    updated_at = updated_at.replace(tzinfo=timezone.utc)
+                if updated_at.astimezone(timezone.utc) > cutoff_dt:
+                    continue
                 payload = json.loads(row["probabilities_json"] or "{}")
                 probabilities = (
                     float(payload["raw_home_win"] if "raw_home_win" in payload else payload["home_win"]),
