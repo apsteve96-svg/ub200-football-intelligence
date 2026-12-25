@@ -172,7 +172,7 @@ def fit_multifactor_challenger(
     return ChallengerPrediction(
         expected_goals_home=_predict(home_coefficients, home_features),
         expected_goals_away=_predict(away_coefficients, away_features),
-        training_rows=training_rows,
+        training_rows=len(home_training),
         home_feature_coverage=min(
             home_profile.xg_coverage, away_profile.xg_coverage,
             home_profile.shots_coverage, home_profile.shots_on_target_coverage,
