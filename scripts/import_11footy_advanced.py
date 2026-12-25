@@ -293,29 +293,30 @@ def import_11footy(
             (source_code,),
         ).fetchall()
 
-        for row in matches:
-            source_home = str(row["home_team_id"])
-            source_away = str(row["away_team_id"])
-            home_name = source_names.get(source_home)
-            away_name = source_names.get(source_away)
-            if not home_name or not away_name:
-                counts["missing_source_team_name"] += 1
-                continue
-            home_target = target_names.get(_team_key(home_name))
-            away_target = target_names.get(_team_key(away_name))
-            if not home_target:
-                unmapped_teams.add(home_name)
-            if not away_target:
-                unmapped_teams.add(away_name)
-            if not home_target or not away_target:
-                counts["unmapped_team_match"] += 1
-                continue
-            kickoff = _utc(row["kickoff_utc"])
-            if kickoff is None:
-                counts["invalid_kickoff"] += 1
-                continue
+        stats_items: list[dict[str, Any]] = []
+        with store.connect() as target:
+            for row in matches:
+                source_home = str(row["home_team_id"])
+                source_away = str(row["away_team_id"])
+                home_name = source_names.get(source_home)
+                away_name = source_names.get(source_away)
+                if not home_name or not away_name:
+                    counts["missing_source_team_name"] += 1
+                    continue
+                home_target = target_names.get(_team_key(home_name))
+                away_target = target_names.get(_team_key(away_name))
+                if not home_target:
+                    unmapped_teams.add(home_name)
+                if not away_target:
+                    unmapped_teams.add(away_name)
+                if not home_target or not away_target:
+                    counts["unmapped_team_match"] += 1
+                    continue
+                kickoff = _utc(row["kickoff_utc"])
+                if kickoff is None:
+                    counts["invalid_kickoff"] += 1
+                    continue
 
-            with store.connect() as target:
                 existing_id = _find_existing_match(
                     target, competition_code, home_target, away_target, kickoff,
                     str(row["kickoff_precision"] or "minute"),
@@ -335,51 +336,51 @@ def import_11footy(
                     )
                     counts["advanced_only_match_rows"] += 1
 
-            stats = _match_stats(
-                source, int(row["match_id"]), source_home, source_away,
-                home_target, away_target, tables,
-            )
-            if not stats:
-                counts["matches_without_advanced_stats"] += 1
-                continue
+                stats = _match_stats(
+                    source, int(row["match_id"]), source_home, source_away,
+                    home_target, away_target, tables,
+                )
+                if not stats:
+                    counts["matches_without_advanced_stats"] += 1
+                    continue
 
-            # Merge previous provider payloads so a newer 11footy import does not
-            # erase fields collected from Sportmonks or another source.
-            with store.connect() as target:
+                # Merge previous provider payloads so a newer 11footy import does not
+                # erase fields collected from Sportmonks or another source.
                 previous = target.execute(
                     """SELECT stats_json FROM advanced_stats
                        WHERE match_id=? ORDER BY retrieved_at ASC,provider ASC""",
                     (match_id,),
                 ).fetchall()
-            merged: dict[str, Any] = {}
-            for previous_row in previous:
-                try:
-                    old = json.loads(previous_row["stats_json"] or "{}")
-                except (TypeError, ValueError, json.JSONDecodeError):
-                    continue
-                if isinstance(old, dict):
-                    merged.update(old)
-            merged.update(stats)
-            for key, value in stats.items():
-                if value is not None:
-                    field_coverage[key] += 1
-            store.upsert_advanced_stats([{
-                "match_id": match_id,
-                "provider": "11footy",
-                "provider_fixture_id": str(row["match_id"]),
-                "competition_id": competition_code,
-                "kickoff": kickoff.isoformat(),
-                "retrieved_at": now,
-                "stats": merged,
-                "raw_json": json.dumps({
-                    "dataset": "11footy",
-                    "release": release_tag,
-                    "license": license_value,
-                    "source_match_id": int(row["match_id"]),
-                }, ensure_ascii=False, sort_keys=True),
-            }])
-            counts["advanced_matches_imported"] += 1
+                merged: dict[str, Any] = {}
+                for previous_row in previous:
+                    try:
+                        old = json.loads(previous_row["stats_json"] or "{}")
+                    except (TypeError, ValueError, json.JSONDecodeError):
+                        continue
+                    if isinstance(old, dict):
+                        merged.update(old)
+                merged.update(stats)
+                for key, value in stats.items():
+                    if value is not None:
+                        field_coverage[key] += 1
+                stats_items.append({
+                    "match_id": match_id,
+                    "provider": "11footy",
+                    "provider_fixture_id": str(row["match_id"]),
+                    "competition_id": competition_code,
+                    "kickoff": kickoff.isoformat(),
+                    "retrieved_at": now,
+                    "stats": merged,
+                    "raw_json": json.dumps({
+                        "dataset": "11footy",
+                        "release": release_tag,
+                        "license": license_value,
+                        "source_match_id": int(row["match_id"]),
+                    }, ensure_ascii=False, sort_keys=True),
+                })
+                counts["advanced_matches_imported"] += 1
 
+        store.upsert_advanced_stats(stats_items)
         return {
             "source": "11footy",
             "release": release_tag,
