@@ -116,8 +116,10 @@ def rolling_backtest(
             fixture_advanced_rows, team_id=fixture.away_team_id, before=fixture.kickoff,
             limit=10,
         )
-        if home_advanced_profile.xg_coverage >= 5 and away_advanced_profile.xg_coverage >= 5:
-            advanced_coverage_predictions += 1
+        has_advanced_xg_coverage = (
+            home_advanced_profile.xg_coverage >= 5
+            and away_advanced_profile.xg_coverage >= 5
+        )
         base_result = engine.analyze(
             fixture, train,
             league_home_goals=league_home,
@@ -135,6 +137,8 @@ def rolling_backtest(
         ):
             abstained += 1
             continue
+        if has_advanced_xg_coverage:
+            advanced_coverage_predictions += 1
         base_p = base_result.probabilities
         base_probs = (base_p.home_win, base_p.draw, base_p.away_win)
         p = result.probabilities
