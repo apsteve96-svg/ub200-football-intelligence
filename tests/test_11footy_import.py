@@ -17,7 +17,7 @@ SPEC.loader.exec_module(MODULE)
 import_11footy = MODULE.import_11footy
 
 
-def _source_db(path, *, license_name="CC BY-NC 4.0"):
+def _source_db(path, *, license_name="CC BY-NC 4.0", kickoff_precision="minute", kickoff="2026-11-01T15:00:00Z"):
     con = sqlite3.connect(path)
     con.executescript("""
     CREATE TABLE format_version (
@@ -147,3 +147,32 @@ def test_importer_abstains_on_ambiguous_team_name(tmp_path):
     )
     assert report["counts"]["unmapped_team_match"] == 1
     assert report["counts"].get("advanced_matches_imported", 0) == 0
+
+
+def test_date_precision_source_match_reuses_same_day_target_to_prevent_leakage(tmp_path):
+    source = tmp_path / "11footy-date.db"
+    target = tmp_path / "ub200-date.db"
+    _source_db(source, kickoff_precision="date", kickoff="2026-11-01T00:00:00Z")
+    store = _target_db(target)
+    store.upsert_matches([
+        Match(
+            match_id="fd:same-day-target", competition_id="PL",
+            home_team_id="fd:arsenal", away_team_id="fd:chelsea",
+            kickoff=datetime(2026, 11, 1, 15, tzinfo=timezone.utc),
+            status="finished", home_score=2, away_score=1,
+            home_team_name="Arsenal", away_team_name="Chelsea",
+        )
+    ])
+
+    report = import_11footy(
+        source, target, competition_code="PL", release_tag="11footy-test"
+    )
+
+    assert report["counts"].get("advanced_only_match_rows", 0) == 0
+    rows = store.load_advanced_history(
+        ["fd:arsenal", "fd:chelsea"],
+        before=datetime(2026, 12, 1, tzinfo=timezone.utc),
+    )
+    same_day = [row for row in rows if row.kickoff.date().isoformat() == "2026-11-01"]
+    assert len(same_day) == 1
+    assert same_day[0].kickoff.hour == 15
