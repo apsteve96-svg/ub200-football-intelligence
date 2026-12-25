@@ -369,3 +369,51 @@ def test_backtest_excludes_duplicate_fixture_identities():
     assert duplicated_baseline.challenger_predictions < clean.challenger_predictions
     assert duplicated_advanced.advanced_duplicate_fixtures == 1
     assert duplicated_advanced.challenger_predictions < clean.challenger_predictions
+
+
+
+def test_challenger_backtest_reports_seasons_without_resetting_prior_training():
+    from dataclasses import replace
+
+    from ub200_intelligence.challenger_backtest import rolling_goal_rate_backtest
+    from ub200_intelligence.features import HistoricalMatch
+
+    source = _rows(160)
+    advanced = []
+    for index, row in enumerate(source):
+        if index < 80:
+            kickoff = datetime(2023, 8, 1, tzinfo=timezone.utc) + timedelta(days=index)
+        else:
+            kickoff = datetime(2024, 8, 1, tzinfo=timezone.utc) + timedelta(days=index - 80)
+        advanced.append(replace(row, kickoff=kickoff))
+    historical = [
+        HistoricalMatch(
+            kickoff=row.kickoff,
+            home_team_id=row.home_team_id,
+            away_team_id=row.away_team_id,
+            home_goals=row.home_goals,
+            away_goals=row.away_goals,
+            competition_id="league-a",
+        )
+        for row in advanced
+    ]
+
+    second_season = rolling_goal_rate_backtest(
+        historical,
+        advanced,
+        competition_id="league-a",
+        target_season="2024/25",
+    )
+    first_season = rolling_goal_rate_backtest(
+        historical,
+        advanced,
+        competition_id="league-a",
+        target_season="2023/24",
+    )
+
+    assert second_season.season == "2024/25"
+    assert second_season.challenger_predictions > 0
+    assert second_season.compared_fixtures > 0
+    # The second season is trainable from the first season's strictly prior data.
+    assert first_season.season == "2023/24"
+    assert first_season.challenger_predictions > 0
