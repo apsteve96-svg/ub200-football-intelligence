@@ -1,1 +1,1 @@
-Retry trigger after fixing release-tag fallback. The workflow is temporary and will return to manual-only after this run.
+Second run: apply strict club-name canonicalization and kickoff-precision reconciliation. Remove push trigger after results are verified.
