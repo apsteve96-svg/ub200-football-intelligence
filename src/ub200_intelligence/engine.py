@@ -49,6 +49,7 @@ class FootballAnalysisEngine:
         league_home_goals: float,
         league_away_goals: float,
         external_team_stats: dict[str, dict[str, float | None]] | None = None,
+        advanced_matches: list[AdvancedMatch] | None = None,
     ) -> AnalysisResult:
         common = dict(
             before=fixture.kickoff,
