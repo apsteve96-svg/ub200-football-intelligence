@@ -50,3 +50,24 @@ def test_rolling_backtest_never_uses_other_competitions():
     assert report.evaluated == 0
     assert report.abstained == 0
     assert report.accuracy_1x2 is None
+
+
+def test_rolling_backtest_accepts_advanced_history_without_future_leakage():
+    from ub200_intelligence.advanced_features import AdvancedMatch
+
+    history = _history(60)
+    advanced = [
+        AdvancedMatch(
+            kickoff=row.kickoff, home_team_id=row.home_team_id,
+            away_team_id=row.away_team_id, home_goals=row.home_goals,
+            away_goals=row.away_goals, competition_id=row.competition_id,
+            home_xg=2.2, away_xg=0.6,
+        )
+        for row in history
+    ]
+    report = rolling_backtest(
+        history, competition_id="league-a", min_training_matches=30,
+        advanced_matches=advanced,
+    )
+    assert report.evaluated > 0
+    assert report.log_loss_1x2 is not None
