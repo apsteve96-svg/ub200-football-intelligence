@@ -111,3 +111,12 @@ Un parseur Football.TXT a été ajouté pour `openfootball/world`, avec un manif
 Le cycle de production lance désormais ce parseur en complément du JSON OpenFootball et d'Open-Matchday. Les fichiers africains sont téléchargés depuis les URL raw du dépôt, sans API sportive.
 
 Validation CI après cette extension : run GitHub Actions `51779281570` réussi, Ruff OK, **117 tests passés**. Cette validation couvre le parsing simulé et les contrats; la disponibilité réelle de chaque fichier distant reste contrôlée à chaque cycle par les compteurs/erreurs de collecte.
+
+
+### Accès aux statistiques avancées normalisées
+
+`SQLiteStore.load_advanced_history(competition_id, before=...)` expose désormais les statistiques CSV persistées sous forme de contrats `AdvancedMatch` compatibles avec `advanced_features.py` : xG, tirs, tirs cadrés, grosses occasions, corners, fautes et cartons. Le filtre temporel exclut strictement les matchs à la date/heure de la rencontre cible ou après celle-ci. Les champs absents restent `None`.
+
+Validation CI du commit `88800d0c8b377ed4a5c9a9c0ee832d5ceb42d241` : **118 tests passés**, Ruff et compilation réussis.
+
+Cette couche rend les données accessibles aux profils avancés du challenger. Le rapprochement des identités inter-fournisseurs et l'injection dans les probabilités de production restent des étapes séparées, à valider par backtests avant toute activation.
