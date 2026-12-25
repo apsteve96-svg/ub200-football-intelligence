@@ -130,6 +130,7 @@ def validate_reports(
     if challenger_path is not None:
         challenger = json.loads(Path(challenger_path).read_text(encoding="utf-8"))
         factor_reports = challenger.get("factor_reports") or {}
+        factor_holdout_reports = challenger.get("factor_holdout_reports") or {}
 
         def summarize_goal_factor(rows):
             eligible = [
@@ -173,29 +174,10 @@ def validate_reports(
                 "no_regression_in_covered_competitions": no_regression,
             }
 
-        def latest_season_rows(rows):
-            by_competition = {}
-            for row in rows:
-                competition = str(row.get("competition_id", ""))
-                season = str(row.get("season", ""))
-                try:
-                    start_year = int(season.split("/", 1)[0])
-                except (ValueError, IndexError):
-                    continue
-                current = by_competition.get(competition)
-                if current is None or start_year > current[0]:
-                    by_competition[competition] = (start_year, season)
-            return [
-                row for row in rows
-                if str(row.get("season", "")) == by_competition.get(
-                    str(row.get("competition_id", "")), (-1, None)
-                )[1]
-            ]
-
         individual_factor_decisions = {}
         for factor, rows in factor_reports.items():
             rolling = summarize_goal_factor(rows)
-            holdout = summarize_goal_factor(latest_season_rows(rows))
+            holdout = summarize_goal_factor(factor_holdout_reports.get(factor) or [])
             passed = bool(rolling["passed"] and holdout["passed"])
             individual_factor_decisions[factor] = {
                 "status": "rolling_and_latest_season_holdout_passed_ready_for_review"
