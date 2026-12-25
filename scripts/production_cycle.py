@@ -354,7 +354,7 @@ def main() -> int:
             print("RÈGLEMENT — différé : collecte partielle ; aucun match n'est réglé sur une base incomplète.")
 
         now = datetime.now(timezone.utc)
-        engine = FootballAnalysisEngine(min_history=5, min_venue_history=3)
+        engine = FootballAnalysisEngine(min_history=10, min_venue_history=5)
         ready = abstained = 0
         daily_candidates: dict[str, list[tuple[str, object]]] = {}
         odds_enabled = os.getenv("UB200_ENABLE_ODDS_COLLECTION", "true").strip().lower() in {"1", "true", "yes", "on"}
