@@ -152,3 +152,8 @@ Le verdict automatique est sans ambiguïté : **aucun facteur n'est promu**.
 - Challenger combiné : zéro prédiction, faute de couverture simultanée de tous les facteurs.
 
 Le résultat est conservateur par conception : aucun gain moyen ne compense une régression matérielle dans une compétition suffisamment couverte. Tous les facteurs avancés restent désactivés dans le moteur de production.
+
+
+## Tests du backfill et du mode dry-run
+
+La suite Python a également validé le backfill walk-forward, y compris un test de non-fuite entre deux rencontres ayant exactement le même coup d'envoi, ainsi que l'idempotence de la reconstruction : [Python checks run 51814878263](https://github.com/apsteve96-svg/ub200-football-intelligence/actions/runs/51814878263). Le garde-fou de publication est testé séparément. Le cycle candidat peut donc être lancé manuellement avec `dry_run=true` pour contrôler les fournisseurs et les secrets sans publication externe.
