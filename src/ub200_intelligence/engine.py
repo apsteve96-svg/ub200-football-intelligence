@@ -26,7 +26,7 @@ class AnalysisResult:
 class FootballAnalysisEngine:
     """Builds a prediction only when the supplied pre-match history is adequate."""
 
-    def __init__(self, *, min_history: int = 5, min_venue_history: int = 3,
+    def __init__(self, *, min_history: int = 10, min_venue_history: int = 5,
                  half_life_days: float = 180.0, shrinkage_matches: float = 5.0,
                  rho: float = -0.06, external_stats_weight: float = 0.25):
         if min_history < 1 or min_venue_history < 1:
