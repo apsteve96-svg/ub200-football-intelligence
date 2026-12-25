@@ -317,7 +317,7 @@ class FootballAnalysisEngine:
                 )
                 market_ready[gate_key] = is_ready
                 market_reasons[gate_key] = failures
-                family = "1X2" if selection.market == "double_chance" else selection.market
+                family = selection.market
                 family_results.setdefault(family, []).append(is_ready)
             market_ready.update({
                 family: bool(values) and all(values)
@@ -327,7 +327,7 @@ class FootballAnalysisEngine:
                 family: tuple(sorted({
                     reason
                     for selection in candidate_rows
-                    if ("1X2" if selection.market == "double_chance" else selection.market) == family
+                    if selection.market == family
                     for reason in market_reasons.get(
                         f"{selection.market}|{selection.selection}", ()
                     )
