@@ -16,6 +16,7 @@ from .features import HistoricalMatch
 class GoalRateBacktestReport:
     competition_id: str
     challenger_predictions: int
+    advanced_score_mismatches: int
     compared_fixtures: int
     baseline_abstentions_on_challenger_cohort: int
     baseline_mae: float | None
@@ -48,7 +49,9 @@ def rolling_goal_rate_backtest(
 
     The challenger only emits predictions from strictly earlier advanced matches.
     Baseline predictions use the same target fixture and historical score prefix.
-    Targets at identical kickoff timestamps never train one another.
+    Targets at identical kickoff timestamps never train one another. If an advanced
+    row matches a baseline fixture but has a different scoreline, it is excluded
+    from the challenger history and counted as a data-integrity mismatch.
     """
     if min_training_matches < 1:
         raise ValueError("min_training_matches must be positive")
@@ -56,7 +59,29 @@ def rolling_goal_rate_backtest(
         (row for row in matches if row.competition_id == competition_id),
         key=lambda row: row.kickoff,
     )
-    advanced_rows = list(advanced_matches)
+    score_by_key = {
+        (
+            row.kickoff.astimezone(timezone.utc),
+            row.home_team_id,
+            row.away_team_id,
+        ): (row.home_goals, row.away_goals)
+        for row in targets
+    }
+    advanced_rows: list[AdvancedMatch] = []
+    advanced_score_mismatches = 0
+    for row in advanced_matches:
+        key = (
+            row.kickoff.astimezone(timezone.utc),
+            row.home_team_id,
+            row.away_team_id,
+        )
+        baseline_score = score_by_key.get(key)
+        if baseline_score is not None and baseline_score != (
+            row.home_goals, row.away_goals,
+        ):
+            advanced_score_mismatches += 1
+            continue
+        advanced_rows.append(row)
     challenger_rows = rolling_challenger_predictions(
         advanced_rows, competition_id=competition_id,
     )
@@ -149,7 +174,8 @@ def rolling_goal_rate_backtest(
     compared = len(paired_errors_baseline) // 2
     if not compared:
         return GoalRateBacktestReport(
-            competition_id, challenger_cohort, 0, baseline_abstentions,
+            competition_id, challenger_cohort, advanced_score_mismatches,
+            0, baseline_abstentions,
             None, None, None, None, None, None, None, None, None,
         )
 
@@ -160,7 +186,8 @@ def rolling_goal_rate_backtest(
     base_nll = sum(baseline_nll) / len(baseline_nll)
     challenger_nll = sum(challenger_nll) / len(challenger_nll)
     return GoalRateBacktestReport(
-        competition_id, challenger_cohort, compared, baseline_abstentions,
+        competition_id, challenger_cohort, advanced_score_mismatches,
+        compared, baseline_abstentions,
         base_mae, challenger_mae, base_mae - challenger_mae,
         base_rmse, challenger_rmse, base_rmse - challenger_rmse,
         base_nll, challenger_nll, base_nll - challenger_nll,
