@@ -75,6 +75,12 @@ def rolling_goal_rate_backtest(
     baseline_duplicate_keys = {
         key for key, group in baseline_groups.items() if len(group) > 1
     }
+    # Remove ambiguous baseline identities from both the target cohort and the
+    # historical training prefix; otherwise duplicate score rows would still
+    # overweight the baseline even though the challenger excluded them.
+    targets = [
+        row for row in targets if fixture_key(row) not in baseline_duplicate_keys
+    ]
     score_by_key = {
         key: (group[0].home_goals, group[0].away_goals)
         for key, group in baseline_groups.items()
