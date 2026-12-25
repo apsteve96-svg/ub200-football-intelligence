@@ -83,7 +83,7 @@ def test_load_advanced_history_bridges_unique_exact_provider_team_identity(tmp_p
         "stats": {"home_xg": 1.8, "away_xg": 0.7},
     }])
 
-    rows = store.load_advanced_history(["fd:arsenal"], before=kickoff)
+    rows = store.load_advanced_history(["fd:arsenal", "fd:chelsea"], before=kickoff)
     assert len(rows) == 1
     assert rows[0].home_team_id == "fd:arsenal"
     assert rows[0].away_team_id == "fd:chelsea"
