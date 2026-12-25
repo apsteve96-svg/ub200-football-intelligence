@@ -23,7 +23,7 @@ OPENFOOTBALL_TO_UB200_COMPETITIONS = {
 }
 
 
-def _team_index(store: Any) -> tuple[dict[str, str], set[str]]:
+def _team_index(store: Any) -> tuple[dict[str, str], set[str], dict[str, str]]:
     """Only unique exact names attached to football-data.org IDs can be resolved."""
     with store.connect() as con:
         rows = con.execute(
@@ -36,7 +36,8 @@ def _team_index(store: Any) -> tuple[dict[str, str], set[str]]:
             grouped[key].add(str(row["team_id"]))
     resolved = {name: next(iter(ids)) for name, ids in grouped.items() if len(ids) == 1}
     ambiguous = {name for name, ids in grouped.items() if len(ids) > 1}
-    return resolved, ambiguous
+    canonical_names = {str(row["team_id"]): str(row["team_name"]) for row in rows}
+    return resolved, ambiguous, canonical_names
 
 
 def reconcile_openfootball_records(
@@ -50,7 +51,7 @@ def reconcile_openfootball_records(
     Existing canonical football-data.org team IDs are required. No fuzzy matching,
     guessed provider IDs, or automatic cross-competition matching is permitted.
     """
-    team_ids, ambiguous_teams = _team_index(store)
+    team_ids, ambiguous_teams, canonical_team_names = _team_index(store)
     by_competition: dict[str, list[dict[str, Any]]] = defaultdict(list)
     with store.connect() as con:
         for code in OPENFOOTBALL_TO_UB200_COMPETITIONS.values():
@@ -157,8 +158,8 @@ def reconcile_openfootball_records(
                             report["duplicate"] += 1
                             outcome = "matched_existing_same_score"
                     else:
-                        home_display = record.match.home_team_name or home_name
-                        away_display = record.match.away_team_name or away_name
+                        home_display = canonical_team_names.get(home_id, home_name)
+                        away_display = canonical_team_names.get(away_id, away_name)
                         imports.append(Match(
                             match_id=str(existing["match_id"]),
                             competition_id=target_competition,
@@ -184,8 +185,8 @@ def reconcile_openfootball_records(
                         status="finished",
                         home_score=record.match.home_score,
                         away_score=record.match.away_score,
-                        home_team_name=record.match.home_team_name,
-                        away_team_name=record.match.away_team_name,
+                        home_team_name=canonical_team_names.get(home_id, home_name),
+                        away_team_name=canonical_team_names.get(away_id, away_name),
                     ))
                     new_row = {
                         "match_id": canonical_id,

@@ -68,6 +68,7 @@ def test_imports_historical_fixture_when_both_teams_are_exactly_known(tmp_path):
             "FROM matches WHERE match_id LIKE 'archive:openfootball:%'"
         ).fetchone()
     assert tuple(row) == ("PL", "fd:1", "fd:2", 2, 1)
+    assert store.list_teams()["fd:1"] == "Arsenal FC"
 
 
 def test_score_conflict_and_unknown_team_are_not_imported(tmp_path):
