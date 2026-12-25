@@ -11,12 +11,13 @@ import sys
 import hashlib
 import html
 import json
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import date, timedelta, datetime, timezone
 from zoneinfo import ZoneInfo
 from pathlib import Path
 
 from ub200_intelligence.engine import FootballAnalysisEngine
+from ub200_intelligence.calibration import fit_temperature, temperature_scale
 from ub200_intelligence.identity import audit_team_identities, normalize_team_name
 from ub200_intelligence.markets import derive_markets, model_shortlist, screen_value
 from ub200_intelligence.providers.football_data import (
@@ -411,6 +412,15 @@ def main() -> int:
             print("RÈGLEMENT — différé : collecte partielle ; aucun match n'est réglé sur une base incomplète.")
 
         now = datetime.now(timezone.utc)
+        model_version = "dixon-coles-multimarket-v1"
+        calibration_history = store.load_calibration_history(
+            model_version, before=now, limit=250
+        )
+        calibration_temperature = fit_temperature(calibration_history)
+        print(
+            f"CALIBRATION 1X2 — {len(calibration_history)} résultats antérieurs admissibles; "
+            f"température={calibration_temperature:.2f}"
+        )
         engine = FootballAnalysisEngine(min_history=10, min_venue_history=5)
         ready = abstained = 0
         daily_candidates: dict[str, list[tuple[str, object]]] = {}
@@ -571,22 +581,40 @@ def main() -> int:
                     continue
     
                 ready += 1
-                p = result.probabilities
+                raw_p = result.probabilities
+                raw_probabilities = (raw_p.home_win, raw_p.draw, raw_p.away_win)
+                calibrated_probabilities = temperature_scale(
+                    raw_probabilities, calibration_temperature
+                )
+                p = replace(
+                    raw_p,
+                    home_win=calibrated_probabilities[0],
+                    draw=calibrated_probabilities[1],
+                    away_win=calibrated_probabilities[2],
+                )
                 generated_at = now.isoformat()
+                probability_payload = asdict(p)
+                probability_payload.update({
+                    "raw_home_win": raw_probabilities[0],
+                    "raw_draw": raw_probabilities[1],
+                    "raw_away_win": raw_probabilities[2],
+                    "calibration_temperature": calibration_temperature,
+                })
                 store.upsert_model_prediction(
                     fixture.match_id,
-                    "dixon-coles-multimarket-v1",
+                    model_version,
                     generated_at,
                     result.expected_goals_home,
                     result.expected_goals_away,
-                    asdict(p),
+                    probability_payload,
                 )
                 market_rows = derive_markets(
-                    engine.poisson.score_matrix(result.expected_goals_home, result.expected_goals_away)
+                    engine.poisson.score_matrix(result.expected_goals_home, result.expected_goals_away),
+                    one_x_two_probabilities=calibrated_probabilities,
                 )
                 stored_markets = store.upsert_market_probabilities(
                     fixture.match_id,
-                    "dixon-coles-multimarket-v1",
+                    model_version,
                     generated_at,
                     market_rows,
                 )
