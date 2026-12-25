@@ -1,4 +1,4 @@
-"""Fail an 11footy run when imported xG or challenger evaluation has no coverage."""
+"""Validate advanced-data coverage and report evidence-based factor promotion decisions."""
 from __future__ import annotations
 
 import argparse
