@@ -1175,6 +1175,38 @@ class SQLiteStore:
                  expected_away_goals, json.dumps(probabilities, sort_keys=True)),
             )
 
+    def upsert_model_predictions_batch(
+        self,
+        records: Iterable[tuple[str, str, str, float, float, dict[str, object]]],
+    ) -> int:
+        """Insert walk-forward/live predictions in one SQLite transaction."""
+        rows = [
+            (
+                match_id, model_version, generated_at, expected_home_goals,
+                expected_away_goals, json.dumps(probabilities, sort_keys=True),
+            )
+            for (
+                match_id, model_version, generated_at, expected_home_goals,
+                expected_away_goals, probabilities,
+            ) in records
+        ]
+        if not rows:
+            return 0
+        with self.connect() as con:
+            con.executemany(
+                """INSERT INTO model_predictions
+                (match_id, model_version, generated_at, expected_home_goals,
+                 expected_away_goals, probabilities_json)
+                VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT(match_id, model_version) DO UPDATE SET
+                  generated_at=excluded.generated_at,
+                  expected_home_goals=excluded.expected_home_goals,
+                  expected_away_goals=excluded.expected_away_goals,
+                  probabilities_json=excluded.probabilities_json""",
+                rows,
+            )
+        return len(rows)
+
     def upsert_market_probabilities(self, match_id: str, model_version: str,
                                     generated_at: str, selections: Iterable[object]) -> int:
         rows = [
