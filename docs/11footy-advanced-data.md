@@ -191,7 +191,8 @@ features have enough real historical support before fitting any challenger weigh
 `src/ub200_intelligence/challenger.py` now contains a separate ridge-regression
 expected-goals challenger. It uses recent xG/xGA, shots, shots on target, big chances
 and corners. Coefficients are fitted from completed advanced-stat matches in the
-requested competition only. Each historical training fixture is featurized using
+requested competition only, including the importer's isolated `11footy:<competition>`
+namespace without mixing data from other leagues. Each historical training fixture is featurized using
 profiles strictly before that fixture's kickoff; the target fixture and same-time or
 future rows are excluded.
 
