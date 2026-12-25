@@ -334,3 +334,38 @@ def test_backtest_excludes_advanced_rows_with_conflicting_scorelines():
     assert clean_report.advanced_score_mismatches == 0
     assert guarded_report.advanced_score_mismatches == 1
     assert guarded_report.challenger_predictions < clean_report.challenger_predictions
+
+
+
+def test_backtest_excludes_duplicate_fixture_identities():
+    from ub200_intelligence.challenger_backtest import rolling_goal_rate_backtest
+    from ub200_intelligence.features import HistoricalMatch
+
+    advanced = _rows()
+    historical = [
+        HistoricalMatch(
+            kickoff=row.kickoff,
+            home_team_id=row.home_team_id,
+            away_team_id=row.away_team_id,
+            home_goals=row.home_goals,
+            away_goals=row.away_goals,
+            competition_id="league-a",
+        )
+        for row in advanced
+    ]
+    clean = rolling_goal_rate_backtest(
+        historical, advanced, competition_id="league-a",
+    )
+    duplicated_baseline = rolling_goal_rate_backtest(
+        historical + [historical[100]], advanced, competition_id="league-a",
+    )
+    duplicated_advanced = rolling_goal_rate_backtest(
+        historical, advanced + [advanced[100]], competition_id="league-a",
+    )
+
+    assert clean.baseline_duplicate_fixtures == 0
+    assert clean.advanced_duplicate_fixtures == 0
+    assert duplicated_baseline.baseline_duplicate_fixtures == 1
+    assert duplicated_baseline.challenger_predictions < clean.challenger_predictions
+    assert duplicated_advanced.advanced_duplicate_fixtures == 1
+    assert duplicated_advanced.challenger_predictions < clean.challenger_predictions
