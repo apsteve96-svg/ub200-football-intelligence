@@ -1,0 +1,61 @@
+import json
+
+from scripts.validate_11footy_backtest import validate_reports
+
+
+def _write_inputs(root, baseline_rows):
+    import_dir = root / "imports"
+    import_dir.mkdir()
+    for competition in ("PL", "PD", "SA", "BL1", "FL1"):
+        (import_dir / f"import-{competition}.json").write_text(json.dumps({
+            "source": "11footy",
+            "counts": {"advanced_matches_imported": 100},
+            "field_coverage": {"home_xg": 100, "away_xg": 100},
+        }))
+    backtest = root / "backtest.json"
+    backtest.write_text(json.dumps({"reports": baseline_rows}))
+    challenger = root / "challenger.json"
+    challenger.write_text(json.dumps({
+        "reports": [{"competition_id": "PL"}],
+        "total_challenger_predictions": 100,
+        "total_compared_fixtures": 80,
+        "weighted_summary": {
+            "baseline_mae": 1.1, "challenger_mae": 1.0,
+            "baseline_rmse": 1.4, "challenger_rmse": 1.3,
+            "baseline_poisson_nll": 1.5, "challenger_poisson_nll": 1.4,
+        },
+    }))
+    return import_dir, backtest, challenger
+
+
+def test_xg_not_promoted_when_oos_metrics_do_not_improve(tmp_path):
+    rows = [
+        {
+            "competition_id": code, "evaluated": 100,
+            "advanced_coverage_predictions": 70,
+            "advanced_brier_improvement": -0.001,
+            "advanced_log_loss_improvement": 0.002,
+        }
+        for code in ("PL", "PD", "SA")
+    ]
+    imports, backtest, challenger = _write_inputs(tmp_path, rows)
+    result = validate_reports(imports, backtest, challenger)
+    assert result["factor_promotion"]["xg"]["status"] == "not_promoted"
+    assert result["factor_promotion"]["xg"]["production_enabled"] is False
+
+
+def test_xg_initial_gate_requires_both_metrics_and_multiple_leagues(tmp_path):
+    rows = [
+        {
+            "competition_id": code, "evaluated": 100,
+            "advanced_coverage_predictions": 70,
+            "advanced_brier_improvement": 0.002,
+            "advanced_log_loss_improvement": 0.003,
+        }
+        for code in ("PL", "PD", "SA")
+    ]
+    imports, backtest, challenger = _write_inputs(tmp_path, rows)
+    result = validate_reports(imports, backtest, challenger)
+    decision = result["factor_promotion"]["xg"]
+    assert decision["status"] == "initial_oos_gate_passed_holdout_still_required"
+    assert decision["production_enabled"] is False
