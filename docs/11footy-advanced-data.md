@@ -105,11 +105,18 @@ score-matrix markets, using the exact same fixture cohort as the 1X2 evaluation:
 - Home -1.5 Asian handicap (home win by at least two goals).
 - Away -1.5 Asian handicap (away win by at least two goals).
 
+For each market, the report also includes a leakage-safe reference forecast: the
+Laplace-smoothed historical frequency in the training prefix before that fixture.
+Positive Log Loss improvement means the score-matrix forecast beats that prior-frequency
+baseline; negative means it loses to the baseline. These market baselines are recomputed
+chronologically for every fixture and never use its result or later matches.
+
 These are forecast-quality diagnostics, not ROI or settlement simulations. The -1.5
 handicap lines avoid push and quarter-line settlement ambiguity. Integer and quarter
 handicaps are not included. The current backtest does not yet calibrate these binary
 markets; no calibration should be enabled until a separate chronological comparison
-shows a repeatable improvement against the raw score-matrix probabilities.
+shows a repeatable improvement against both the raw score-matrix probabilities and
+the leakage-safe prior-frequency baseline.
 
 ## Verified chronological calibration report
 
