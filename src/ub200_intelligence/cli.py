@@ -31,7 +31,7 @@ def build_parser() -> argparse.ArgumentParser:
     analyze = sub.add_parser("analyze", help="Analyze the next fixture using local pre-match history")
     analyze.add_argument("--competition", default="PL")
     analyze.add_argument("--db", default="data/ub200_intelligence.db")
-    analyze.add_argument("--min-history", type=int, default=5)
+    analyze.add_argument("--min-history", type=int, default=10)
     migrate = sub.add_parser("migrate", help="Import legacy LassiProno and/or Pronos Engine football data")
     migrate.add_argument("--lassiprono-db", default=None)
     migrate.add_argument("--pronos-engine-db", default=None)
