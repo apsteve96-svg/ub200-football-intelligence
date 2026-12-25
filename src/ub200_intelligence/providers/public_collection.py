@@ -1,7 +1,6 @@
 """License-aware, cached orchestration for free public football datasets."""
 from __future__ import annotations
 
-import json
 from datetime import datetime, timezone
 from typing import Any
 
@@ -82,9 +81,11 @@ def _load_cached_rows(store: Any, match_ids: list[str], provider: str, season: s
                 home_score=row["home_score"], away_score=row["away_score"],
                 home_team_name=row["home_name"], away_team_name=row["away_name"],
             )
+            source_code = row["competition_id"].partition(":")[2]
+            source_file = OPENFOOTBALL_COMPETITIONS.get(source_code, source_code)
             source_url = (
                 f"https://raw.githubusercontent.com/openfootball/football.json/master/"
-                f"{season}/{row['competition_id'].partition(':')[2]}"
+                f"{season}/{source_file}"
             )
             output.append(PublicMatch(match, provider, source_url, raw=None))
     return output

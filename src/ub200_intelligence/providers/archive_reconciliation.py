@@ -74,6 +74,7 @@ def reconcile_openfootball_records(
         "unmatched_team": 0,
         "ambiguous_team": 0,
         "ambiguous_fixture": 0,
+        "date_mismatch": 0,
         "score_conflict": 0,
         "not_finished": 0,
         "competitions": {},
@@ -125,9 +126,24 @@ def reconcile_openfootball_records(
                         and existing["away_team_id"] == away_id
                     ):
                         candidates.append(existing)
+                nearby = []
+                for existing in by_competition[target_competition]:
+                    if (
+                        existing["home_team_id"] == home_id
+                        and existing["away_team_id"] == away_id
+                    ):
+                        try:
+                            existing_day = datetime.fromisoformat(str(existing["kickoff"])).date()
+                        except ValueError:
+                            continue
+                        if abs((existing_day - datetime.fromisoformat(day).date()).days) == 1:
+                            nearby.append(existing)
                 if len(candidates) > 1:
                     report["ambiguous_fixture"] += 1
                     outcome = "ambiguous_fixture"
+                elif not candidates and nearby:
+                    report["date_mismatch"] += 1
+                    outcome = "date_mismatch"
                 elif candidates:
                     existing = candidates[0]
                     old_home, old_away = existing["home_score"], existing["away_score"]
@@ -204,7 +220,7 @@ def reconcile_openfootball_records(
             summary["imported"] += 1
         elif outcome in {"matched_existing_same_score", "filled_existing_result"}:
             summary["matched_existing"] += 1
-        elif outcome in {"unmatched_team", "ambiguous_team", "ambiguous_fixture", "score_conflict", "not_finished"}:
+        elif outcome in {"unmatched_team", "ambiguous_team", "ambiguous_fixture", "date_mismatch", "score_conflict", "not_finished"}:
             summary[outcome] += 1
 
     if imports:
