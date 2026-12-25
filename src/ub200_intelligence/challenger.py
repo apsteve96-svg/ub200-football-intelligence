@@ -140,19 +140,35 @@ def fit_multifactor_challenger(
     home_training: list[tuple[tuple[float, ...], float]] = []
     away_training: list[tuple[tuple[float, ...], float]] = []
     prior: list[AdvancedMatch] = []
-    for target in rows:
-        home_profile = recent_team_profile(
-            prior, team_id=target.home_team_id, before=target.kickoff, limit=limit,
-        )
-        away_profile = recent_team_profile(
-            prior, team_id=target.away_team_id, before=target.kickoff, limit=limit,
-        )
-        home_features = _features(home_profile, away_profile)
-        away_features = _features(away_profile, home_profile)
-        if home_features is not None and away_features is not None:
-            home_training.append((home_features, float(target.home_goals)))
-            away_training.append((away_features, float(target.away_goals)))
-        prior.append(target)
+    cursor = 0
+    while cursor < len(rows):
+        kickoff = rows[cursor].kickoff.astimezone(timezone.utc)
+        end = cursor + 1
+        while (
+            end < len(rows)
+            and rows[end].kickoff.astimezone(timezone.utc) == kickoff
+        ):
+            end += 1
+        group = rows[cursor:end]
+        group_features: list[
+            tuple[AdvancedMatch, tuple[float, ...] | None, tuple[float, ...] | None]
+        ] = []
+        for target in group:
+            home_profile = recent_team_profile(
+                prior, team_id=target.home_team_id, before=target.kickoff, limit=limit,
+            )
+            away_profile = recent_team_profile(
+                prior, team_id=target.away_team_id, before=target.kickoff, limit=limit,
+            )
+            home_features = _features(home_profile, away_profile)
+            away_features = _features(away_profile, home_profile)
+            group_features.append((target, home_features, away_features))
+        for target, home_features, away_features in group_features:
+            if home_features is not None and away_features is not None:
+                home_training.append((home_features, float(target.home_goals)))
+                away_training.append((away_features, float(target.away_goals)))
+        prior.extend(group)
+        cursor = end
 
     if len(home_training) < _MIN_TRAINING_ROWS:
         return None
