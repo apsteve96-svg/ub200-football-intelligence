@@ -186,3 +186,19 @@ def test_team_name_canonicalization_handles_known_exact_club_wrappers():
     assert key("1. FC Köln") == key("FC Cologne")
     assert key("Bayer 04 Leverkusen") == key("Bayer Leverkusen")
     assert key("FC Internazionale Milano") == key("Internazionale")
+
+
+def test_indexed_fixture_matching_respects_kickoff_precision():
+    index = {
+        ("fd:arsenal", "fd:chelsea"): [
+            (datetime(2026, 11, 1, 15, tzinfo=timezone.utc), "fd:match-1")
+        ]
+    }
+    assert MODULE._find_indexed_match(
+        index, "fd:arsenal", "fd:chelsea",
+        datetime(2026, 11, 1, 0, tzinfo=timezone.utc), "date",
+    ) == "fd:match-1"
+    assert MODULE._find_indexed_match(
+        index, "fd:arsenal", "fd:chelsea",
+        datetime(2026, 11, 1, 0, tzinfo=timezone.utc), "minute",
+    ) is None
