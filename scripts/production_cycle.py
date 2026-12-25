@@ -414,7 +414,7 @@ def main() -> int:
             print("RÈGLEMENT — différé : collecte partielle ; aucun match n'est réglé sur une base incomplète.")
 
         now = datetime.now(timezone.utc)
-        model_version = "dixon-coles-multimarket-v1"
+        model_version = "dixon-coles-multimarket-v2-goals-only"
         calibration_by_competition: dict[str, float] = {}
         for calibration_competition in collected_competitions:
             calibration_history = store.load_calibration_history(
@@ -430,6 +430,11 @@ def main() -> int:
                 f"température={calibration_by_competition[calibration_competition]:.2f}"
             )
         engine = FootballAnalysisEngine(min_history=10, min_venue_history=5)
+        print(
+            "FACTEURS PRODUCTION — historique de buts, forme pondérée et avantage du terrain; "
+            "xG, statistiques avancées et agrégats externes désactivés tant que leur gain "
+            "hors échantillon n'est pas confirmé."
+        )
         ready = abstained = 0
         daily_candidates: dict[str, list[tuple[str, object]]] = {}
         odds_enabled = os.getenv("UB200_ENABLE_ODDS_COLLECTION", "true").strip().lower() in {"1", "true", "yes", "on"}
