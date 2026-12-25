@@ -105,3 +105,47 @@ Metricool peut servir à diffuser des résumés UB200 sur des réseaux sociaux s
 ## Vérification alternative Sportmonks
 
 Le contrôle réel du compte a confirmé la couverture de Premier League (league_id 8) et Bundesliga (league_id 82), mais pas La Liga, Serie A ni Ligue 1. Le collecteur interroge une fenêtre de 7 jours passés à 14 jours futurs, récupère les `sidelined` et statistiques de fixtures, puis demande les détails de jusqu'à dix prochaines rencontres pour obtenir joueur, type, catégorie et état de l'indisponibilité. Les réponses sont mises en cache six heures. Les signalements blessures/suspensions sont réellement utilisés pour suspendre les sélections des équipes concernées. Les statistiques de match sont conservées dans `advanced_stats`; elles ne sont pas encore utilisées pour produire des marchés corners/cartons ou modifier les probabilités de buts.
+
+
+## Politique obligatoire de refus des pronostics
+
+Le moteur doit distinguer « analyse statistique calculable » et « sélection de marché publiable ». Un résultat ready=true autorise le calcul de la matrice de scores, mais ne signifie pas qu'un pari ou un pronostic éditorial est autorisé. Chaque famille de marchés est contrôlée séparément par market_ready et market_reasons. En l'absence de preuve de calibration hors échantillon, toutes les familles restent refusées par défaut.
+
+### Refus global du match
+
+Ne pas calculer / publier de probabilités si l'une de ces conditions est vraie :
+
+- le statut du match n'est pas pré-match (scheduled, not_started ou timed) ;
+- un score est déjà renseigné ;
+- une moyenne de buts du championnat manque, n'est pas finie ou sort de l'intervalle 0,2–4,0 but par équipe et par match ;
+- un doublon exact est présent dans l'historique fourni ;
+- une équipe n'a pas au moins 10 matchs historiques globaux ou 5 matchs au lieu concerné ;
+- le dernier match historique connu d'une des équipes date de plus de 365 jours ;
+- le modèle produit une matrice ou des probabilités invalides, une valeur non finie, une intensité de buts hors de son domaine ou une instabilité numérique.
+
+Les matchs futurs ou au même coup d'envoi ne peuvent jamais alimenter l'historique. Les absences de données ne sont jamais remplacées silencieusement par zéro. Une anomalie d'identité, de score, de date ou de source doit être corrigée avant réexécution.
+
+### Refus indépendant par marché
+
+Seuils initiaux conservateurs, à revalider après les premiers rapports par championnat et saison :
+
+- au moins 200 prédictions réellement hors échantillon pour la famille concernée ;
+- ECE recalibré inférieur ou égal à 0,08 ;
+- ECE recalibré ne dépassant pas l'ECE brut de plus de 0,01 ;
+- Brier et Log Loss recalibrés ne dépassant pas leurs valeurs brutes de plus de 0,01 ;
+- toutes les métriques finies, non négatives et issues d'un rapport valide.
+
+Les preuves doivent être spécifiques au marché : 1X2, BTTS, total_goals et asian_handicap. Pour BTTS, couvrir Oui et Non ; pour les totaux, couvrir Over et Under de la ligne annoncée ; pour handicap, couvrir chaque côté et chaque ligne annoncée. Le rapport agrégé fourni au moteur doit utiliser le pire ECE des sélections correspondantes, et un effectif hors échantillon réel (pas la somme artificielle de marchés complémentaires portant sur les mêmes matchs). Un rapport d'un autre championnat ou d'une autre saison ne vaut pas automatiquement pour la compétition cible.
+
+Les seuils 200 / 0,08 / 0,01 sont des garde-fous de départ, pas une preuve mathématique universelle de fiabilité. Les marchés sont refusés si les intervalles de fiabilité révèlent une forte instabilité, si le rapport est périmé, ou si la distribution du championnat/saison cible diffère fortement de l'échantillon de validation.
+
+### Limites de lignes et cotes
+
+- Le backtest actuel des handicaps couvre les lignes binaires ±1,5 but. Il ne valide pas les handicaps asiatiques entiers ou quart de but et leurs remboursements.
+- Un marché non évalué, une ligne différente ou une règle de règlement non modélisée doit être refusé.
+- Sans cote bookmaker capturée avant le coup d'envoi, le système peut afficher une probabilité de modèle si la famille est autorisée, mais doit refuser toute affirmation de valeur, de rendement ou de rentabilité.
+- Une cote manquante, périmée, prise après le coup d'envoi ou associée à un mauvais match/marché ne peut pas être utilisée.
+
+### Motifs de refus et comportement utilisateur
+
+Ne jamais remplacer un refus par une sélection moins fiable pour remplir une grille. Conserver les codes de motifs, les effectifs, le championnat, la saison, l'heure de calcul, la version du modèle et la version du rapport de calibration. Le message utilisateur doit être « Pronostic refusé — données/calibration insuffisantes » suivi du motif compréhensible. Un refus est un résultat valide du système.
