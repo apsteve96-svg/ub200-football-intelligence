@@ -10,6 +10,7 @@ from dataclasses import asdict, dataclass
 from math import log
 from typing import Iterable
 
+from .advanced_features import AdvancedMatch
 from .domain import Match
 from .engine import FootballAnalysisEngine
 from .features import HistoricalMatch
@@ -42,6 +43,7 @@ def rolling_backtest(
     min_training_matches: int = 30,
     min_history: int = 10,
     min_venue_history: int = 5,
+    advanced_matches: Iterable[AdvancedMatch] = (),
 ) -> BacktestReport:
     """Evaluate each finished match using only earlier finished matches."""
     if min_training_matches < 1:
@@ -58,6 +60,7 @@ def rolling_backtest(
         min_history=min_history, min_venue_history=min_venue_history
     )
     train: list[HistoricalMatch] = []
+    advanced_rows = tuple(advanced_matches)
     cursor = 0
     for target in rows:
         while cursor < len(rows) and rows[cursor].kickoff < target.kickoff:
@@ -82,6 +85,7 @@ def rolling_backtest(
             fixture, train,
             league_home_goals=league_home,
             league_away_goals=league_away,
+            advanced_matches=list(advanced_rows),
         )
         if not result.ready or result.probabilities is None:
             abstained += 1
