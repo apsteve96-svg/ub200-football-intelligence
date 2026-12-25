@@ -6,36 +6,39 @@ Branche de production actuelle : `main`
 
 ## Décision
 
-La phase 1 ne doit pas être déclarée « en production réelle » à ce stade. Le socle de calcul, les dérivations multi-marchés, l'import historique et les garde-fous sont présents, mais le chemin d'exécution production ne transmet pas encore les preuves de calibration par marché au moteur. L'activation générale serait donc dangereuse et, dans l'état observé, les marchés sont refusés par les garde-fous.
+La phase 1 n'est pas encore déclarable « en production réelle complète ». Le raccordement de calibration par sélection est maintenant implémenté sur la branche de travail : le cycle construit des preuves chronologiques à partir des prédictions sauvegardées avant match et des résultats terminés, puis les transmet au moteur. Les tests et le nouveau backtest multi-facteurs doivent encore terminer sur le dernier commit. Tant qu'une sélection ne dispose pas d'au moins 200 prédictions de validation hors échantillon après 100 observations de calibration, elle reste refusée.
 
 Aucune modification de `main`, aucun merge et aucune publication de pronostics n'ont été effectués pendant cet audit.
 
 ## État technique vérifié
 
-- La branche de travail est à `f674fc04cf06386539b6719922cfe2d08dbeac1a`.
+- La branche de travail évolue sur `feat/multifactor-prediction-v2` ; le dernier commit observé pendant les corrections est `3f42213b9ccde0527e7b9750e2933752bd4ac692`.
 - La branche `main` reste à `a735f2a5057b1b47fd8e255596f01e7809682137`.
 - La CI Python de la branche de travail a réussi au commit de code `f490d691125c2e6495d6f71f54a48b1686523312` : compilation, Ruff et pytest.
 - Le workflow de backtest avancé 11footy a réussi : [run 51810389659](https://github.com/apsteve96-svg/ub200-football-intelligence/actions/runs/51810389659). L'artefact contient les rapports complets.
-- Le challenger multifactoriel (xG + tirs + tirs cadrés + autres facteurs combinés) n'a comparé aucun match : 0 prédiction et 0 fixture appariée. Il est donc **non évalué**, pas battu ni validé.
+- Le challenger combiné précédent n'a comparé aucun match parce qu'il exigeait la couverture complète de tous les facteurs simultanément. Le code a été étendu à des ablations isolées (xG, tirs, tirs cadrés, grosses occasions, corners, fautes, cartons et attaques dangereuses), avec calcul optimisé des profils chronologiques. Le nouveau run doit confirmer la couverture réelle ; aucune performance n'est présumée.
 - xG passe le test rolling-origin (4 648 prédictions couvertes ; amélioration pondérée Brier +0,00286 et Log Loss +0,00387), mais échoue au garde-fou du holdout dernière saison : 383 prédictions couvertes, amélioration pondérée positive (Brier +0,00196 ; Log Loss +0,00275), mais une régression par compétition est présente en Bundesliga. Le statut final est `not_promoted`. xG reste désactivé en production.
 - Le backtest historique des cinq ligues (4 918 matchs) montre des améliorations agrégées par rapport aux baselines simples pour 1X2, Over 2.5, BTTS Oui, Home -1.5 et Away -1.5. Ce constat n'autorise pas toutes les lignes ni toutes les compétitions : le holdout récent contient aussi une régression Over 2.5 en Serie A. Les preuves de calibration et les règles d'abstention restent obligatoires par marché et ligne.
 - Le dernier contrôle réel de production sur `main` a échoué sur l'authentification API-Football. Dans le même contrôle, football-data.org a été validé ; FootballData.io, Sportmonks, le catalogue soccer de The Odds API et Gemini ont répondu. L'accès au catalogue Odds ne prouve pas la disponibilité des cotes pour chaque ligue, marché ou bookmaker.
 - La documentation historique signale des problèmes antérieurs de token Telegram. Un envoi réel ne doit pas être considéré comme validé tant que le smoke test ne confirme pas le bot, le canal et les droits d'administration.
 
-## Blocage prioritaire : calibration en production
+## Calibration de production : raccordement implémenté, seuils encore bloquants
 
-`FootballAnalysisEngine.analyze()` construit `market_ready` à partir de `calibration_evidence`. Si ce paramètre est absent, les preuves sont vides et les familles de marchés sont refusées.
+`SQLiteStore.load_market_calibration_evidence()` reconstruit les probabilités des marchés à partir des taux de buts et des probabilités enregistrées. Il exclut toute prédiction générée après le coup d'envoi, tout match cible/futur et toute donnée dont le résultat n'était pas disponible avant la rencontre cible.
 
-Le cycle `scripts/production_cycle.py` appelle actuellement `engine.analyze()` sans `calibration_evidence`. Il ne raccorde donc pas encore au moteur les preuves de calibration marché nécessaires. Le cycle peut calculer la matrice de scores et dériver les marchés, mais la présence de ces calculs n'autorise pas leur publication.
+Pour chaque sélection exacte (ex. `total_goals|Over 2.5`, `BTTS|Oui`, `asian_handicap|1 -0.5`, combinaison ou buts d'équipe), la température binaire est ajustée sur les seules observations antérieures, par blocs chronologiques, puis évaluée sur les blocs suivants. Le 1X2 utilise son calibrage multiclasses propre. Les mesures incluent Brier, Log Loss et ECE avant/après recalibration.
 
-Correction requise avant toute activation :
-1. Construire les cohortes historiques par compétition, version de modèle, famille, ligne et sélection.
-2. Ne prendre que des prédictions horodatées avant le coup d'envoi et des résultats terminés ensuite.
-3. Appliquer une validation chronologique stricte, sans réutiliser le match cible.
-4. Calculer effectif, Brier, Log Loss, ECE brut et recalibré, fraîcheur et couverture.
-5. Transmettre au moteur les preuves calculées à partir des seules données admissibles.
-6. Ajouter des tests d'intégration prouvant qu'un marché sans preuves reste bloqué et qu'un marché validé devient éligible.
-7. Refuser une sélection si sa ligne exacte n'est pas couverte par la validation.
+Le cycle `scripts/production_cycle.py` transmet maintenant ces rapports au moteur et applique la température propre à chaque sélection avant le filtre de publication. Les preuves d'une famille ne peuvent pas ouvrir toutes ses lignes : le contrôle porte sur le couple marché/sélection exact.
+
+Seuils conservateurs actuels :
+- 100 observations antérieures réservées à l'ajustement de la température ;
+- au moins 200 observations OOS pour autoriser la sélection ;
+- ECE recalibré au plus égal à 0,08 ;
+- pas de dégradation supérieure à 0,01 sur ECE, Brier ou Log Loss ;
+- même compétition, données strictement antérieures et preuve de fraîcheur inférieure à 30 jours ;
+- la disponibilité de cote bookmaker est séparée de l'autorisation statistique.
+
+Conséquence : le code est raccordé, mais les marchés restent bloqués tant que la base de production n'a pas accumulé assez de prédictions historiques admissibles. Le changement de version du modèle signifie qu'on ne recycle pas les anciennes prédictions d'un modèle différent pour gonfler artificiellement les échantillons.
 
 ## Couverture des marchés
 
@@ -52,13 +55,14 @@ Correction requise avant toute activation :
 | Corners/cartons | Pas de modèle de marché de production | Données pré-match et backtest propres requis | Désactivés |
 | Joueurs, mi-temps, tirs et autres props | Pas de modèle complet de production | Données et règlement dédiés requis | Désactivés |
 
-La présence d'une probabilité dérivée n'est pas une preuve de calibration. Les marchés non évalués doivent rester absents des sélections publiables.
+La présence d'une probabilité dérivée n'est pas une preuve de calibration. Les marchés non évalués doivent rester absents des sélections publiables. Les lignes entières/quarts nécessitant push ou demi-règlement ne sont pas générées.
 
 ## Facteurs statistiques
 
 - Production actuelle : historique des buts, forme pondérée et avantage du terrain.
 - xG/xGA : rolling-origin positif mais holdout récent avec régression Bundesliga ; non promu.
-- Tirs, tirs cadrés, grosses occasions, corners, fautes et cartons : importés pour analyse, mais non autorisés à modifier les probabilités sans ablation indépendante. Le challenger combiné n'a apparié aucun match.
+- Tirs, tirs cadrés, grosses occasions, corners, fautes, cartons et attaques dangereuses : les ablations isolées sont maintenant implémentées ; aucun facteur ne sera activé avant résultats rolling + holdout et revue.
+- Les archives 11footy restent sous CC BY-NC 4.0 : elles servent à la recherche non commerciale uniquement et ne constituent pas une source autorisée pour un déploiement commercial.
 - Les données 11footy sont sous licence CC BY-NC 4.0 : ne pas les intégrer à une exploitation commerciale sans autorisation/licence appropriée.
 
 ## Fournisseurs et exploitation
@@ -76,13 +80,14 @@ La présence d'une probabilité dérivée n'est pas une preuve de calibration. L
 Les workflows `production-cycle.yml` et `production-smoke.yml` sont déclenchés sur `main` (ou manuellement). Ils ne déploient pas automatiquement la branche de fonctionnalité. Les secrets GitHub ne peuvent pas être lus par l'audit ; leur présence et leur validité doivent être établies par des smoke tests sans afficher leurs valeurs.
 
 La mise en production exige donc :
-1. corriger le zéro appariement du challenger et refaire ses ablations ;
-2. raccorder la calibration live et les preuves par marché ;
-3. valider le cycle complet en mode sans publication ;
-4. valider les fournisseurs et la collecte de cotes réelles ;
-5. vérifier le règlement idempotent de chaque marché ;
-6. vérifier Telegram en lecture seule puis autoriser un test de publication contrôlé ;
-7. obtenir une validation explicite avant merge vers `main`.
+1. terminer la CI et le backtest rolling/holdout sur le dernier commit ;
+2. vérifier que les facteurs isolés ont une cohorte appariée suffisante et ne régressent pas ;
+3. laisser le cycle accumuler les historiques de prédictions nécessaires aux seuils de calibration par sélection ;
+4. valider le cycle complet en mode sans publication ;
+5. valider les fournisseurs, la couverture réelle des cotes et les quotas ;
+6. vérifier le règlement idempotent de chaque marché ;
+7. vérifier Telegram en lecture seule puis autoriser un test de publication contrôlé ;
+8. obtenir une validation explicite avant merge vers `main`.
 
 ## Critères de sortie
 
