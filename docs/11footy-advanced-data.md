@@ -175,3 +175,12 @@ current production probability engine still uses historical goals and its guarde
 blend; the other advanced statistics are profiled and coverage-accounted but are not yet
 inputs to production probabilities. They must first pass a separate chronological
 challenger evaluation and an untouched later holdout.
+
+
+The chronological backtest now reports how many evaluated fixtures had at least five
+observed recent matches for **both teams** for each candidate feature family:
+shots, shots on target, big chances, corners, fouls and yellow-card coverage. These
+are availability diagnostics only; they do not mean those features have influenced
+the probabilities. Coverage is counted on the same evaluated fixture cohort and is
+kept separate from the xG coverage count. This makes it possible to decide which
+features have enough real historical support before fitting any challenger weights.
