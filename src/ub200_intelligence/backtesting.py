@@ -10,7 +10,7 @@ from dataclasses import asdict, dataclass
 from math import log
 from typing import Iterable
 
-from .advanced_features import AdvancedMatch
+from .advanced_features import AdvancedMatch, recent_team_profile
 from .domain import Match
 from .engine import FootballAnalysisEngine
 from .features import HistoricalMatch
@@ -34,6 +34,9 @@ class BacktestReport:
     base_model_brier_1x2: float | None
     base_model_log_loss_1x2: float | None
     advanced_log_loss_improvement: float | None
+    advanced_brier_improvement: float | None
+    advanced_coverage_predictions: int
+    advanced_coverage_rate: float | None
 
     def to_dict(self) -> dict[str, object]:
         return asdict(self)
@@ -59,6 +62,7 @@ def rolling_backtest(
     brier_1x2 = logloss_1x2 = brier_over = logloss_over = confidence = 0.0
     baseline_brier = baseline_logloss = 0.0
     base_model_brier = base_model_logloss = 0.0
+    advanced_coverage_predictions = 0
     baseline_correct = 0
     engine = FootballAnalysisEngine(
         min_history=min_history, min_venue_history=min_venue_history
@@ -85,6 +89,16 @@ def rolling_backtest(
             home_score=target.home_goals,
             away_score=target.away_goals,
         )
+        home_advanced_profile = recent_team_profile(
+            advanced_rows, team_id=fixture.home_team_id, before=fixture.kickoff,
+            limit=10,
+        )
+        away_advanced_profile = recent_team_profile(
+            advanced_rows, team_id=fixture.away_team_id, before=fixture.kickoff,
+            limit=10,
+        )
+        if home_advanced_profile.xg_matches >= 5 and away_advanced_profile.xg_matches >= 5:
+            advanced_coverage_predictions += 1
         base_result = engine.analyze(
             fixture, train,
             league_home_goals=league_home,
@@ -149,7 +163,7 @@ def rolling_backtest(
     if not evaluated:
         return BacktestReport(
             competition_id, 0, abstained, None, None, None, None, None, None,
-            None, None, None, None, None, None, None
+            None, None, None, None, None, None, None, None, 0, None
         )
     return BacktestReport(
         competition_id=competition_id,
@@ -168,4 +182,7 @@ def rolling_backtest(
         base_model_brier_1x2=base_model_brier / evaluated,
         base_model_log_loss_1x2=base_model_logloss / evaluated,
         advanced_log_loss_improvement=(base_model_logloss - logloss_1x2) / evaluated,
+        advanced_brier_improvement=(base_model_brier - brier_1x2) / evaluated,
+        advanced_coverage_predictions=advanced_coverage_predictions,
+        advanced_coverage_rate=advanced_coverage_predictions / evaluated,
     )
