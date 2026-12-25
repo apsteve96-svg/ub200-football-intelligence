@@ -211,8 +211,9 @@ def test_binary_market_calibration_covers_totals_btts_and_handicaps():
         _history(190), competition_id="league-a", min_training_matches=30
     )
     expected_markets = {
-        "over_2_5", "under_2_5", "btts_yes",
-        "home_win_by_2_plus", "away_win_by_2_plus",
+        "over_2_5", "under_2_5", "btts_yes", "btts_no",
+        "home_minus_1_5", "home_plus_1_5",
+        "away_minus_1_5", "away_plus_1_5",
     }
     assert set(report.binary_market_calibration) == expected_markets
     for market, metrics in report.binary_market_calibration.items():
@@ -238,6 +239,15 @@ def test_binary_market_calibration_covers_totals_btts_and_handicaps():
     assert under["raw_ece"] == pytest.approx(over["raw_ece"])
     assert under["calibrated_brier"] == pytest.approx(over["calibrated_brier"])
     assert under["calibrated_log_loss"] == pytest.approx(over["calibrated_log_loss"])
+    btts_yes = report.binary_market_calibration["btts_yes"]
+    btts_no = report.binary_market_calibration["btts_no"]
+    assert btts_no["raw_brier"] == pytest.approx(btts_yes["raw_brier"])
+    assert btts_no["raw_log_loss"] == pytest.approx(btts_yes["raw_log_loss"])
+    assert btts_no["raw_ece"] == pytest.approx(btts_yes["raw_ece"])
+    home_minus = report.binary_market_calibration["home_minus_1_5"]
+    away_plus = report.binary_market_calibration["away_plus_1_5"]
+    assert away_plus["raw_brier"] == pytest.approx(home_minus["raw_brier"])
+    assert away_plus["raw_log_loss"] == pytest.approx(home_minus["raw_log_loss"])
 
 
 def test_binary_temperature_scaling_is_valid_and_symmetric():
