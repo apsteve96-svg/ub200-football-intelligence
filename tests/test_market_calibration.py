@@ -190,3 +190,7 @@ def test_storage_builds_strict_rolling_oos_evidence_per_selection(tmp_path):
     assert evidence["asian_handicap|1 -0.5"]["sample_size"] == 250
     assert evidence["combo|1 + Over 1.5"]["sample_size"] == 250
     assert evidence["1X2"]["calibration_scope"] == "rolling_competition_pre_match_oos"
+    assert len(store.load_calibration_history(
+        "model-v1", competition_id="PL",
+        before=datetime(2026, 12, 26, tzinfo=timezone.utc), limit=500,
+    )) == 350
