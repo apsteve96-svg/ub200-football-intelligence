@@ -117,7 +117,8 @@ def fit_multifactor_challenger(
         raise ValueError("home and away teams must differ")
     cutoff = before.astimezone(timezone.utc)
     rows = sorted(
-        (row for row in history if row.competition_id == competition_id\n         and row.kickoff.astimezone(timezone.utc) < cutoff),
+        (row for row in history if row.competition_id == competition_id
+         and row.kickoff.astimezone(timezone.utc) < cutoff),
         key=lambda row: row.kickoff,
     )
     home_training: list[tuple[tuple[float, ...], float]] = []
