@@ -1,7 +1,7 @@
 """Leakage-safe temperature calibration for 1X2 probabilities."""
 from __future__ import annotations
 
-from math import isfinite, log
+from math import exp, isfinite, log
 from typing import Iterable
 
 
@@ -62,8 +62,8 @@ def binary_temperature_scale(probability: float, temperature: float) -> float:
     logit = log(clipped / (1.0 - clipped))
     scaled_logit = logit / temperature
     if scaled_logit >= 0:
-        return 1.0 / (1.0 + __import__("math").exp(-scaled_logit))
-    exp_value = __import__("math").exp(scaled_logit)
+        return 1.0 / (1.0 + exp(-scaled_logit))
+    exp_value = exp(scaled_logit)
     return exp_value / (1.0 + exp_value)
 
 
