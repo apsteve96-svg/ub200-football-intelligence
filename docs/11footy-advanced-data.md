@@ -158,3 +158,20 @@ guarantee of future performance or betting profit. The same historical archive w
 for the raw and calibrated comparison; a separate later live holdout should continue to
 be monitored. No ROI is inferred without timestamped pre-kickoff odds.
 
+
+
+## Per-metric coverage accounting
+
+Every advanced team profile exposes an independent observation count for xG, shots,
+shots on target, big chances, corners, fouls, yellow cards, red cards and dangerous
+attacks. These counts represent observed team-match values in the profile window; a
+missing provider field is never counted as zero. `corners_coverage` is stricter:
+it counts only matches where both the team's corners and the opponent's corners are
+present, because an attack-versus-defence comparison needs both sides.
+
+Coverage must be checked separately for each feature before that feature is admitted to
+a model. A high shots sample does not imply a high big-chances or cards sample. The
+current production probability engine still uses historical goals and its guarded xG
+blend; the other advanced statistics are profiled and coverage-accounted but are not yet
+inputs to production probabilities. They must first pass a separate chronological
+challenger evaluation and an untouched later holdout.
