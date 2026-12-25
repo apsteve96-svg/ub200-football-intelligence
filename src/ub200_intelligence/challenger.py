@@ -1,0 +1,168 @@
+"""Experimental leakage-safe multifactor expected-goals challenger.
+
+This model is deliberately separate from production. It learns coefficients from
+completed advanced-stat matches strictly before the prediction cutoff. Training
+rows with incomplete feature coverage are excluded rather than zero-imputed.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from typing import Iterable
+
+from .advanced_features import AdvancedMatch, TeamProfile, recent_team_profile
+
+
+# Fixed scale factors keep the ridge system numerically well-conditioned.
+_SCALES = (2.0, 2.0, 15.0, 6.0, 3.0, 6.0)
+_MIN_COVERAGE = 5
+_MIN_TRAINING_ROWS = 30
+_RIDGE = 0.25
+
+
+@dataclass(frozen=True, slots=True)
+class ChallengerPrediction:
+    expected_goals_home: float
+    expected_goals_away: float
+    training_rows: int
+    home_feature_coverage: int
+    away_feature_coverage: int
+
+
+def _features(own: TeamProfile, opponent: TeamProfile) -> tuple[float, ...] | None:
+    values = (
+        own.xg_per_match,
+        opponent.xga_per_match,
+        own.shots_per_match,
+        own.shots_on_target_per_match,
+        own.big_chances_per_match,
+        own.corners_for_per_match,
+    )
+    coverage = (
+        own.xg_coverage,
+        opponent.xg_coverage,
+        own.shots_coverage,
+        own.shots_on_target_coverage,
+        own.big_chances_coverage,
+        own.corners_coverage,
+    )
+    if any(value is None for value in values):
+        return None
+    if any(count < _MIN_COVERAGE for count in coverage):
+        return None
+    return (1.0, *(float(value) / scale for value, scale in zip(values, _SCALES)))
+
+
+def _solve(matrix: list[list[float]], vector: list[float]) -> list[float]:
+    """Solve a small positive-definite linear system by pivoted elimination."""
+    n = len(vector)
+    rows = [list(matrix[i]) + [vector[i]] for i in range(n)]
+    for column in range(n):
+        pivot = max(range(column, n), key=lambda row: abs(rows[row][column]))
+        if abs(rows[pivot][column]) < 1e-12:
+            raise ValueError("multifactor training matrix is singular")
+        rows[column], rows[pivot] = rows[pivot], rows[column]
+        divisor = rows[column][column]
+        rows[column] = [value / divisor for value in rows[column]]
+        for row in range(n):
+            if row == column:
+                continue
+            factor = rows[row][column]
+            if factor:
+                rows[row] = [
+                    value - factor * pivot_value
+                    for value, pivot_value in zip(rows[row], rows[column])
+                ]
+    return [rows[i][-1] for i in range(n)]
+
+
+def _fit(rows: list[tuple[tuple[float, ...], float]]) -> tuple[float, ...]:
+    width = len(rows[0][0])
+    gram = [[0.0] * width for _ in range(width)]
+    target = [0.0] * width
+    for features, outcome in rows:
+        for i, left in enumerate(features):
+            target[i] += left * outcome
+            for j, right in enumerate(features):
+                gram[i][j] += left * right
+    # Do not penalize the intercept.
+    for index in range(1, width):
+        gram[index][index] += _RIDGE
+    return tuple(_solve(gram, target))
+
+
+def _predict(coefficients: tuple[float, ...], features: tuple[float, ...]) -> float:
+    value = sum(weight * feature for weight, feature in zip(coefficients, features))
+    return min(4.5, max(0.15, value))
+
+
+def fit_multifactor_challenger(
+    history: Iterable[AdvancedMatch],
+    *,
+    home_team_id: str,
+    away_team_id: str,
+    before: datetime,
+    limit: int = 10,
+) -> ChallengerPrediction | None:
+    """Fit on earlier advanced matches and predict one fixture; return None if sparse.
+
+    Every training match is itself featurized from matches before its kickoff.
+    The target fixture and all same-time/future rows are excluded. The same
+    complete-feature gate applies to training and target profiles.
+    """
+    if before.tzinfo is None or before.utcoffset() is None:
+        raise ValueError("before must be timezone-aware")
+    if home_team_id == away_team_id:
+        raise ValueError("home and away teams must differ")
+    cutoff = before.astimezone(timezone.utc)
+    rows = sorted(
+        (row for row in history if row.kickoff.astimezone(timezone.utc) < cutoff),
+        key=lambda row: row.kickoff,
+    )
+    home_training: list[tuple[tuple[float, ...], float]] = []
+    away_training: list[tuple[tuple[float, ...], float]] = []
+    prior: list[AdvancedMatch] = []
+    for target in rows:
+        home_profile = recent_team_profile(
+            prior, team_id=target.home_team_id, before=target.kickoff, limit=limit,
+        )
+        away_profile = recent_team_profile(
+            prior, team_id=target.away_team_id, before=target.kickoff, limit=limit,
+        )
+        home_features = _features(home_profile, away_profile)
+        away_features = _features(away_profile, home_profile)
+        if home_features is not None and away_features is not None:
+            home_training.append((home_features, float(target.home_goals)))
+            away_training.append((away_features, float(target.away_goals)))
+        prior.append(target)
+
+    if len(home_training) < _MIN_TRAINING_ROWS:
+        return None
+
+    home_coefficients = _fit(home_training)
+    away_coefficients = _fit(away_training)
+    home_profile = recent_team_profile(
+        rows, team_id=home_team_id, before=cutoff, limit=limit,
+    )
+    away_profile = recent_team_profile(
+        rows, team_id=away_team_id, before=cutoff, limit=limit,
+    )
+    home_features = _features(home_profile, away_profile)
+    away_features = _features(away_profile, home_profile)
+    if home_features is None or away_features is None:
+        return None
+    return ChallengerPrediction(
+        expected_goals_home=_predict(home_coefficients, home_features),
+        expected_goals_away=_predict(away_coefficients, away_features),
+        training_rows=len(home_training),
+        home_feature_coverage=min(
+            home_profile.xg_coverage, away_profile.xg_coverage,
+            home_profile.shots_coverage, home_profile.shots_on_target_coverage,
+            home_profile.big_chances_coverage, home_profile.corners_coverage,
+        ),
+        away_feature_coverage=min(
+            away_profile.xg_coverage, home_profile.xg_coverage,
+            away_profile.shots_coverage, away_profile.shots_on_target_coverage,
+            away_profile.big_chances_coverage, away_profile.corners_coverage,
+        ),
+    )
