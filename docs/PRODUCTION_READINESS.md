@@ -149,3 +149,10 @@ Les seuils 200 / 0,08 / 0,01 sont des garde-fous de départ, pas une preuve math
 ### Motifs de refus et comportement utilisateur
 
 Ne jamais remplacer un refus par une sélection moins fiable pour remplir une grille. Conserver les codes de motifs, les effectifs, le championnat, la saison, l'heure de calcul, la version du modèle et la version du rapport de calibration. Le message utilisateur doit être « Pronostic refusé — données/calibration insuffisantes » suivi du motif compréhensible. Un refus est un résultat valide du système.
+
+
+## Production factor admission policy
+
+The production engine uses the goals-history model only. Experimental xG blending and external season-stat blending are disabled by default through explicit engine flags; the production cycle does not pass advanced statistics into the live predictor. Shots, shots on target, big chances, corners, fouls, cards, dangerous attacks and goal timing remain outside production probabilities.
+
+No advanced factor is promoted from coverage or a combined model score alone. Each feature family must win a paired, chronological, same-fixture ablation on Brier and Log Loss, with adequate coverage across multiple competitions and no material league regressions, followed by a later untouched chronological holdout. The workflow records promotion eligibility but never switches a production factor on automatically. The current xG candidate has not yet met a verified promotion decision in this change; it remains disabled.
