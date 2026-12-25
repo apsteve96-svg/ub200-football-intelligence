@@ -99,8 +99,15 @@ def test_backfill_withholds_every_fixture_at_the_same_kickoff(tmp_path):
         status="finished", home_score=2, away_score=1,
         home_team_name="Charlie", away_team_name="Delta",
     )
+    target_c = Match(
+        "same-c", "PL", "Alpha", "Charlie",
+        shared_kickoff + timedelta(hours=1),
+        status="finished", home_score=1, away_score=2,
+        home_team_name="Alpha", away_team_name="Charlie",
+    )
     before = shared_kickoff + timedelta(days=1)
     second_predictions = []
+    third_predictions = []
 
     for run_index, first_score in enumerate(((0, 0), (4, 0))):
         store = SQLiteStore(tmp_path / f"same-kickoff-{run_index}.sqlite")
@@ -111,7 +118,7 @@ def test_backfill_withholds_every_fixture_at_the_same_kickoff(tmp_path):
             home_team_name=target_a.home_team_name,
             away_team_name=target_a.away_team_name,
         )
-        store.upsert_matches([*history, altered_a, target_b])
+        store.upsert_matches([*history, altered_a, target_b, target_c])
         assert backfill_walk_forward_predictions(
             store, ["PL"], model_version="same-kickoff-v1", before=before,
         ) > 0
@@ -121,11 +128,23 @@ def test_backfill_withholds_every_fixture_at_the_same_kickoff(tmp_path):
                    FROM model_predictions
                    WHERE match_id='same-b' AND model_version='same-kickoff-v1'"""
             ).fetchone()
+            later_row = con.execute(
+                """SELECT expected_home_goals,expected_away_goals,probabilities_json
+                   FROM model_predictions
+                   WHERE match_id='same-c' AND model_version='same-kickoff-v1'"""
+            ).fetchone()
         assert row is not None
+        assert later_row is not None
         second_predictions.append((
             row["expected_home_goals"],
             row["expected_away_goals"],
             row["probabilities_json"],
         ))
+        third_predictions.append((
+            later_row["expected_home_goals"],
+            later_row["expected_away_goals"],
+            later_row["probabilities_json"],
+        ))
 
     assert second_predictions[0] == second_predictions[1]
+    assert third_predictions[0] == third_predictions[1]
