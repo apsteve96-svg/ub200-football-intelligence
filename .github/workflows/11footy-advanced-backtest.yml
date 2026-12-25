@@ -10,6 +10,8 @@ on:
       - "scripts/validate_11footy_backtest.py"
       - "src/ub200_intelligence/challenger.py"
       - "src/ub200_intelligence/challenger_backtest.py"
+      - "tests/test_challenger.py"
+      - "docs/11footy-advanced-data.md"
   workflow_dispatch:
     inputs:
       release_tag:
