@@ -174,9 +174,8 @@ def rolling_goal_rate_backtest(
                 home_team_id=target.home_team_id,
                 away_team_id=target.away_team_id,
                 kickoff=target.kickoff,
-                status="finished",
-                home_score=target.home_goals,
-                away_score=target.away_goals,
+                # Target result is withheld from the pre-match engine call.
+                status="scheduled",
             )
             league_home = sum(row.home_goals for row in train) / len(train)
             league_away = sum(row.away_goals for row in train) / len(train)
