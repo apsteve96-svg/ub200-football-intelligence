@@ -83,3 +83,10 @@ test. Any weight selection or calibration fit must use a chronologically earlier
 development window, with a later untouched holdout for the final comparison. No ROI
 claim is valid without timestamped pre-kickoff odds and realistic execution assumptions.
 
+A separate calibration challenger is evaluated in the backtest. It uses scalar temperature
+scaling fitted only on the preceding 100–250 prequential predictions, refreshes the fit
+every 25 evaluated matches, and never uses the target match outcome. Its metrics are
+reported beside the raw model. This calibration remains an evaluation-only challenger:
+the production prediction engine is not changed unless the later chronological results
+show a repeatable improvement in log loss, Brier score, and calibration.
+
