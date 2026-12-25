@@ -79,6 +79,14 @@ class TeamProfile:
     xg_per_match: float | None
     xga_per_match: float | None
     xg_coverage: int
+    shots_coverage: int
+    shots_on_target_coverage: int
+    big_chances_coverage: int
+    corners_coverage: int
+    fouls_coverage: int
+    yellow_cards_coverage: int
+    red_cards_coverage: int
+    dangerous_attacks_coverage: int
     shots_per_match: float | None
     shots_on_target_per_match: float | None
     big_chances_per_match: float | None
@@ -158,6 +166,7 @@ def recent_team_profile(
     chances: list[int] = []
     corners_for: list[int] = []
     corners_against: list[int] = []
+    corners_coverage = 0
     fouls: list[int] = []
     yellows: list[int] = []
     reds: list[int] = []
@@ -194,8 +203,14 @@ def recent_team_profile(
         add_if_present(shots, f"{prefix}_shots")
         add_if_present(sot, f"{prefix}_shots_on_target")
         add_if_present(chances, f"{prefix}_big_chances")
-        add_if_present(corners_for, f"{prefix}_corners")
-        add_if_present(corners_against, f"{opponent}_corners")
+        own_corners = getattr(match, f"{prefix}_corners")
+        opponent_corners = getattr(match, f"{opponent}_corners")
+        if own_corners is not None:
+            corners_for.append(own_corners)
+        if opponent_corners is not None:
+            corners_against.append(opponent_corners)
+        if own_corners is not None and opponent_corners is not None:
+            corners_coverage += 1
         add_if_present(fouls, f"{prefix}_fouls")
         add_if_present(yellows, f"{prefix}_yellow_cards")
         add_if_present(reds, f"{prefix}_red_cards")
@@ -223,6 +238,14 @@ def recent_team_profile(
         # Count only matches with both teams' xG observed; independent partial
         # counts can otherwise overstate the number of fully covered matches.
         xg_coverage=paired_xg_coverage,
+        shots_coverage=len(shots),
+        shots_on_target_coverage=len(sot),
+        big_chances_coverage=len(chances),
+        corners_coverage=corners_coverage,
+        fouls_coverage=len(fouls),
+        yellow_cards_coverage=len(yellows),
+        red_cards_coverage=len(reds),
+        dangerous_attacks_coverage=len(dangerous),
         shots_per_match=_average(shots), shots_on_target_per_match=_average(sot),
         big_chances_per_match=_average(chances),
         corners_for_per_match=_average(corners_for),
