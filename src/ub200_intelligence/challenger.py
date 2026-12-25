@@ -29,28 +29,62 @@ class ChallengerPrediction:
     away_feature_coverage: int
 
 
-def _features(own: TeamProfile, opponent: TeamProfile) -> tuple[float, ...] | None:
-    values = (
-        own.xg_per_match,
-        opponent.xga_per_match,
-        own.shots_per_match,
-        own.shots_on_target_per_match,
-        own.big_chances_per_match,
-        own.corners_for_per_match,
+_FACTOR_FEATURES = {
+    "xg": (("xg_per_match", "xga_per_match"), ("xg_coverage", "xg_coverage"), (2.0, 2.0)),
+    "shots": (("shots_per_match", "shots_per_match"), ("shots_coverage", "shots_coverage"), (15.0, 15.0)),
+    "shots_on_target": (("shots_on_target_per_match", "shots_on_target_per_match"), ("shots_on_target_coverage", "shots_on_target_coverage"), (6.0, 6.0)),
+    "big_chances": (("big_chances_per_match", "big_chances_per_match"), ("big_chances_coverage", "big_chances_coverage"), (3.0, 3.0)),
+    "corners": (("corners_for_per_match", "corners_for_per_match"), ("corners_coverage", "corners_coverage"), (6.0, 6.0)),
+    "fouls": (("fouls_per_match", "fouls_per_match"), ("fouls_coverage", "fouls_coverage"), (15.0, 15.0)),
+    "cards": (("yellow_cards_per_match", "yellow_cards_per_match"), ("yellow_cards_coverage", "yellow_cards_coverage"), (3.0, 3.0)),
+    "dangerous_attacks": (("dangerous_attacks_per_match", "dangerous_attacks_per_match"), ("dangerous_attacks_coverage", "dangerous_attacks_coverage"), (50.0, 50.0)),
+}
+
+
+def _factor_spec(factor: str):
+    if factor == "combined":
+        return (
+            ("xg_per_match", "xga_per_match", "shots_per_match",
+             "shots_on_target_per_match", "big_chances_per_match",
+             "corners_for_per_match"),
+            ("xg_coverage", "xg_coverage", "shots_coverage",
+             "shots_on_target_coverage", "big_chances_coverage",
+             "corners_coverage"),
+            _SCALES,
+        )
+    if factor not in _FACTOR_FEATURES:
+        raise ValueError(f"unknown challenger factor: {factor}")
+    return _FACTOR_FEATURES[factor]
+
+
+def _features(
+    own: TeamProfile, opponent: TeamProfile, *, factor: str = "combined",
+) -> tuple[float, ...] | None:
+    fields, coverage_fields, scales = _factor_spec(factor)
+    values = tuple(
+        getattr(own if index % 2 == 0 else opponent, field)
+        for index, field in enumerate(fields)
     )
-    coverage = (
-        own.xg_coverage,
-        opponent.xg_coverage,
-        own.shots_coverage,
-        own.shots_on_target_coverage,
-        own.big_chances_coverage,
-        own.corners_coverage,
+    coverage = tuple(
+        getattr(own if index % 2 == 0 else opponent, field)
+        for index, field in enumerate(coverage_fields)
     )
     if any(value is None for value in values):
         return None
     if any(count < _MIN_COVERAGE for count in coverage):
         return None
-    return (1.0, *(float(value) / scale for value, scale in zip(values, _SCALES)))
+    return (1.0, *(float(value) / scale for value, scale in zip(values, scales)))
+
+
+def _feature_coverage(
+    own: TeamProfile, opponent: TeamProfile, *, factor: str,
+) -> int:
+    _fields, coverage_fields, _scales = _factor_spec(factor)
+    values = [
+        getattr(own if index % 2 == 0 else opponent, field)
+        for index, field in enumerate(coverage_fields)
+    ]
+    return min(values) if values else 0
 
 
 def _solve(matrix: list[list[float]], vector: list[float]) -> list[float]:
@@ -119,6 +153,7 @@ def fit_multifactor_challenger(
     before: datetime,
     competition_id: str,
     limit: int = 10,
+    factor: str = "combined",
 ) -> ChallengerPrediction | None:
     """Fit on earlier advanced matches and predict one fixture; return None if sparse.
 
@@ -139,7 +174,7 @@ def fit_multifactor_challenger(
     )
     home_training: list[tuple[tuple[float, ...], float]] = []
     away_training: list[tuple[tuple[float, ...], float]] = []
-    prior: list[AdvancedMatch] = []
+    team_history: dict[str, list[AdvancedMatch]] = {}
     cursor = 0
     while cursor < len(rows):
         kickoff = rows[cursor].kickoff.astimezone(timezone.utc)
@@ -155,19 +190,23 @@ def fit_multifactor_challenger(
         ] = []
         for target in group:
             home_profile = recent_team_profile(
-                prior, team_id=target.home_team_id, before=target.kickoff, limit=limit,
+                team_history.get(target.home_team_id, [])[-limit:],
+                team_id=target.home_team_id, before=target.kickoff, limit=limit,
             )
             away_profile = recent_team_profile(
-                prior, team_id=target.away_team_id, before=target.kickoff, limit=limit,
+                team_history.get(target.away_team_id, [])[-limit:],
+                team_id=target.away_team_id, before=target.kickoff, limit=limit,
             )
-            home_features = _features(home_profile, away_profile)
-            away_features = _features(away_profile, home_profile)
+            home_features = _features(home_profile, away_profile, factor=factor)
+            away_features = _features(away_profile, home_profile, factor=factor)
             group_features.append((target, home_features, away_features))
         for target, home_features, away_features in group_features:
             if home_features is not None and away_features is not None:
                 home_training.append((home_features, float(target.home_goals)))
                 away_training.append((away_features, float(target.away_goals)))
-        prior.extend(group)
+        for item in group:
+            team_history.setdefault(item.home_team_id, []).append(item)
+            team_history.setdefault(item.away_team_id, []).append(item)
         cursor = end
 
     if len(home_training) < _MIN_TRAINING_ROWS:
@@ -176,28 +215,26 @@ def fit_multifactor_challenger(
     home_coefficients = _fit(home_training)
     away_coefficients = _fit(away_training)
     home_profile = recent_team_profile(
-        rows, team_id=home_team_id, before=cutoff, limit=limit,
+        team_history.get(home_team_id, [])[-limit:],
+        team_id=home_team_id, before=cutoff, limit=limit,
     )
     away_profile = recent_team_profile(
-        rows, team_id=away_team_id, before=cutoff, limit=limit,
+        team_history.get(away_team_id, [])[-limit:],
+        team_id=away_team_id, before=cutoff, limit=limit,
     )
-    home_features = _features(home_profile, away_profile)
-    away_features = _features(away_profile, home_profile)
+    home_features = _features(home_profile, away_profile, factor=factor)
+    away_features = _features(away_profile, home_profile, factor=factor)
     if home_features is None or away_features is None:
         return None
     return ChallengerPrediction(
         expected_goals_home=_predict(home_coefficients, home_features),
         expected_goals_away=_predict(away_coefficients, away_features),
         training_rows=len(home_training),
-        home_feature_coverage=min(
-            home_profile.xg_coverage, away_profile.xg_coverage,
-            home_profile.shots_coverage, home_profile.shots_on_target_coverage,
-            home_profile.big_chances_coverage, home_profile.corners_coverage,
+        home_feature_coverage=_feature_coverage(
+            home_profile, away_profile, factor=factor,
         ),
-        away_feature_coverage=min(
-            away_profile.xg_coverage, home_profile.xg_coverage,
-            away_profile.shots_coverage, away_profile.shots_on_target_coverage,
-            away_profile.big_chances_coverage, away_profile.corners_coverage,
+        away_feature_coverage=_feature_coverage(
+            away_profile, home_profile, factor=factor,
         ),
     )
 
@@ -212,6 +249,7 @@ def rolling_challenger_predictions(
     *,
     competition_id: str,
     limit: int = 10,
+    factor: str = "combined",
 ) -> list[RollingChallengerRow]:
     """Generate chronological challenger predictions without recomputing old features.
 
@@ -228,8 +266,8 @@ def rolling_challenger_predictions(
         ),
         key=lambda row: row.kickoff.astimezone(timezone.utc),
     )
-    prior: list[AdvancedMatch] = []
-    width = len(_SCALES) + 1
+    team_history: dict[str, list[AdvancedMatch]] = {}
+    width = len(_factor_spec(factor)[2]) + 1
     home_gram = [[0.0] * width for _ in range(width)]
     away_gram = [[0.0] * width for _ in range(width)]
     home_target = [0.0] * width
@@ -260,15 +298,15 @@ def rolling_challenger_predictions(
         ] = []
         for target in group:
             home_profile = recent_team_profile(
-                prior, team_id=target.home_team_id,
-                before=target.kickoff, limit=limit,
+                team_history.get(target.home_team_id, [])[-limit:],
+                team_id=target.home_team_id, before=target.kickoff, limit=limit,
             )
             away_profile = recent_team_profile(
-                prior, team_id=target.away_team_id,
-                before=target.kickoff, limit=limit,
+                team_history.get(target.away_team_id, [])[-limit:],
+                team_id=target.away_team_id, before=target.kickoff, limit=limit,
             )
-            home_features = _features(home_profile, away_profile)
-            away_features = _features(away_profile, home_profile)
+            home_features = _features(home_profile, away_profile, factor=factor)
+            away_features = _features(away_profile, home_profile, factor=factor)
             current_features.append((target, home_features, away_features))
             if coefficients is not None and home_features is not None and away_features is not None:
                 predictions.append(RollingChallengerRow(
@@ -277,19 +315,11 @@ def rolling_challenger_predictions(
                         expected_goals_home=_predict(coefficients[0], home_features),
                         expected_goals_away=_predict(coefficients[1], away_features),
                         training_rows=training_rows,
-                        home_feature_coverage=min(
-                            home_profile.xg_coverage, away_profile.xg_coverage,
-                            home_profile.shots_coverage,
-                            home_profile.shots_on_target_coverage,
-                            home_profile.big_chances_coverage,
-                            home_profile.corners_coverage,
+                        home_feature_coverage=_feature_coverage(
+                            home_profile, away_profile, factor=factor,
                         ),
-                        away_feature_coverage=min(
-                            away_profile.xg_coverage, home_profile.xg_coverage,
-                            away_profile.shots_coverage,
-                            away_profile.shots_on_target_coverage,
-                            away_profile.big_chances_coverage,
-                            away_profile.corners_coverage,
+                        away_feature_coverage=_feature_coverage(
+                            away_profile, home_profile, factor=factor,
                         ),
                     ),
                 ))
@@ -300,7 +330,9 @@ def rolling_challenger_predictions(
                 _accumulate(home_gram, home_target, home_features, float(target.home_goals))
                 _accumulate(away_gram, away_target, away_features, float(target.away_goals))
                 training_rows += 1
-        prior.extend(group)
+        for item in group:
+            team_history.setdefault(item.home_team_id, []).append(item)
+            team_history.setdefault(item.away_team_id, []).append(item)
         cursor = end
 
     return predictions
