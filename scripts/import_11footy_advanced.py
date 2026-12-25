@@ -16,6 +16,8 @@ from typing import Any
 from ub200_intelligence.identity import normalize_team_name
 from ub200_intelligence.storage import SQLiteStore
 
+SOURCE_COMPETITION_CODES = {"PL": "PL", "PD": "LL", "SA": "SA", "BL1": "BL", "FL1": "L1"}
+
 
 def _tables(con: sqlite3.Connection) -> set[str]:
     return {
@@ -215,6 +217,7 @@ def import_11footy(
     *,
     competition_code: str,
     release_tag: str,
+    source_competition_code: str | None = None,
 ) -> dict[str, Any]:
     source_path = Path(source_path)
     if not source_path.is_file():
@@ -241,6 +244,7 @@ def import_11footy(
         counts: Counter[str] = Counter()
         field_coverage: Counter[str] = Counter()
         now = datetime.now(timezone.utc).isoformat()
+        source_code = source_competition_code or SOURCE_COMPETITION_CODES[competition_code]
         matches = source.execute(
             """SELECT match_id,competition_code,kickoff_utc,status,
                       home_team_id,away_team_id,home_goals,away_goals
@@ -248,7 +252,7 @@ def import_11footy(
                WHERE competition_code=? AND lower(status)='played'
                  AND home_goals IS NOT NULL AND away_goals IS NOT NULL
                ORDER BY kickoff_utc,match_id""",
-            (competition_code,),
+            (source_code,),
         ).fetchall()
 
         for row in matches:
@@ -341,6 +345,7 @@ def import_11footy(
             "source": "11footy",
             "release": release_tag,
             "competition": competition_code,
+            "source_competition_code": source_code,
             "source_matches": len(matches),
             "counts": dict(counts),
             "field_coverage": dict(field_coverage),
@@ -356,11 +361,13 @@ def main() -> int:
     parser.add_argument("--input", required=True, help="Decompressed 11footy SQLite database")
     parser.add_argument("--db", default="data/backtest/pronos_imported.db")
     parser.add_argument("--competition-code", required=True, choices=("PL", "PD", "SA", "BL1", "FL1"))
+    parser.add_argument("--source-competition-code", help="11footy code; defaults from UB200 competition")
     parser.add_argument("--release-tag", default="11footy-2026-11-10")
     args = parser.parse_args()
     result = import_11footy(
         args.input, args.db, competition_code=args.competition_code,
         release_tag=args.release_tag,
+        source_competition_code=args.source_competition_code,
     )
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0
