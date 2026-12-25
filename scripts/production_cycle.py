@@ -17,6 +17,7 @@ from zoneinfo import ZoneInfo
 from pathlib import Path
 
 from ub200_intelligence.engine import FootballAnalysisEngine
+from ub200_intelligence.identity import audit_team_identities, normalize_team_name
 from ub200_intelligence.markets import derive_markets, model_shortlist, screen_value
 from ub200_intelligence.providers.football_data import (
     FREE_TIER_COMPETITIONS, FootballDataClient, ProviderError, StandingRow,
@@ -300,6 +301,16 @@ def main() -> int:
     articles = collector.collect()
     news_saved = store.upsert_news_articles(articles)
     team_name_map = store.list_teams()
+    identity_collisions = audit_team_identities(team_name_map.items())
+    ambiguous_team_names = {item.normalized_name for item in identity_collisions}
+    if identity_collisions:
+        print(
+            "IDENTITÉS — collisions d'identifiants détectées : "
+            + "; ".join(
+                f"{item.normalized_name} => {','.join(item.team_ids)}"
+                for item in identity_collisions
+            )
+        )
     evidence = collector.to_evidence(articles, team_names=team_name_map)
     evidence_count = store.upsert_evidence(evidence)
     print(f"RSS — {len(articles)} articles collectés, {news_saved} archivés, {evidence_count} éléments associés à des équipes")
@@ -458,6 +469,21 @@ def main() -> int:
                     f"fraîcheur maximale=26h"
                 )
             for fixture in fixtures:
+                home_name = fixture.home_team_name or team_name_map.get(fixture.home_team_id, "")
+                away_name = fixture.away_team_name or team_name_map.get(fixture.away_team_id, "")
+                ambiguous = [
+                    name for name in (home_name, away_name)
+                    if normalize_team_name(name) in ambiguous_team_names
+                ]
+                if ambiguous:
+                    abstained += 1
+                    print(
+                        f"ABSTENTION — {competition} / {fixture.match_id}: "
+                        "identité d'équipe ambiguë dans la base ("
+                        + ", ".join(sorted(set(ambiguous)))
+                        + "); rapprochement manuel requis."
+                    )
+                    continue
                 competition_history = store.load_history(
                     competition, before=fixture.kickoff
                 )
