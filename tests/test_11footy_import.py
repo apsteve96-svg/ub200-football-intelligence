@@ -252,3 +252,28 @@ def test_11footy_report_validator_accepts_real_paired_xg_coverage(tmp_path):
     result = validator.validate_reports(tmp_path, report)
     assert result["predictions_with_paired_xg_history"] == 17
     assert result["advanced_matches_imported"] == 500
+
+
+
+def test_11footy_report_validator_rejects_one_sided_xg_coverage(tmp_path):
+    import json
+    import importlib.util
+
+    validator_path = Path(__file__).parents[1] / "scripts" / "validate_11footy_backtest.py"
+    spec = importlib.util.spec_from_file_location("validate_11footy_backtest", validator_path)
+    validator = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(validator)
+
+    for competition in ("PL", "PD", "SA", "BL1", "FL1"):
+        (tmp_path / f"import-{competition}.json").write_text(json.dumps({
+            "source": "11footy",
+            "counts": {"advanced_matches_imported": 100},
+            "field_coverage": {"home_xg": 50, "away_xg": 0},
+        }), encoding="utf-8")
+    report = tmp_path / "backtest.json"
+    report.write_text(json.dumps({
+        "reports": [{"advanced_coverage_predictions": 1}]
+    }), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="incomplete paired match-level xG"):
+        validator.validate_reports(tmp_path, report)
