@@ -824,6 +824,54 @@ class SQLiteStore:
             )
         return len(rows)
 
+    def load_calibration_history(
+        self, model_version: str, *, before: datetime, limit: int = 250
+    ) -> list[tuple[tuple[float, float, float], int]]:
+        """Load only earlier finished fixtures with a prediction captured before kickoff."""
+        import math
+
+        if before.tzinfo is None or before.utcoffset() is None:
+            raise ValueError("before must be timezone-aware")
+        if limit < 1:
+            raise ValueError("limit must be positive")
+        cutoff = before.astimezone(timezone.utc).isoformat()
+        with self.connect() as con:
+            rows = con.execute(
+                """SELECT mp.probabilities_json,m.home_score,m.away_score
+                   FROM model_predictions mp
+                   JOIN matches m ON m.match_id=mp.match_id
+                   WHERE mp.model_version=?
+                     AND lower(m.status)='finished'
+                     AND m.home_score IS NOT NULL AND m.away_score IS NOT NULL
+                     AND m.kickoff < ?
+                     AND mp.generated_at < m.kickoff
+                   ORDER BY m.kickoff DESC LIMIT ?""",
+                (model_version, cutoff, limit),
+            ).fetchall()
+        history = []
+        for row in reversed(rows):
+            try:
+                payload = json.loads(row["probabilities_json"] or "{}")
+                probabilities = (
+                    float(payload.get("raw_home_win", payload["home_win"])),
+                    float(payload.get("raw_draw", payload["draw"])),
+                    float(payload.get("raw_away_win", payload["away_win"])),
+                )
+            except (TypeError, ValueError, KeyError, json.JSONDecodeError):
+                continue
+            if (
+                any(not math.isfinite(value) or value < 0 for value in probabilities)
+                or sum(probabilities) <= 0
+            ):
+                continue
+            actual = (
+                0 if row["home_score"] > row["away_score"]
+                else 1 if row["home_score"] == row["away_score"]
+                else 2
+            )
+            history.append((probabilities, actual))
+        return history
+
     def upsert_model_prediction(self, match_id: str, model_version: str, generated_at: str,
                                 expected_home_goals: float, expected_away_goals: float,
                                 probabilities: dict[str, object]) -> None:
