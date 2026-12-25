@@ -120,3 +120,19 @@ Validation CI après cette extension : run GitHub Actions `51779281570` réussi,
 Validation CI du commit `88800d0c8b377ed4a5c9a9c0ee832d5ceb42d241` : **118 tests passés**, Ruff et compilation réussis.
 
 Cette couche rend les données accessibles aux profils avancés du challenger. Le rapprochement des identités inter-fournisseurs et l'injection dans les probabilités de production restent des étapes séparées, à valider par backtests avant toute activation.
+
+
+## Correspondance d'identités entre fournisseurs
+
+Le stockage des équipes conserve les identifiants d'origine de chaque source. Pour exploiter l'historique public avec les identifiants de football-data.org ou Sportmonks, le lecteur avancé applique une passerelle strictement déterministe :
+
+- normalisation Unicode, casse et ponctuation uniquement;
+- correspondance autorisée seulement si le nom normalisé identifie exactement un ID demandé et un seul ID alternatif;
+- plusieurs alias, homonymes ou collisions : aucune fusion et aucune statistique réattribuée;
+- les identifiants de sortie sont ramenés à l'ID de l'équipe du match cible;
+- la date de coup d'envoi reste une limite stricte : aucun match à la même date/heure ou dans le futur n'est utilisé;
+- les enregistrements statistiques multiples d'un même match ne multiplient pas son poids : un seul fournisseur est retenu selon la date de collecte la plus récente.
+
+Cette passerelle ne modifie pas les identifiants sources dans la base. Elle ne crée pas de lien persistant ni de fusion globale : elle établit une correspondance temporaire pour la lecture d'un historique, et uniquement lorsque l'unicité est démontrée. Les cas ambigus restent exclus jusqu'à une réconciliation explicite.
+
+Tests dédiés : identité unique entre ID fournisseur et ID Open-Matchday, collision à trois IDs, statistiques Sportmonks typées, doublons de fournisseurs et coupure temporelle stricte.
