@@ -117,7 +117,8 @@ def fit_multifactor_challenger(
         raise ValueError("home and away teams must differ")
     cutoff = before.astimezone(timezone.utc)
     rows = sorted(
-        (row for row in history if row.competition_id == competition_id
+        (row for row in history
+         if row.competition_id in {competition_id, f"11footy:{competition_id}"}
          and row.kickoff.astimezone(timezone.utc) < cutoff),
         key=lambda row: row.kickoff,
     )
