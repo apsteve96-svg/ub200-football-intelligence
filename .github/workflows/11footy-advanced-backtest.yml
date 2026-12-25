@@ -12,6 +12,8 @@ on:
       - "src/ub200_intelligence/challenger.py"
       - "src/ub200_intelligence/challenger_backtest.py"
       - "src/ub200_intelligence/backtesting.py"
+      - "src/ub200_intelligence/engine.py"
+      - "tests/test_engine.py"
       - "scripts/backtest.py"
       - "tests/test_backtesting.py"
       - "tests/test_challenger.py"
