@@ -31,6 +31,9 @@ class BacktestReport:
     baseline_brier_1x2: float | None
     baseline_log_loss_1x2: float | None
     log_loss_improvement_vs_baseline: float | None
+    base_model_brier_1x2: float | None
+    base_model_log_loss_1x2: float | None
+    advanced_log_loss_improvement: float | None
 
     def to_dict(self) -> dict[str, object]:
         return asdict(self)
@@ -55,6 +58,7 @@ def rolling_backtest(
     evaluated = abstained = correct = 0
     brier_1x2 = logloss_1x2 = brier_over = logloss_over = confidence = 0.0
     baseline_brier = baseline_logloss = 0.0
+    base_model_brier = base_model_logloss = 0.0
     baseline_correct = 0
     engine = FootballAnalysisEngine(
         min_history=min_history, min_venue_history=min_venue_history
@@ -81,20 +85,34 @@ def rolling_backtest(
             home_score=target.home_goals,
             away_score=target.away_goals,
         )
+        base_result = engine.analyze(
+            fixture, train,
+            league_home_goals=league_home,
+            league_away_goals=league_away,
+        )
         result = engine.analyze(
             fixture, train,
             league_home_goals=league_home,
             league_away_goals=league_away,
             advanced_matches=list(advanced_rows),
         )
-        if not result.ready or result.probabilities is None:
+        if (
+            not base_result.ready or base_result.probabilities is None
+            or not result.ready or result.probabilities is None
+        ):
             abstained += 1
             continue
+        base_p = base_result.probabilities
+        base_probs = (base_p.home_win, base_p.draw, base_p.away_win)
         p = result.probabilities
         probs = (p.home_win, p.draw, p.away_win)
         actual_index = 0 if target.home_goals > target.away_goals else 1 if target.home_goals == target.away_goals else 2
         actual = tuple(1.0 if i == actual_index else 0.0 for i in range(3))
         brier_1x2 += sum((prob - outcome) ** 2 for prob, outcome in zip(probs, actual))
+        base_model_brier += sum(
+            (prob - outcome) ** 2 for prob, outcome in zip(base_probs, actual)
+        )
+        base_model_logloss -= log(max(1e-15, base_probs[actual_index]))
         # Laplace-smoothed league outcome frequencies form a simple, honest baseline.
         counts = [
             sum(m.home_goals > m.away_goals for m in train),
@@ -131,7 +149,7 @@ def rolling_backtest(
     if not evaluated:
         return BacktestReport(
             competition_id, 0, abstained, None, None, None, None, None, None,
-            None, None, None, None
+            None, None, None, None, None, None, None
         )
     return BacktestReport(
         competition_id=competition_id,
@@ -147,4 +165,7 @@ def rolling_backtest(
         baseline_brier_1x2=baseline_brier / evaluated,
         baseline_log_loss_1x2=baseline_logloss / evaluated,
         log_loss_improvement_vs_baseline=(baseline_logloss - logloss_1x2) / evaluated,
+        base_model_brier_1x2=base_model_brier / evaluated,
+        base_model_log_loss_1x2=base_model_logloss / evaluated,
+        advanced_log_loss_improvement=(base_model_logloss - logloss_1x2) / evaluated,
     )
