@@ -43,11 +43,77 @@ def validate_reports(
             "paired-xG history gate (at least five prior matches for both teams)"
         )
 
+    # xG is eligible for a future promotion only when its paired, chronological
+    # evaluation improves both probability metrics overall and does not regress
+    # in any league with a meaningful covered cohort. This is a decision report,
+    # not an automatic production switch.
+    evaluated_total = sum(int(row.get("evaluated", 0)) for row in baseline_rows)
+    xg_coverage_total = sum(int(row.get("advanced_coverage_predictions", 0)) for row in baseline_rows)
+    weighted_brier = [
+        (float(row["advanced_brier_improvement"]), int(row.get("evaluated", 0)))
+        for row in baseline_rows
+        if row.get("advanced_brier_improvement") is not None and int(row.get("evaluated", 0)) > 0
+    ]
+    weighted_log_loss = [
+        (float(row["advanced_log_loss_improvement"]), int(row.get("evaluated", 0)))
+        for row in baseline_rows
+        if row.get("advanced_log_loss_improvement") is not None and int(row.get("evaluated", 0)) > 0
+    ]
+    brier_weight = sum(weight for _, weight in weighted_brier)
+    log_loss_weight = sum(weight for _, weight in weighted_log_loss)
+    xg_brier_improvement = (
+        sum(value * weight for value, weight in weighted_brier) / brier_weight
+        if brier_weight else None
+    )
+    xg_log_loss_improvement = (
+        sum(value * weight for value, weight in weighted_log_loss) / log_loss_weight
+        if log_loss_weight else None
+    )
+    covered_leagues = [
+        row for row in baseline_rows
+        if int(row.get("advanced_coverage_predictions", 0)) >= 50
+    ]
+    xg_no_material_league_regression = bool(covered_leagues) and all(
+        row.get("advanced_brier_improvement") is not None
+        and row.get("advanced_log_loss_improvement") is not None
+        and float(row["advanced_brier_improvement"]) >= 0.0
+        and float(row["advanced_log_loss_improvement"]) >= 0.0
+        for row in covered_leagues
+    )
+    xg_initial_gate = (
+        xg_coverage_total >= 200
+        and xg_brier_improvement is not None and xg_brier_improvement > 0
+        and xg_log_loss_improvement is not None and xg_log_loss_improvement > 0
+        and len(covered_leagues) >= 3
+        and xg_no_material_league_regression
+    )
     result = {
         "advanced_matches_imported": total_imported,
         "xg_field_values_imported": total_xg_values,
         "baseline_predictions_with_paired_xg_history": baseline_covered,
         "predictions_with_paired_xg_history": baseline_covered,
+        "factor_promotion": {
+            "xg": {
+                "status": (
+                    "initial_oos_gate_passed_holdout_still_required"
+                    if xg_initial_gate else "not_promoted"
+                ),
+                "coverage_predictions": xg_coverage_total,
+                "weighted_brier_improvement": xg_brier_improvement,
+                "weighted_log_loss_improvement": xg_log_loss_improvement,
+                "competitions_with_50_plus_covered_predictions": len(covered_leagues),
+                "no_regression_in_covered_competitions": xg_no_material_league_regression,
+                "production_enabled": False,
+                "reason": (
+                    "A future chronological holdout is still required; this workflow never "
+                    "turns experimental factors on in production automatically."
+                ),
+            },
+            "shots_shots_on_target_big_chances_corners_fouls_cards": {
+                "status": "not_individually_ablation_tested",
+                "production_enabled": False,
+            },
+        },
     }
     if challenger_path is not None:
         challenger = json.loads(Path(challenger_path).read_text(encoding="utf-8"))
