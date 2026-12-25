@@ -198,6 +198,7 @@ def rolling_backtest(
     min_history: int = 10,
     min_venue_history: int = 5,
     advanced_matches: Iterable[AdvancedMatch] = (),
+    target_season: str | None = None,
 ) -> BacktestReport:
     """Evaluate each finished match using only earlier finished matches."""
     if min_training_matches < 1:
@@ -206,6 +207,12 @@ def rolling_backtest(
         (m for m in matches if m.competition_id == competition_id),
         key=lambda m: m.kickoff,
     )
+
+    def season_label(kickoff) -> str:
+        utc_kickoff = kickoff.astimezone()
+        year = utc_kickoff.year if utc_kickoff.month >= 8 else utc_kickoff.year - 1
+        return f"{year}/{str(year + 1)[-2:]}"
+
     evaluated = abstained = correct = 0
     brier_1x2 = logloss_1x2 = brier_over = logloss_over = confidence = 0.0
     brier_btts = logloss_btts = 0.0
@@ -290,6 +297,10 @@ def rolling_backtest(
                 if len(team_rows) > 10:
                     del team_rows[:-10]
             advanced_cursor += 1
+        # In holdout mode, earlier seasons remain available to training, but
+        # only the requested later season contributes to evaluation metrics.
+        if target_season is not None and season_label(target.kickoff) != target_season:
+            continue
         if len(train) < min_training_matches:
             abstained += 1
             continue
