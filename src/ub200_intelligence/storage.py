@@ -507,7 +507,13 @@ class SQLiteStore:
             rows = con.execute(
                 f"""SELECT m.kickoff,m.home_team_id,m.away_team_id,m.home_score,m.away_score,
                            m.competition_id,a.stats_json
-                    FROM matches m JOIN advanced_stats a ON a.match_id=m.match_id
+                    FROM matches m JOIN advanced_stats a
+                      ON a.match_id=m.match_id
+                     AND a.provider=(
+                         SELECT a2.provider FROM advanced_stats a2
+                         WHERE a2.match_id=m.match_id
+                         ORDER BY a2.retrieved_at DESC, a2.provider ASC LIMIT 1
+                     )
                     WHERE lower(m.status)='finished'
                       AND m.home_score IS NOT NULL AND m.away_score IS NOT NULL
                       AND (m.home_team_id IN ({placeholders}) OR m.away_team_id IN ({placeholders}))
