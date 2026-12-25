@@ -73,6 +73,16 @@ kickoff. A prediction is counted as advanced-xG-covered only when at least five 
 matches for **both** teams contain xG for both sides. Partial xG values remain usable
 for descriptive averages but do not count as complete paired coverage.
 
+The metric named `advanced_coverage_predictions` specifically means that **both teams**
+have at least five prior matches with paired xG observations. It is not a count of all
+imported advanced-stat rows. A zero value means the xG challenger did not activate for
+any evaluated fixture; in that case the run must not be described as an advanced-xG
+model validation. The manual workflow now runs
+`scripts/validate_11footy_backtest.py` after the backtest and fails unless imported xG
+exists in every league archive and at least one evaluated prediction meets the paired-xG
+history gate. This prevents a successful archive download/import from being mistaken for
+successful model enrichment.
+
 The report also includes top-label expected calibration error (ECE) for 1X2. ECE compares
 the model's highest stated outcome probability with the observed accuracy in fixed
 10-percentage-point confidence bins. Read it alongside Brier score and log loss; no
