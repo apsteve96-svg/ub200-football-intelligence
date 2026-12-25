@@ -1,5 +1,7 @@
 from datetime import datetime, timedelta, timezone
 
+import pytest
+
 from ub200_intelligence.backtesting import rolling_backtest
 from ub200_intelligence.features import HistoricalMatch
 
