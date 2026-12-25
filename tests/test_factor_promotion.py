@@ -62,3 +62,23 @@ def test_xg_initial_gate_requires_both_metrics_and_multiple_leagues(tmp_path):
     decision = result["factor_promotion"]["xg"]
     assert decision["status"] == "initial_oos_gate_passed_holdout_still_required"
     assert decision["production_enabled"] is False
+
+
+def test_missing_combined_challenger_data_does_not_hide_xg_ablation(tmp_path):
+    rows = [
+        {
+            "competition_id": code, "evaluated": 100,
+            "advanced_coverage_predictions": 70,
+            "advanced_brier_improvement": 0.002,
+            "advanced_log_loss_improvement": 0.003,
+        }
+        for code in ("PL", "PD", "SA")
+    ]
+    imports, backtest, challenger = _write_inputs(tmp_path, rows)
+    challenger.write_text(json.dumps({
+        "reports": [], "total_challenger_predictions": 0,
+        "total_compared_fixtures": 0, "weighted_summary": {},
+    }))
+    result = validate_reports(imports, backtest, challenger)
+    assert result["combined_challenger"]["status"] == "not_evaluated_no_paired_real_data"
+    assert result["factor_promotion"]["xg"]["status"] == "initial_oos_gate_passed_holdout_still_required"
