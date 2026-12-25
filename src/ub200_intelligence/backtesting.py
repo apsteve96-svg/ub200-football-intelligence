@@ -37,6 +37,7 @@ class BacktestReport:
     advanced_brier_improvement: float | None
     advanced_coverage_predictions: int
     advanced_coverage_rate: float | None
+    expected_calibration_error_1x2: float | None
 
     def to_dict(self) -> dict[str, object]:
         return asdict(self)
@@ -63,6 +64,9 @@ def rolling_backtest(
     baseline_brier = baseline_logloss = 0.0
     base_model_brier = base_model_logloss = 0.0
     advanced_coverage_predictions = 0
+    calibration_count = [0] * 10
+    calibration_confidence = [0.0] * 10
+    calibration_correct = [0] * 10
     baseline_correct = 0
     engine = FootballAnalysisEngine(
         min_history=min_history, min_venue_history=min_venue_history
@@ -137,8 +141,6 @@ def rolling_backtest(
         ):
             abstained += 1
             continue
-        if has_advanced_xg_coverage:
-            advanced_coverage_predictions += 1
         base_p = base_result.probabilities
         base_probs = (base_p.home_win, base_p.draw, base_p.away_win)
         p = result.probabilities
@@ -163,8 +165,15 @@ def rolling_backtest(
         baseline_correct += int(max(range(3), key=lambda i: baseline_probs[i]) == actual_index)
         logloss_1x2 -= log(max(1e-15, probs[actual_index]))
         predicted_index = max(range(3), key=lambda i: probs[i])
-        correct += int(predicted_index == actual_index)
+        prediction_correct = int(predicted_index == actual_index)
+        correct += prediction_correct
         confidence += probs[predicted_index]
+        # Top-label expected calibration error: compare confidence with
+        # observed accuracy in fixed 10-point bins on genuinely evaluated rows.
+        confidence_bin = min(9, int(probs[predicted_index] * 10))
+        calibration_count[confidence_bin] += 1
+        calibration_confidence[confidence_bin] += probs[predicted_index]
+        calibration_correct[confidence_bin] += prediction_correct
 
         matrix = engine.poisson.score_matrix(
             result.expected_goals_home, result.expected_goals_away
@@ -182,12 +191,24 @@ def rolling_backtest(
             over_probability if over_actual else 1.0 - over_probability,
         ))
         evaluated += 1
+        if has_advanced_xg_coverage:
+            advanced_coverage_predictions += 1
 
     if not evaluated:
         return BacktestReport(
             competition_id, 0, abstained, None, None, None, None, None, None,
             None, None, None, None, None, None, None, None, 0, None
         )
+    if advanced_coverage_predictions > evaluated:
+        raise AssertionError("advanced coverage cannot exceed evaluated predictions")
+    ece = sum(
+        (calibration_count[index] / evaluated)
+        * abs(
+            calibration_confidence[index] / calibration_count[index]
+            - calibration_correct[index] / calibration_count[index]
+        )
+        for index in range(10) if calibration_count[index]
+    )
     return BacktestReport(
         competition_id=competition_id,
         evaluated=evaluated,
@@ -208,4 +229,5 @@ def rolling_backtest(
         advanced_brier_improvement=(base_model_brier - brier_1x2) / evaluated,
         advanced_coverage_predictions=advanced_coverage_predictions,
         advanced_coverage_rate=advanced_coverage_predictions / evaluated,
+        expected_calibration_error_1x2=ece,
     )
