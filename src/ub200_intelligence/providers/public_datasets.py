@@ -333,12 +333,12 @@ class OpenFootballWorldTXTCollector:
     """Parse openfootball/world Football.TXT files, including African leagues."""
 
     _date_re = re.compile(
-        r"^\\s{2}(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)\\s+"
-        r"([A-Z][a-z]{2})\\s+(\\d{1,2})(?:\\s+(\\d{4}))?\\s*$"
+        r"^\s{2}(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)\s+"
+        r"([A-Z][a-z]{2})\s+(\d{1,2})(?:\s+(\d{4}))?\s*$"
     )
     _match_re = re.compile(
-        r"^\\s{4}(?:(\\d{1,2}:\\d{2})\\s+)?(.+?)\\s+v\\s+(.+?)"
-        r"(?:\\s+(\\d+)-(\\d+)(?:\\s+\\((\\d+)-(\\d+)\\))?)?\\s*$"
+        r"^\s{4}(?:(\d{1,2}:\d{2})\s+)?(.+?)\s+v\s+(.+?)"
+        r"(?:\s+(\d+)-(\d+)(?:\s+\((\d+)-(\d+)\))?)?\s*$"
     )
 
     def __init__(self, *, downloader: PublicFileDownloader | None = None):
@@ -347,7 +347,7 @@ class OpenFootballWorldTXTCollector:
     def parse(self, path: str, text: str) -> list[PublicMatch]:
         from calendar import month_abbr
 
-        season_match = re.search(r"/(\\d{4})(?:-\\d{2})?_", path)
+        season_match = re.search(r"/(\d{4})(?:-\d{2})?_", path)
         year = int(season_match.group(1)) if season_match else datetime.now(timezone.utc).year
         last_month: int | None = None
         current_date: datetime | None = None
