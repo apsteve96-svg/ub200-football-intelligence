@@ -196,8 +196,26 @@ def rolling_backtest(
 
     if not evaluated:
         return BacktestReport(
-            competition_id, 0, abstained, None, None, None, None, None, None,
-            None, None, None, None, None, None, None, None, 0, None
+            competition_id=competition_id,
+            evaluated=0,
+            abstained=abstained,
+            accuracy_1x2=None,
+            brier_1x2=None,
+            log_loss_1x2=None,
+            brier_over_25=None,
+            log_loss_over_25=None,
+            mean_predicted_confidence=None,
+            baseline_accuracy_1x2=None,
+            baseline_brier_1x2=None,
+            baseline_log_loss_1x2=None,
+            log_loss_improvement_vs_baseline=None,
+            base_model_brier_1x2=None,
+            base_model_log_loss_1x2=None,
+            advanced_log_loss_improvement=None,
+            advanced_brier_improvement=None,
+            advanced_coverage_predictions=0,
+            advanced_coverage_rate=None,
+            expected_calibration_error_1x2=None,
         )
     if advanced_coverage_predictions > evaluated:
         raise AssertionError("advanced coverage cannot exceed evaluated predictions")
