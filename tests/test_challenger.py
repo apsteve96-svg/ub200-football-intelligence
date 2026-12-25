@@ -126,3 +126,73 @@ def test_challenger_abstains_when_advanced_features_are_missing():
         before=rows[-1].kickoff + timedelta(days=1), competition_id="league-a",
     )
     assert result is None
+
+def test_rolling_challenger_backtest_compares_same_fixture_cohort():
+    from ub200_intelligence.challenger_backtest import rolling_goal_rate_backtest
+    from ub200_intelligence.features import HistoricalMatch
+
+    advanced = _rows()
+    historical = [
+        HistoricalMatch(
+            kickoff=row.kickoff,
+            home_team_id=row.home_team_id,
+            away_team_id=row.away_team_id,
+            home_goals=row.home_goals,
+            away_goals=row.away_goals,
+            competition_id="league-a",
+        )
+        for row in advanced
+    ]
+    report = rolling_goal_rate_backtest(
+        historical, advanced, competition_id="league-a",
+    )
+    assert report.challenger_predictions > 0
+    assert report.compared_fixtures > 0
+    assert report.compared_fixtures <= report.challenger_predictions
+    assert report.baseline_mae is not None
+    assert report.challenger_mae is not None
+    assert report.baseline_poisson_nll is not None
+    assert report.challenger_poisson_nll is not None
+
+
+def test_rolling_challenger_backtest_accepts_11footy_namespace():
+    from ub200_intelligence.challenger_backtest import rolling_goal_rate_backtest
+    from ub200_intelligence.features import HistoricalMatch
+
+    advanced = [
+        AdvancedMatch(
+            kickoff=row.kickoff,
+            home_team_id=row.home_team_id,
+            away_team_id=row.away_team_id,
+            home_goals=row.home_goals,
+            away_goals=row.away_goals,
+            competition_id="11footy:league-a",
+            home_xg=row.home_xg,
+            away_xg=row.away_xg,
+            home_shots=row.home_shots,
+            away_shots=row.away_shots,
+            home_shots_on_target=row.home_shots_on_target,
+            away_shots_on_target=row.away_shots_on_target,
+            home_big_chances=row.home_big_chances,
+            away_big_chances=row.away_big_chances,
+            home_corners=row.home_corners,
+            away_corners=row.away_corners,
+        )
+        for row in _rows()
+    ]
+    historical = [
+        HistoricalMatch(
+            kickoff=row.kickoff,
+            home_team_id=row.home_team_id,
+            away_team_id=row.away_team_id,
+            home_goals=row.home_goals,
+            away_goals=row.away_goals,
+            competition_id="league-a",
+        )
+        for row in advanced
+    ]
+    report = rolling_goal_rate_backtest(
+        historical, advanced, competition_id="league-a",
+    )
+    assert report.challenger_predictions > 0
+    assert report.compared_fixtures > 0
