@@ -7,6 +7,11 @@ on:
         description: "11footy release tag"
         required: true
         default: "11footy-2026-11-10"
+  push:
+    branches:
+      - feat/multifactor-prediction-v2
+    paths:
+      - .github/workflows/11footy-run-now.txt
 
 permissions:
   contents: read
