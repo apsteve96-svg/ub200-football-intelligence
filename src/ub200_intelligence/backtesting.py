@@ -40,8 +40,8 @@ def rolling_backtest(
     *,
     competition_id: str,
     min_training_matches: int = 30,
-    min_history: int = 5,
-    min_venue_history: int = 3,
+    min_history: int = 10,
+    min_venue_history: int = 5,
 ) -> BacktestReport:
     """Evaluate each finished match using only earlier finished matches."""
     if min_training_matches < 1:
