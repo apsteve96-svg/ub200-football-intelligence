@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import json
 import sqlite3
+import sys
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
@@ -348,6 +349,7 @@ def import_11footy(
                 if row_number == 1 or row_number % 500 == 0 or row_number == len(matches):
                     print(
                         f"11footy {competition_code}: {row_number}/{len(matches)} matches scanned",
+                        file=sys.stderr,
                         flush=True,
                     )
                 source_home = str(row["home_team_id"])
