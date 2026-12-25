@@ -70,7 +70,19 @@ def test_challenger_excludes_other_competitions_and_future_rows():
         rows + other_league, home_team_id="team-0", away_team_id="team-1",
         before=cutoff, competition_id="league-a",
     )
-    assert baseline == mixed
+    future = AdvancedMatch(
+        kickoff=cutoff + timedelta(days=30), home_team_id="team-0",
+        away_team_id="team-1", home_goals=12, away_goals=0,
+        competition_id="league-a", home_xg=12.0, away_xg=0.0,
+        home_shots=40, away_shots=0, home_shots_on_target=30,
+        away_shots_on_target=0, home_big_chances=12, away_big_chances=0,
+        home_corners=25, away_corners=0,
+    )
+    future_injected = fit_multifactor_challenger(
+        rows + [future], home_team_id="team-0", away_team_id="team-1",
+        before=cutoff, competition_id="league-a",
+    )
+    assert baseline == mixed == future_injected
 
 
 def test_challenger_accepts_isolated_11footy_competition_namespace():
