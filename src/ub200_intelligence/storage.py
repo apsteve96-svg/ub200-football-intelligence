@@ -918,9 +918,10 @@ class SQLiteStore:
                 )
                 prior_multiclass = [
                     (probabilities, outcome)
-                    for probabilities, outcome, _kickoff, _validated
-                    in multiclass_rows[-250:]
-                ]
+                    for probabilities, outcome, prior_kickoff, _validated
+                    in multiclass_rows
+                    if prior_kickoff + timedelta(hours=3) <= kickoff
+                ][-250:]
                 current_1x2_temperature = (
                     fit_temperature(prior_multiclass)
                     if len(prior_multiclass) >= calibration_training_minimum
