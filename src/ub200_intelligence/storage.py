@@ -888,9 +888,21 @@ class SQLiteStore:
                     continue
                 payload = json.loads(row["probabilities_json"] or "{}")
                 raw_1x2 = (
-                    float(payload.get("raw_home_win", payload["home_win"])),
-                    float(payload.get("raw_draw", payload["draw"])),
-                    float(payload.get("raw_away_win", payload["away_win"])),
+                    float(
+                        payload["raw_home_win"]
+                        if payload.get("raw_home_win") is not None
+                        else payload["home_win"]
+                    ),
+                    float(
+                        payload["raw_draw"]
+                        if payload.get("raw_draw") is not None
+                        else payload["draw"]
+                    ),
+                    float(
+                        payload["raw_away_win"]
+                        if payload.get("raw_away_win") is not None
+                        else payload["away_win"]
+                    ),
                 )
                 if (
                     any(not math.isfinite(value) or value < 0 for value in raw_1x2)
