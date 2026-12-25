@@ -101,3 +101,10 @@ La phase 1 sera considérée prête pour la production seulement lorsque :
 - rapport de production et de performance consultable, avec abstentions et erreurs visibles.
 
 Les refus de pronostic sont un comportement normal et nécessaire lorsque les données ou les preuves sont insuffisantes.
+
+
+## Mode de validation sans publication
+
+Le workflow candidat `.github/workflows/production-cycle.yml` dispose maintenant d'un paramètre manuel `dry_run`, activé par défaut. Il permet de lancer collecte, analyse, calibration, règlement et génération des rapports sans envoyer de message Telegram ni de publication sociale. Le garde-fou `UB200_DISABLE_PUBLICATION` est également testé dans la suite Python.
+
+Ce mode permet de valider les secrets et fournisseurs sur la branche candidate sans publier de pronostics. Le mode publication doit rester explicitement désactivé pendant les essais ; le passage à une publication réelle nécessite une décision distincte.
