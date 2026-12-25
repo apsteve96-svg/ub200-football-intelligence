@@ -1,6 +1,15 @@
 name: 11footy advanced statistics backtest
 
 on:
+  push:
+    branches:
+      - feat/multifactor-prediction-v2
+    paths:
+      - ".github/workflows/11footy-advanced-backtest.yml"
+      - "scripts/backtest_challenger.py"
+      - "scripts/validate_11footy_backtest.py"
+      - "src/ub200_intelligence/challenger.py"
+      - "src/ub200_intelligence/challenger_backtest.py"
   workflow_dispatch:
     inputs:
       release_tag:
@@ -95,7 +104,8 @@ jobs:
         run: |
           python scripts/validate_11footy_backtest.py \
             --import-dir reports \
-            --backtest reports/11footy-historical-backtest.json
+            --backtest reports/11footy-historical-backtest.json \
+            --challenger-backtest reports/11footy-challenger-backtest.json
       - name: Upload backtest and coverage reports
         uses: actions/upload-artifact@v4
         with:
