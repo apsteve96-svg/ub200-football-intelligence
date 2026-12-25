@@ -958,18 +958,24 @@ class SQLiteStore:
                 return None
             scored_raw: list[tuple[float, int]] = []
             scored_calibrated: list[tuple[float, int]] = []
-            for index in range(calibration_training_minimum, len(observations)):
+            # Fit once per ten-row chronological block. The block temperature
+            # only sees outcomes strictly before the block, preserving OOS integrity
+            # while avoiding thousands of repeated grid searches in production.
+            for block_start in range(
+                calibration_training_minimum, len(observations), 10
+            ):
                 prefix = [
                     (probability, outcome)
                     for probability, outcome, _kickoff, _validated in
-                    observations[max(0, index - 250):index]
+                    observations[max(0, block_start - 250):block_start]
                 ]
                 temperature = fit_binary_temperature(prefix)
-                probability, outcome, _kickoff, _validated = observations[index]
-                scored_raw.append((probability, outcome))
-                scored_calibrated.append((
-                    binary_temperature_scale(probability, temperature), outcome,
-                ))
+                for index in range(block_start, min(block_start + 10, len(observations))):
+                    probability, outcome, _kickoff, _validated = observations[index]
+                    scored_raw.append((probability, outcome))
+                    scored_calibrated.append((
+                        binary_temperature_scale(probability, temperature), outcome,
+                    ))
             raw_brier, raw_log_loss, raw_ece = binary_metrics(scored_raw)
             brier, log_loss, ece = binary_metrics(scored_calibrated)
             temperature = fit_binary_temperature([
@@ -999,16 +1005,21 @@ class SQLiteStore:
         if len(multiclass_rows) > calibration_training_minimum:
             raw_scores: list[tuple[tuple[float, float, float], int]] = []
             calibrated_scores: list[tuple[tuple[float, float, float], int]] = []
-            for index in range(calibration_training_minimum, len(multiclass_rows)):
+            for block_start in range(
+                calibration_training_minimum, len(multiclass_rows), 10
+            ):
                 prefix = [
                     (probabilities, actual)
                     for probabilities, actual, _kickoff, _validated
-                    in multiclass_rows[max(0, index - 250):index]
+                    in multiclass_rows[max(0, block_start - 250):block_start]
                 ]
                 temperature = fit_temperature(prefix)
-                probabilities, actual, _kickoff, _validated = multiclass_rows[index]
-                raw_scores.append((probabilities, actual))
-                calibrated_scores.append((temperature_scale(probabilities, temperature), actual))
+                for index in range(block_start, min(block_start + 10, len(multiclass_rows))):
+                    probabilities, actual, _kickoff, _validated = multiclass_rows[index]
+                    raw_scores.append((probabilities, actual))
+                    calibrated_scores.append((
+                        temperature_scale(probabilities, temperature), actual,
+                    ))
 
             def multiclass_metrics(
                 observations: list[tuple[tuple[float, float, float], int]],
