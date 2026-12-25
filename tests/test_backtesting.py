@@ -100,3 +100,22 @@ def test_rolling_backtest_reports_direct_advanced_vs_base_model_comparison():
     assert 0.0 <= report.advanced_coverage_rate <= 1.0
     assert report.expected_calibration_error_1x2 is not None
     assert 0.0 <= report.expected_calibration_error_1x2 <= 1.0
+    assert report.calibrated_brier_1x2 is not None
+    assert report.calibrated_log_loss_1x2 is not None
+    assert report.calibrated_expected_calibration_error_1x2 is not None
+    assert report.temperature_applied_predictions <= report.evaluated
+    assert report.mean_calibration_temperature is not None
+
+
+def test_temperature_scaling_preserves_probability_simplex_and_calibrates_overconfidence():
+    from ub200_intelligence.backtesting import _fit_temperature, _temperature_scale
+
+    history = []
+    for index in range(100):
+        actual = 0 if index < 50 else 1 if index < 75 else 2
+        history.append(((0.8, 0.1, 0.1), actual))
+    temperature = _fit_temperature(history)
+    scaled = _temperature_scale((0.8, 0.1, 0.1), temperature)
+    assert temperature > 1.0
+    assert sum(scaled) == pytest.approx(1.0)
+    assert max(scaled) < 0.8
