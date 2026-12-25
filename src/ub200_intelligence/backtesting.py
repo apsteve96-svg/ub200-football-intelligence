@@ -37,15 +37,19 @@ class BacktestReport:
     baseline_brier_over_25: float | None
     baseline_log_loss_over_25: float | None
     over_25_log_loss_improvement_vs_baseline: float | None
+    over_25_brier_improvement_vs_baseline: float | None
     baseline_brier_btts_yes: float | None
     baseline_log_loss_btts_yes: float | None
     btts_log_loss_improvement_vs_baseline: float | None
+    btts_brier_improvement_vs_baseline: float | None
     baseline_brier_home_minus_1_5: float | None
     baseline_log_loss_home_minus_1_5: float | None
     home_minus_1_5_log_loss_improvement_vs_baseline: float | None
+    home_minus_1_5_brier_improvement_vs_baseline: float | None
     baseline_brier_away_minus_1_5: float | None
     baseline_log_loss_away_minus_1_5: float | None
     away_minus_1_5_log_loss_improvement_vs_baseline: float | None
+    away_minus_1_5_brier_improvement_vs_baseline: float | None
     mean_predicted_confidence: float | None
     baseline_accuracy_1x2: float | None
     baseline_brier_1x2: float | None
@@ -355,15 +359,19 @@ def rolling_backtest(
             baseline_brier_over_25=None,
             baseline_log_loss_over_25=None,
             over_25_log_loss_improvement_vs_baseline=None,
+            over_25_brier_improvement_vs_baseline=None,
             baseline_brier_btts_yes=None,
             baseline_log_loss_btts_yes=None,
             btts_log_loss_improvement_vs_baseline=None,
+            btts_brier_improvement_vs_baseline=None,
             baseline_brier_home_minus_1_5=None,
             baseline_log_loss_home_minus_1_5=None,
             home_minus_1_5_log_loss_improvement_vs_baseline=None,
+            home_minus_1_5_brier_improvement_vs_baseline=None,
             baseline_brier_away_minus_1_5=None,
             baseline_log_loss_away_minus_1_5=None,
             away_minus_1_5_log_loss_improvement_vs_baseline=None,
+            away_minus_1_5_brier_improvement_vs_baseline=None,
             mean_predicted_confidence=None,
             baseline_accuracy_1x2=None,
             baseline_brier_1x2=None,
@@ -422,20 +430,32 @@ def rolling_backtest(
         over_25_log_loss_improvement_vs_baseline=(
             baseline_logloss_over - logloss_over
         ) / evaluated,
+        over_25_brier_improvement_vs_baseline=(
+            baseline_brier_over - brier_over
+        ) / evaluated,
         baseline_brier_btts_yes=baseline_brier_btts / evaluated,
         baseline_log_loss_btts_yes=baseline_logloss_btts / evaluated,
         btts_log_loss_improvement_vs_baseline=(
             baseline_logloss_btts - logloss_btts
+        ) / evaluated,
+        btts_brier_improvement_vs_baseline=(
+            baseline_brier_btts - brier_btts
         ) / evaluated,
         baseline_brier_home_minus_1_5=baseline_brier_home_ah / evaluated,
         baseline_log_loss_home_minus_1_5=baseline_logloss_home_ah / evaluated,
         home_minus_1_5_log_loss_improvement_vs_baseline=(
             baseline_logloss_home_ah - logloss_home_ah
         ) / evaluated,
+        home_minus_1_5_brier_improvement_vs_baseline=(
+            baseline_brier_home_ah - brier_home_ah
+        ) / evaluated,
         baseline_brier_away_minus_1_5=baseline_brier_away_ah / evaluated,
         baseline_log_loss_away_minus_1_5=baseline_logloss_away_ah / evaluated,
         away_minus_1_5_log_loss_improvement_vs_baseline=(
             baseline_logloss_away_ah - logloss_away_ah
+        ) / evaluated,
+        away_minus_1_5_brier_improvement_vs_baseline=(
+            baseline_brier_away_ah - brier_away_ah
         ) / evaluated,
         mean_predicted_confidence=confidence / evaluated,
         baseline_accuracy_1x2=baseline_correct / evaluated,
