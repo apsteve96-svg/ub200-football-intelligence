@@ -1,0 +1,43 @@
+name: Historical archive backtest
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  import-and-backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout feature branch
+        uses: actions/checkout@v4
+        with:
+          ref: feat/multifactor-prediction-v2
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install project
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e .
+      - name: Validate archive
+        run: python scripts/import_historical_archive.py --csv data/import/pronos_historical_matches.csv --dry-run
+      - name: Import archive
+        run: python scripts/import_historical_archive.py --csv data/import/pronos_historical_matches.csv --db data/backtest/pronos_imported.db
+      - name: Run chronological backtests
+        env:
+          UB200_DB_PATH: data/backtest/pronos_imported.db
+        run: |
+          mkdir -p reports
+          python scripts/backtest.py | tee reports/historical-backtest.json
+      - name: Upload backtest report
+        uses: actions/upload-artifact@v4
+        with:
+          name: ub200-historical-backtest
+          path: reports/historical-backtest.json
+          if-no-files-found: error
+          retention-days: 30
