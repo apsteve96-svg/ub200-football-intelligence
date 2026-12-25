@@ -18,9 +18,9 @@ def backfill_walk_forward_predictions(
 ) -> int:
     """Reconstruct missing historical predictions using only earlier finished matches.
 
-    The generated_at timestamp is set five minutes before the target kickoff. This is
-    a deterministic walk-forward replay of the current goals-only engine, not a claim
-    that the forecast was originally published at that historical time.
+    Same-kickoff fixtures are withheld as one group. The generated_at timestamp is
+    set five minutes before target kickoff; this is a deterministic walk-forward
+    replay of the current goals-only engine, not a claim of historical publication.
     """
     if before.tzinfo is None or before.utcoffset() is None:
         raise ValueError("before must be timezone-aware")
@@ -32,7 +32,7 @@ def backfill_walk_forward_predictions(
     for competition in competitions:
         with store.connect() as con:
             rows = con.execute(
-                """SELECT match_id,competition_id,home_team_id,away_team_id,kickoff,
+                """SELECT match_id,home_team_id,away_team_id,kickoff,
                           home_score,away_score
                    FROM matches
                    WHERE competition_id=? AND lower(status)='finished'
@@ -45,81 +45,96 @@ def backfill_walk_forward_predictions(
                    WHERE model_version=?""",
                 (model_version,),
             ).fetchall()
-        existing = {str(row["match_id"]): str(row["generated_at"]) for row in existing_rows}
-        training: list[HistoricalMatch] = []
-        batch = []
-
+        existing = {
+            str(row["match_id"]): str(row["generated_at"])
+            for row in existing_rows
+        }
+        ordered = []
         for row in rows:
             kickoff = datetime.fromisoformat(str(row["kickoff"]))
             if kickoff.tzinfo is None or kickoff.utcoffset() is None:
                 kickoff = kickoff.replace(tzinfo=timezone.utc)
             kickoff = kickoff.astimezone(timezone.utc)
-            if kickoff >= cutoff:
-                continue
+            if kickoff < cutoff:
+                ordered.append((row, kickoff))
 
-            match_id = str(row["match_id"])
-            prior_generated_at = existing.get(match_id)
-            if prior_generated_at:
-                try:
-                    generated = datetime.fromisoformat(prior_generated_at)
-                    if generated.tzinfo is None or generated.utcoffset() is None:
-                        generated = generated.replace(tzinfo=timezone.utc)
-                    if generated.astimezone(timezone.utc) < kickoff:
-                        training.append(HistoricalMatch(
-                            kickoff, str(row["home_team_id"]), str(row["away_team_id"]),
-                            int(row["home_score"]), int(row["away_score"]), competition,
+        training: list[HistoricalMatch] = []
+        batch = []
+        cursor = 0
+        while cursor < len(ordered):
+            group_kickoff = ordered[cursor][1]
+            group = []
+            while cursor < len(ordered) and ordered[cursor][1] == group_kickoff:
+                group.append(ordered[cursor])
+                cursor += 1
+
+            group_history: list[HistoricalMatch] = []
+            for row, kickoff in group:
+                match_id = str(row["match_id"])
+                home_id = str(row["home_team_id"])
+                away_id = str(row["away_team_id"])
+                home_score = int(row["home_score"])
+                away_score = int(row["away_score"])
+
+                prior_generated_at = existing.get(match_id)
+                already_valid = False
+                if prior_generated_at:
+                    try:
+                        generated = datetime.fromisoformat(prior_generated_at)
+                        if generated.tzinfo is None or generated.utcoffset() is None:
+                            generated = generated.replace(tzinfo=timezone.utc)
+                        already_valid = generated.astimezone(timezone.utc) < kickoff
+                    except ValueError:
+                        already_valid = False
+
+                if not already_valid and len(training) >= 10:
+                    fixture = Match(
+                        match_id=match_id,
+                        competition_id=competition,
+                        home_team_id=home_id,
+                        away_team_id=away_id,
+                        kickoff=kickoff,
+                        status="scheduled",
+                        home_team_name=team_names.get(home_id),
+                        away_team_name=team_names.get(away_id),
+                    )
+                    league_home = sum(item.home_goals for item in training) / len(training)
+                    league_away = sum(item.away_goals for item in training) / len(training)
+                    result = engine.analyze(
+                        fixture, training,
+                        league_home_goals=league_home,
+                        league_away_goals=league_away,
+                    )
+                    probabilities = result.probabilities
+                    if (
+                        result.ready
+                        and result.expected_goals_home is not None
+                        and result.expected_goals_away is not None
+                        and probabilities is not None
+                    ):
+                        batch.append((
+                            match_id,
+                            model_version,
+                            (kickoff - timedelta(minutes=5)).isoformat(),
+                            result.expected_goals_home,
+                            result.expected_goals_away,
+                            {
+                                "home_win": probabilities.home_win,
+                                "draw": probabilities.draw,
+                                "away_win": probabilities.away_win,
+                                "raw_home_win": probabilities.home_win,
+                                "raw_draw": probabilities.draw,
+                                "raw_away_win": probabilities.away_win,
+                                "prediction_origin": "walk_forward_reconstruction",
+                            },
                         ))
-                        continue
-                except ValueError:
-                    pass
 
-            if len(training) >= 10:
-                fixture = Match(
-                    match_id=match_id,
-                    competition_id=competition,
-                    home_team_id=str(row["home_team_id"]),
-                    away_team_id=str(row["away_team_id"]),
-                    kickoff=kickoff,
-                    status="scheduled",
-                    home_team_name=team_names.get(str(row["home_team_id"])),
-                    away_team_name=team_names.get(str(row["away_team_id"])),
-                )
-                league_home = sum(item.home_goals for item in training) / len(training)
-                league_away = sum(item.away_goals for item in training) / len(training)
-                result = engine.analyze(
-                    fixture, training,
-                    league_home_goals=league_home,
-                    league_away_goals=league_away,
-                )
-                probabilities = result.probabilities
-                if (
-                    result.ready
-                    and result.expected_goals_home is not None
-                    and result.expected_goals_away is not None
-                    and probabilities is not None
-                ):
-                    batch.append((
-                        match_id,
-                        model_version,
-                        (kickoff - timedelta(minutes=5)).isoformat(),
-                        result.expected_goals_home,
-                        result.expected_goals_away,
-                        {
-                            "home_win": probabilities.home_win,
-                            "draw": probabilities.draw,
-                            "away_win": probabilities.away_win,
-                            "raw_home_win": probabilities.home_win,
-                            "raw_draw": probabilities.draw,
-                            "raw_away_win": probabilities.away_win,
-                            "prediction_origin": "walk_forward_reconstruction",
-                        },
-                    ))
+                group_history.append(HistoricalMatch(
+                    kickoff, home_id, away_id, home_score, away_score, competition,
+                ))
 
-            # The target score enters the training prefix only after its own forecast.
-            training.append(HistoricalMatch(
-                kickoff, str(row["home_team_id"]), str(row["away_team_id"]),
-                int(row["home_score"]), int(row["away_score"]), competition,
-            ))
+            # No result from this kickoff group enters another fixture in the same group.
+            training.extend(group_history)
 
         inserted += store.upsert_model_predictions_batch(batch)
     return inserted
