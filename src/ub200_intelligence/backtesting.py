@@ -184,10 +184,48 @@ def weighted_backtest_summary(reports: Iterable[BacktestReport]) -> dict[str, ob
                 if weight else None
             )
         calibration_markets[market_name] = market_summary
+
+    # ECE values are calculated within each competition. Expose their
+    # evaluated-match-weighted mean separately from tiny per-competition
+    # reports, so a league with only a handful of fixtures is not mistaken
+    # for the system-wide calibration result.
+    calibration_fields = {
+        "top_label_ece_raw": "expected_calibration_error_1x2",
+        "top_label_ece_temperature_scaled": (
+            "calibrated_expected_calibration_error_1x2"
+        ),
+        "classwise_ece_raw": "classwise_ece_1x2",
+        "classwise_ece_temperature_scaled": "calibrated_classwise_ece_1x2",
+        "max_class_error_raw": "max_class_calibration_error_1x2",
+        "max_class_error_temperature_scaled": (
+            "calibrated_max_class_calibration_error_1x2"
+        ),
+    }
+    calibration_summary = {}
+    for output_name, field_name in calibration_fields.items():
+        available = [
+            (float(getattr(report, field_name)), report.evaluated)
+            for report in rows
+            if getattr(report, field_name) is not None
+        ]
+        weight = sum(count for _, count in available)
+        calibration_summary[output_name] = (
+            sum(value * count for value, count in available) / weight
+            if weight else None
+        )
+    calibration_summary["evaluated_matches"] = total
+    calibration_summary["low_sample_competitions"] = [
+        {
+            "competition_id": report.competition_id,
+            "evaluated": report.evaluated,
+        }
+        for report in rows if report.evaluated < 100
+    ]
     return {
         "evaluated": total,
         "markets": summary,
         "binary_calibration": calibration_markets,
+        "calibration": calibration_summary,
     }
 
 
