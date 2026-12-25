@@ -200,3 +200,29 @@ Pour éviter cette confusion, `weighted_backtest_summary()` expose désormais s�
 Les métriques de calibration observées dans le dry-run justifient de maintenir les garde-fous : la recalibration binaire ne réduit pas systématiquement le Brier et le Log Loss, notamment sur Over 2.5 et BTTS Oui. Les sélections doivent continuer à être bloquées lorsque la recalibration détériore les métriques au-delà des tolérances définies.
 
 Le changement de rapport doit passer la CI complète puis un nouveau dry-run avant que les métriques agrégées corrigées puissent être considérées comme vérifiées. Aucun facteur avancé n'est promu ; le modèle de production reste goals-only. `main` n'a pas été modifiée et le PR n'a pas été fusionné.
+
+
+## Résultat après correction des identités et du compteur de disponibilité — 25 décembre 2026
+
+Le contrôle candidat [run 51858856338](https://github.com/apsteve96-svg/ub200-football-intelligence/actions/runs/51858856338) confirme que les collisions précédemment signalées étaient des alias exacts entre deux namespaces de fournisseurs (`fd:` et `public-team:`), et non des doublons au sein d'une même source. La nouvelle règle ne signale plus ces alias comme collisions ; le cycle ne contient plus d'abstention pour identité d'équipe ambiguë.
+
+Un défaut de comptage a également été corrigé dans `scripts/production_cycle.py` : un match n'est désormais compté « prêt » qu'après qu'au moins un marché a passé tous les contrôles de calibration. Le dernier cycle après ce correctif, [run 51859225225](https://github.com/apsteve96-svg/ub200-football-intelligence/actions/runs/51859225225), termine avec succès :
+- 36 analyses avec au moins un marché autorisé ;
+- 93 abstentions parce qu'aucun marché exact n'a passé les contrôles ;
+- 0 collision d'identité signalée ;
+- publication désactivée explicitement ;
+- base SQLite sauvegardée dans l'artefact [ub200-database-51859225225](https://github.com/apsteve96-svg/ub200-football-intelligence/actions/runs/51859225225/artifacts/17877456556).
+
+### Disponibilité actuelle de la calibration multi-marchés
+
+Le cycle confirme les preuves OOS disponibles par compétition :
+- ELC : 44/44 sélections validées avec au moins 200 observations OOS ;
+- PL, BL1, SA, PD, FL1, DED, PPL et BSA : 0/44 chacune ;
+- CL : aucune sélection évaluable dans la cohorte actuelle ;
+- WC et EC : aucune observation admissible.
+
+Les températures 1X2 disposent d'un historique plus large dans plusieurs compétitions, mais cela ne suffit pas à autoriser les sélections exactes de BTTS, totaux, buts d'équipe, handicaps et combinaisons. Le moteur conserve donc le seuil de 200 observations OOS par sélection, ainsi que les limites ECE/Brier/Log Loss. Aucune baisse de seuil n'a été appliquée.
+
+Le backfill a ajouté zéro nouvelle prévision lors de ce cycle : les matchs admissibles du modèle courant avaient déjà une prévision pré-coup d'envoi ou le moteur ne pouvait pas en reconstruire une avec l'historique disponible. Pour étendre la couverture aux autres compétitions, il faudra obtenir davantage de résultats historiques admissibles pour le modèle courant ou construire une source historique additionnelle dont la licence et la qualité sont vérifiées. Il ne faut pas remplacer ce manque par des données non autorisées ou des prévisions reconstruites avec fuite temporelle.
+
+La CI Python du correctif de comptage et de l'audit identité a réussi : [run 51859225249](https://github.com/apsteve96-svg/ub200-football-intelligence/actions/runs/51859225249). Le dernier cycle reste un dry-run, pas une publication réelle ni une preuve de rentabilité. `main` reste inchangée ; PR #1 reste ouvert et non fusionné.
