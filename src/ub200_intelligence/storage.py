@@ -489,25 +489,30 @@ class SQLiteStore:
             )
         return len(rows)
 
-    def load_advanced_history(self, competition_id: str, *, before: datetime) -> list[object]:
-        """Load source-specific advanced match records without mixing provider IDs.
+    def load_advanced_history(self, team_ids: Iterable[str], *, before: datetime) -> list[object]:
+        """Load finished advanced-stat matches for exact team IDs across competitions.
 
-        Returns AdvancedMatch contracts for the challenger/profile pipeline. Only
-        finished matches strictly before the target kickoff are included.
+        Exact IDs only: no fuzzy team-name joins are permitted in production.
+        Missing provider metrics remain None and future matches are excluded.
         """
         from .advanced_features import AdvancedMatch
 
         if before.tzinfo is None or before.utcoffset() is None:
             raise ValueError("before must be timezone-aware")
+        ids = list(dict.fromkeys(str(item) for item in team_ids if item))
+        if not ids:
+            return []
+        placeholders = ",".join("?" for _ in ids)
         with self.connect() as con:
             rows = con.execute(
-                """SELECT m.kickoff,m.home_team_id,m.away_team_id,m.home_score,m.away_score,
-                          m.competition_id,a.stats_json
-                   FROM matches m JOIN advanced_stats a ON a.match_id=m.match_id
-                   WHERE m.competition_id=? AND lower(m.status)='finished'
-                     AND m.home_score IS NOT NULL AND m.away_score IS NOT NULL
-                   ORDER BY m.kickoff""",
-                (competition_id,),
+                f"""SELECT m.kickoff,m.home_team_id,m.away_team_id,m.home_score,m.away_score,
+                           m.competition_id,a.stats_json
+                    FROM matches m JOIN advanced_stats a ON a.match_id=m.match_id
+                    WHERE lower(m.status)='finished'
+                      AND m.home_score IS NOT NULL AND m.away_score IS NOT NULL
+                      AND (m.home_team_id IN ({placeholders}) OR m.away_team_id IN ({placeholders}))
+                    ORDER BY m.kickoff""",
+                (*ids, *ids),
             ).fetchall()
         result = []
         cutoff = before.astimezone(timezone.utc)
@@ -520,39 +525,51 @@ class SQLiteStore:
             except (TypeError, ValueError, json.JSONDecodeError):
                 stats = {}
 
-            def number(key: str, cast=float):
-                value = stats.get(key)
-                if value is None:
-                    return None
-                try:
-                    parsed = cast(value)
-                    return parsed if parsed >= 0 else None
-                except (TypeError, ValueError, OverflowError):
-                    return None
+            def number(*keys: str, cast=float):
+                for key in keys:
+                    value = stats.get(key)
+                    if value is None or value == "":
+                        continue
+                    try:
+                        parsed = cast(value)
+                        if parsed >= 0:
+                            return parsed
+                    except (TypeError, ValueError, OverflowError):
+                        continue
+                return None
+
+            def minutes(*keys: str) -> tuple[int, ...]:
+                import re
+                for key in keys:
+                    value = stats.get(key)
+                    if value is None:
+                        continue
+                    found = re.findall(r"(?<!\\d)(\\d{1,3})(?:\\+\\d{1,2})?(?!\\d)", str(value))
+                    parsed = tuple(int(item) for item in found if 1 <= int(item) <= 130)
+                    if parsed:
+                        return parsed
+                return ()
 
             result.append(AdvancedMatch(
-                kickoff=kickoff,
-                home_team_id=row["home_team_id"],
-                away_team_id=row["away_team_id"],
-                home_goals=int(row["home_score"]),
-                away_goals=int(row["away_score"]),
-                competition_id=row["competition_id"],
-                home_xg=number("home_xg"),
-                away_xg=number("away_xg"),
-                home_shots=number("home_shots", int),
-                away_shots=number("away_shots", int),
-                home_shots_on_target=number("home_target", int),
-                away_shots_on_target=number("away_target", int),
-                home_big_chances=number("home_big_chances", int),
-                away_big_chances=number("away_big_chances", int),
-                home_corners=number("home_corners", int),
-                away_corners=number("away_corners", int),
-                home_fouls=number("home_fouls", int),
-                away_fouls=number("away_fouls", int),
-                home_yellow_cards=number("home_yellow", int),
-                away_yellow_cards=number("away_yellow", int),
-                home_red_cards=number("home_red", int),
-                away_red_cards=number("away_red", int),
+                kickoff=kickoff, home_team_id=row["home_team_id"],
+                away_team_id=row["away_team_id"], home_goals=int(row["home_score"]),
+                away_goals=int(row["away_score"]), competition_id=row["competition_id"],
+                home_xg=number("home_xg"), away_xg=number("away_xg"),
+                home_shots=number("home_shots", cast=int), away_shots=number("away_shots", cast=int),
+                home_shots_on_target=number("home_shots_on_target", "home_sot", "home_target", cast=int),
+                away_shots_on_target=number("away_shots_on_target", "away_sot", "away_target", cast=int),
+                home_big_chances=number("home_big_chances", cast=int),
+                away_big_chances=number("away_big_chances", cast=int),
+                home_corners=number("home_corners", cast=int), away_corners=number("away_corners", cast=int),
+                home_fouls=number("home_fouls", cast=int), away_fouls=number("away_fouls", cast=int),
+                home_yellow_cards=number("home_yellow", "home_yellow_cards", cast=int),
+                away_yellow_cards=number("away_yellow", "away_yellow_cards", cast=int),
+                home_red_cards=number("home_red", "home_red_cards", cast=int),
+                away_red_cards=number("away_red", "away_red_cards", cast=int),
+                home_dangerous_attacks=number("home_dangerous_attacks", cast=int),
+                away_dangerous_attacks=number("away_dangerous_attacks", cast=int),
+                home_goal_minutes=minutes("home_goal_minutes"),
+                away_goal_minutes=minutes("away_goal_minutes"),
             ))
         return result
 
