@@ -160,3 +160,26 @@ La suite Python a également validé le backfill walk-forward, y compris un test
 
 
 La chronologie a été durcie : une rencontre précédente n'entre dans l'entraînement historique qu'après une fenêtre conservatrice de trois heures suivant son coup d'envoi. Les rencontres au même horaire, ou espacées de moins de trois heures, ne peuvent donc pas se transmettre leurs scores mutuellement. Les résultats doivent aussi être enregistrés dans la base avant la date de référence du rapport de calibration.
+
+
+## Correctifs d'exploitation — 25 décembre 2026
+
+Une revue supplémentaire du workflow a identifié deux défauts opérationnels qui pouvaient empêcher une exécution fiable après fusion :
+
+- Le filtre `push.paths` ne surveillait pas plusieurs dépendances directes du moteur de production : `backfill.py`, `calibration.py`, `markets.py`, `identity.py`, `advanced_features.py` et `domain.py`. Ces chemins sont maintenant suivis ; une modification de ces modules sur `main` déclenchera le cycle de production.
+- La limite du job était de 15 minutes alors que le cycle exécute collecte multi-compétitions, backfill chronologique, calibration par marché et backtest. Elle est portée à 30 minutes pour éviter une interruption prématurée. Cela ne garantit pas que chaque exécution terminera : le temps réel reste mesuré dans Actions.
+
+Le correctif est sur `feat/multifactor-prediction-v2`, commit `15f078d3600ff48fee0f990eb9f8bbf0a5e48171`. Le workflow Python checks a été déclenché par la mise à jour et est en attente au moment de cette note : [run 51855188268](https://github.com/apsteve96-svg/ub200-football-intelligence/actions/runs/51855188268).
+
+### Décision statistique inchangée
+
+Le dernier backtest factoriel validé n'a autorisé aucun facteur avancé. xG, tirs, tirs cadrés, corners, fautes et cartons restent hors production ; grosses occasions et attaques dangereuses n'ont pas une couverture exploitable. Le modèle de production reste limité à l'historique des buts, à la forme pondérée et à l'avantage du terrain. Il serait incorrect d'activer un facteur uniquement pour afficher davantage de marchés.
+
+### Ce qui reste à vérifier avant production réelle
+
+- Le run Python checks du commit ci-dessus doit terminer avec succès.
+- Un lancement manuel du workflow candidat avec `dry_run=true` doit encore vérifier les secrets, les fournisseurs, le backfill, les rapports de calibration et l'absence totale de publication.
+- La disponibilité réelle des marchés/cotes dépend du compte fournisseur et du quota ; les marchés sans preuves suffisantes doivent continuer à être refusés.
+- Aucun merge vers `main`, aucun envoi Telegram et aucune publication sociale ne sont autorisés par ce correctif.
+
+**État :** correction du déclenchement et du délai du workflow effectuée ; validation CI en cours ; production réelle toujours non déclarée.
