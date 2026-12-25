@@ -620,7 +620,6 @@ def main() -> int:
                     print(f"ABSTENTION — {competition} / {fixture.match_id}: {','.join(result.reasons)}")
                     continue
     
-                ready += 1
                 raw_p = result.probabilities
                 raw_probabilities = (raw_p.home_win, raw_p.draw, raw_p.away_win)
                 calibrated_probabilities = temperature_scale(
@@ -665,9 +664,11 @@ def main() -> int:
                     )
                     abstained += 1
                     print(
-                        f"ABSTENTION — {fixture.match_id}: aucun marché autorisé; {blocked}"
+                        f"ABSTENTION — {competition} / {fixture.match_id}: "
+                        f"aucun marché autorisé; {blocked}"
                     )
                     continue
+                ready += 1
                 stored_markets = store.upsert_market_probabilities(
                     fixture.match_id,
                     model_version,
