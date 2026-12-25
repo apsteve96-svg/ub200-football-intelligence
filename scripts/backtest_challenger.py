@@ -219,7 +219,13 @@ def main() -> int:
             "avec couverture suffisante dans plusieurs compétitions et sans régression."
         ),
     }
-    print(json.dumps(output, ensure_ascii=False, indent=2))
+    report_text = json.dumps(output, ensure_ascii=False, indent=2)
+    report_path = os.getenv("UB200_CHALLENGER_REPORT_PATH", "").strip()
+    if report_path:
+        target = Path(report_path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(report_text + "\\n", encoding="utf-8")
+    print(report_text)
     return 0
 
 
