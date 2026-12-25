@@ -62,6 +62,12 @@ class BacktestReport:
     advanced_brier_improvement: float | None
     advanced_coverage_predictions: int
     advanced_coverage_rate: float | None
+    shots_coverage_predictions: int
+    shots_on_target_coverage_predictions: int
+    big_chances_coverage_predictions: int
+    corners_coverage_predictions: int
+    fouls_coverage_predictions: int
+    cards_coverage_predictions: int
     expected_calibration_error_1x2: float | None
     calibrated_brier_1x2: float | None
     calibrated_log_loss_1x2: float | None
@@ -172,6 +178,12 @@ def rolling_backtest(
     baseline_brier = baseline_logloss = 0.0
     base_model_brier = base_model_logloss = 0.0
     advanced_coverage_predictions = 0
+    shots_coverage_predictions = 0
+    shots_on_target_coverage_predictions = 0
+    big_chances_coverage_predictions = 0
+    corners_coverage_predictions = 0
+    fouls_coverage_predictions = 0
+    cards_coverage_predictions = 0
     calibration_count = [0] * 10
     calibration_confidence = [0.0] * 10
     calibration_correct = [0] * 10
@@ -411,6 +423,29 @@ def rolling_backtest(
             del calibration_history[:-250]
         if has_advanced_xg_coverage:
             advanced_coverage_predictions += 1
+        coverage_pairs = (
+            (home_advanced_profile.shots_coverage, away_advanced_profile.shots_coverage),
+            (home_advanced_profile.shots_on_target_coverage,
+             away_advanced_profile.shots_on_target_coverage),
+            (home_advanced_profile.big_chances_coverage,
+             away_advanced_profile.big_chances_coverage),
+            (home_advanced_profile.corners_coverage, away_advanced_profile.corners_coverage),
+            (home_advanced_profile.fouls_coverage, away_advanced_profile.fouls_coverage),
+            (home_advanced_profile.yellow_cards_coverage,
+             away_advanced_profile.yellow_cards_coverage),
+        )
+        if coverage_pairs[0][0] >= 5 and coverage_pairs[0][1] >= 5:
+            shots_coverage_predictions += 1
+        if coverage_pairs[1][0] >= 5 and coverage_pairs[1][1] >= 5:
+            shots_on_target_coverage_predictions += 1
+        if coverage_pairs[2][0] >= 5 and coverage_pairs[2][1] >= 5:
+            big_chances_coverage_predictions += 1
+        if coverage_pairs[3][0] >= 5 and coverage_pairs[3][1] >= 5:
+            corners_coverage_predictions += 1
+        if coverage_pairs[4][0] >= 5 and coverage_pairs[4][1] >= 5:
+            fouls_coverage_predictions += 1
+        if coverage_pairs[5][0] >= 5 and coverage_pairs[5][1] >= 5:
+            cards_coverage_predictions += 1
 
     if not evaluated:
         return BacktestReport(
@@ -456,6 +491,12 @@ def rolling_backtest(
             advanced_brier_improvement=None,
             advanced_coverage_predictions=0,
             advanced_coverage_rate=None,
+            shots_coverage_predictions=0,
+            shots_on_target_coverage_predictions=0,
+            big_chances_coverage_predictions=0,
+            corners_coverage_predictions=0,
+            fouls_coverage_predictions=0,
+            cards_coverage_predictions=0,
             expected_calibration_error_1x2=None,
             calibrated_brier_1x2=None,
             calibrated_log_loss_1x2=None,
@@ -542,6 +583,12 @@ def rolling_backtest(
         advanced_brier_improvement=(base_model_brier - brier_1x2) / evaluated,
         advanced_coverage_predictions=advanced_coverage_predictions,
         advanced_coverage_rate=advanced_coverage_predictions / evaluated,
+        shots_coverage_predictions=shots_coverage_predictions,
+        shots_on_target_coverage_predictions=shots_on_target_coverage_predictions,
+        big_chances_coverage_predictions=big_chances_coverage_predictions,
+        corners_coverage_predictions=corners_coverage_predictions,
+        fouls_coverage_predictions=fouls_coverage_predictions,
+        cards_coverage_predictions=cards_coverage_predictions,
         expected_calibration_error_1x2=ece,
         calibrated_brier_1x2=calibrated_brier / evaluated,
         calibrated_log_loss_1x2=calibrated_logloss / evaluated,
