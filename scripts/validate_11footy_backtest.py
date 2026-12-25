@@ -18,9 +18,14 @@ def validate_reports(import_dir: str | Path, backtest_path: str | Path) -> dict[
         counts = payload.get("counts") or {}
         coverage = payload.get("field_coverage") or {}
         imported = int(counts.get("advanced_matches_imported", 0))
-        xg_values = int(coverage.get("home_xg", 0)) + int(coverage.get("away_xg", 0))
-        if imported <= 0 or xg_values <= 0:
-            raise ValueError(f"{competition}: no imported match-level xG coverage")
+        home_xg = int(coverage.get("home_xg", 0))
+        away_xg = int(coverage.get("away_xg", 0))
+        xg_values = home_xg + away_xg
+        if imported <= 0 or home_xg <= 0 or away_xg <= 0:
+            raise ValueError(
+                f"{competition}: incomplete paired match-level xG coverage "
+                f"(home={home_xg}, away={away_xg})"
+            )
         total_imported += imported
         total_xg_values += xg_values
 
