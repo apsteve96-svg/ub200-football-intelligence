@@ -65,3 +65,21 @@ feature coverage before interpreting any model comparison.
 
 Upstream format and interpretation notes are documented in the 11footy README and
 Vesta Data Format documentation.
+
+## Validation safeguards
+
+The rolling-origin report evaluates each target only against matches with an earlier
+kickoff. A prediction is counted as advanced-xG-covered only when at least five prior
+matches for **both** teams contain xG for both sides. Partial xG values remain usable
+for descriptive averages but do not count as complete paired coverage.
+
+The report also includes top-label expected calibration error (ECE) for 1X2. ECE compares
+the model's highest stated outcome probability with the observed accuracy in fixed
+10-percentage-point confidence bins. Read it alongside Brier score and log loss; no
+single metric establishes reliability, and ECE can be noisy in sparsely populated bins.
+
+Do not tune weights on the same rolling report and then quote that report as an unbiased
+test. Any weight selection or calibration fit must use a chronologically earlier
+development window, with a later untouched holdout for the final comparison. No ROI
+claim is valid without timestamped pre-kickoff odds and realistic execution assumptions.
+
