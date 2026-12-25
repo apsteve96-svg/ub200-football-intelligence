@@ -169,3 +169,99 @@ def fit_multifactor_challenger(
             away_profile.big_chances_coverage, away_profile.corners_coverage,
         ),
     )
+
+@dataclass(frozen=True, slots=True)
+class RollingChallengerRow:
+    match: AdvancedMatch
+    prediction: ChallengerPrediction
+
+
+def rolling_challenger_predictions(
+    history: Iterable[AdvancedMatch],
+    *,
+    competition_id: str,
+    limit: int = 10,
+) -> list[RollingChallengerRow]:
+    """Generate chronological challenger predictions without recomputing old features.
+
+    Matches sharing a kickoff timestamp are predicted from the same prior prefix;
+    none of them can train another prediction at that timestamp. A fixture enters
+    the training set only after its prediction has been generated.
+    """
+    rows = sorted(
+        (
+            row for row in history
+            if row.competition_id in {
+                competition_id, f"11footy:{competition_id}"
+            }
+        ),
+        key=lambda row: row.kickoff.astimezone(timezone.utc),
+    )
+    prior: list[AdvancedMatch] = []
+    home_training: list[tuple[tuple[float, ...], float]] = []
+    away_training: list[tuple[tuple[float, ...], float]] = []
+    predictions: list[RollingChallengerRow] = []
+    cursor = 0
+
+    while cursor < len(rows):
+        kickoff = rows[cursor].kickoff.astimezone(timezone.utc)
+        end = cursor + 1
+        while (
+            end < len(rows)
+            and rows[end].kickoff.astimezone(timezone.utc) == kickoff
+        ):
+            end += 1
+        group = rows[cursor:end]
+
+        # Predict every fixture at this timestamp using only strictly earlier data.
+        coefficients = None
+        if len(home_training) >= _MIN_TRAINING_ROWS:
+            coefficients = (_fit(home_training), _fit(away_training))
+        current_features: list[
+            tuple[AdvancedMatch, tuple[float, ...] | None, tuple[float, ...] | None]
+        ] = []
+        for target in group:
+            home_profile = recent_team_profile(
+                prior, team_id=target.home_team_id,
+                before=target.kickoff, limit=limit,
+            )
+            away_profile = recent_team_profile(
+                prior, team_id=target.away_team_id,
+                before=target.kickoff, limit=limit,
+            )
+            home_features = _features(home_profile, away_profile)
+            away_features = _features(away_profile, home_profile)
+            current_features.append((target, home_features, away_features))
+            if coefficients is not None and home_features is not None and away_features is not None:
+                predictions.append(RollingChallengerRow(
+                    match=target,
+                    prediction=ChallengerPrediction(
+                        expected_goals_home=_predict(coefficients[0], home_features),
+                        expected_goals_away=_predict(coefficients[1], away_features),
+                        training_rows=len(home_training),
+                        home_feature_coverage=min(
+                            home_profile.xg_coverage, away_profile.xg_coverage,
+                            home_profile.shots_coverage,
+                            home_profile.shots_on_target_coverage,
+                            home_profile.big_chances_coverage,
+                            home_profile.corners_coverage,
+                        ),
+                        away_feature_coverage=min(
+                            away_profile.xg_coverage, home_profile.xg_coverage,
+                            away_profile.shots_coverage,
+                            away_profile.shots_on_target_coverage,
+                            away_profile.big_chances_coverage,
+                            away_profile.corners_coverage,
+                        ),
+                    ),
+                ))
+
+        # Add the current timestamp's matches only after all predictions are made.
+        for target, home_features, away_features in current_features:
+            if home_features is not None and away_features is not None:
+                home_training.append((home_features, float(target.home_goals)))
+                away_training.append((away_features, float(target.away_goals)))
+        prior.extend(group)
+        cursor = end
+
+    return predictions
