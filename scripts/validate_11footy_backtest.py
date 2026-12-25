@@ -9,7 +9,7 @@ from pathlib import Path
 def validate_reports(
     import_dir: str | Path,
     backtest_path: str | Path,
-    challenger_path: str | Path,
+    challenger_path: str | Path | None = None,
 ) -> dict[str, int]:
     import_root = Path(import_dir)
     total_imported = 0
@@ -43,27 +43,28 @@ def validate_reports(
             "paired-xG history gate (at least five prior matches for both teams)"
         )
 
-    challenger = json.loads(Path(challenger_path).read_text(encoding="utf-8"))
-    challenger_rows = challenger.get("reports") or []
-    predictions = int(challenger.get("total_challenger_predictions", 0))
-    compared = int(challenger.get("total_compared_fixtures", 0))
-    if not challenger_rows or predictions <= 0 or compared <= 0:
-        raise ValueError(
-            "Challenger backtest produced no paired real-data comparisons; "
-            "do not treat archive import as model evaluation"
-        )
-    summary = challenger.get("weighted_summary") or {}
-    for metric in ("mae", "rmse", "poisson_nll"):
-        if summary.get(f"baseline_{metric}") is None or summary.get(f"challenger_{metric}") is None:
-            raise ValueError(f"Challenger report is missing weighted {metric} metrics")
-
-    return {
+    result = {
         "advanced_matches_imported": total_imported,
         "xg_field_values_imported": total_xg_values,
         "baseline_predictions_with_paired_xg_history": baseline_covered,
-        "challenger_predictions": predictions,
-        "challenger_compared_fixtures": compared,
     }
+    if challenger_path is not None:
+        challenger = json.loads(Path(challenger_path).read_text(encoding="utf-8"))
+        challenger_rows = challenger.get("reports") or []
+        predictions = int(challenger.get("total_challenger_predictions", 0))
+        compared = int(challenger.get("total_compared_fixtures", 0))
+        if not challenger_rows or predictions <= 0 or compared <= 0:
+            raise ValueError(
+                "Challenger backtest produced no paired real-data comparisons; "
+                "do not treat archive import as model evaluation"
+            )
+        summary = challenger.get("weighted_summary") or {}
+        for metric in ("mae", "rmse", "poisson_nll"):
+            if summary.get(f"baseline_{metric}") is None or summary.get(f"challenger_{metric}") is None:
+                raise ValueError(f"Challenger report is missing weighted {metric} metrics")
+        result["challenger_predictions"] = predictions
+        result["challenger_compared_fixtures"] = compared
+    return result
 
 
 def main() -> int:
