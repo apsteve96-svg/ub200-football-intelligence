@@ -184,3 +184,25 @@ are availability diagnostics only; they do not mean those features have influenc
 the probabilities. Coverage is counted on the same evaluated fixture cohort and is
 kept separate from the xG coverage count. This makes it possible to decide which
 features have enough real historical support before fitting any challenger weights.
+
+
+## Isolated multifactor challenger (experimental)
+
+`src/ub200_intelligence/challenger.py` now contains a separate ridge-regression
+expected-goals challenger. It uses recent xG/xGA, shots, shots on target, big chances
+and corners. Coefficients are fitted from completed advanced-stat matches in the
+requested competition only. Each historical training fixture is featurized using
+profiles strictly before that fixture's kickoff; the target fixture and same-time or
+future rows are excluded.
+
+The challenger requires at least 30 complete training fixtures and at least five
+observations for every required feature on both sides. Incomplete rows are excluded,
+not zero-imputed. If training or target coverage is insufficient, it returns no
+prediction. Predictions are bounded to a conservative expected-goals range.
+
+This is an experimental component only. It is not called by the production engine and
+is not yet part of the rolling backtest report. Unit tests cover chronological cutoffs,
+competition isolation, bounded outputs and abstention on missing data. Do not interpret
+its existence or passing unit tests as evidence of improved predictive performance;
+it must next be integrated into a same-fixture rolling ablation and evaluated on a
+later untouched holdout before any probability or production use.
