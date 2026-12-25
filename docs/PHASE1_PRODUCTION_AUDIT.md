@@ -115,3 +115,18 @@ Ce mode permet de valider les secrets et fournisseurs sur la branche candidate s
 L'adaptateur The Odds API sait normaliser les marchés fournisseur `h2h` (1X2), `totals` (totaux), `spreads` (handicaps), `btts` et `team_totals`. Le workflow conserve par défaut `h2h,totals` pour limiter la consommation du quota ; les autres marchés doivent être explicitement activés via `UB200_ODDS_MARKETS` et restent soumis au plan du fournisseur.
 
 Les doubles chances et combinaisons ne disposent pas d'un prix bookmaker direct dans le mapping actuel : elles peuvent rester des probabilités modèle uniquement. Aucun prix synthétique ne doit être présenté comme une cote réelle. Corners, cartons, mi-temps et props joueurs restent hors du catalogue de pronostics activables.
+
+
+## Résultats provisoires des ablations individuelles — run 51813262464
+
+Le challenger a trouvé un appariement exact important entre archives de scores et statistiques avancées : 1 240/1 240 matchs PL, 998/998 BL1, 1 250/1 250 SA, 1 014/1 259 PD et 939/1 006 FL1. Les écarts de couverture restants sont conservés comme abstentions, sans rapprochement flou.
+
+Sur le cohort rolling commun (4 648 rencontres comparées) :
+- xG : amélioration MAE +0,01082, RMSE +0,01765, Poisson NLL +0,01254 ; mais le holdout 2026/27 régresse en Bundesliga sur les trois métriques (55 rencontres), donc pas de promotion.
+- tirs : amélioration MAE +0,00400, mais légère régression RMSE et NLL ; le holdout contient aussi des régressions, donc pas de promotion.
+- tirs cadrés : amélioration agrégée des trois métriques, mais régressions dans certaines compétitions sur le rolling et le holdout, donc pas de promotion.
+- corners, fautes et cartons : régressions agrégées ; pas de promotion.
+- grosses occasions et attaques dangereuses : zéro couverture appariée exploitable dans cette archive.
+- le modèle combiné conserve zéro prédiction car l'exigence simultanée de tous les facteurs est trop restrictive.
+
+Le validateur de ce premier run a échoué avant de produire le rapport final : le fichier JSON du challenger était vide malgré les métriques visibles dans les logs. La sortie est maintenant écrite directement par le script dans le fichier attendu, et les logs de progression ne sont plus redirigés dans le JSON. Le workflow corrigé est en cours ; ces résultats provisoires ne sont pas une validation finale ni une autorisation de mise en production.
