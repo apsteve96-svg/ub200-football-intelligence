@@ -18,6 +18,8 @@ class GoalRateBacktestReport:
     competition_id: str
     challenger_predictions: int
     advanced_score_mismatches: int
+    baseline_duplicate_fixtures: int
+    advanced_duplicate_fixtures: int
     compared_fixtures: int
     baseline_abstentions_on_challenger_cohort: int
     baseline_mae: float | None
@@ -60,22 +62,39 @@ def rolling_goal_rate_backtest(
         (row for row in matches if row.competition_id == competition_id),
         key=lambda row: row.kickoff,
     )
-    score_by_key = {
-        (
-            row.kickoff.astimezone(timezone.utc),
-            row.home_team_id,
-            row.away_team_id,
-        ): (row.home_goals, row.away_goals)
-        for row in targets
-    }
-    advanced_rows: list[AdvancedMatch] = []
-    advanced_score_mismatches = 0
-    for row in advanced_matches:
-        key = (
+    def fixture_key(row: HistoricalMatch | AdvancedMatch) -> tuple[object, str, str]:
+        return (
             row.kickoff.astimezone(timezone.utc),
             row.home_team_id,
             row.away_team_id,
         )
+
+    baseline_groups: dict[tuple[object, str, str], list[HistoricalMatch]] = {}
+    for row in targets:
+        baseline_groups.setdefault(fixture_key(row), []).append(row)
+    baseline_duplicate_keys = {
+        key for key, group in baseline_groups.items() if len(group) > 1
+    }
+    score_by_key = {
+        key: (group[0].home_goals, group[0].away_goals)
+        for key, group in baseline_groups.items()
+        if len(group) == 1
+    }
+
+    advanced_groups: dict[tuple[object, str, str], list[AdvancedMatch]] = {}
+    for row in advanced_matches:
+        advanced_groups.setdefault(fixture_key(row), []).append(row)
+    advanced_duplicate_keys = {
+        key for key, group in advanced_groups.items() if len(group) > 1
+    }
+    advanced_rows: list[AdvancedMatch] = []
+    advanced_score_mismatches = 0
+    for key, group in advanced_groups.items():
+        # Repeated provider rows are ambiguous even when their values happen to
+        # match; do not let them overweight one fixture in model training.
+        if key in advanced_duplicate_keys or key in baseline_duplicate_keys:
+            continue
+        row = group[0]
         baseline_score = score_by_key.get(key)
         if baseline_score is not None and baseline_score != (
             row.home_goals, row.away_goals,
@@ -83,6 +102,8 @@ def rolling_goal_rate_backtest(
             advanced_score_mismatches += 1
             continue
         advanced_rows.append(row)
+    baseline_duplicate_fixtures = len(baseline_duplicate_keys)
+    advanced_duplicate_fixtures = len(advanced_duplicate_keys)
     challenger_rows = rolling_challenger_predictions(
         advanced_rows, competition_id=competition_id,
     )
@@ -176,6 +197,7 @@ def rolling_goal_rate_backtest(
     if not compared:
         return GoalRateBacktestReport(
             competition_id, challenger_cohort, advanced_score_mismatches,
+            baseline_duplicate_fixtures, advanced_duplicate_fixtures,
             0, baseline_abstentions,
             None, None, None, None, None, None, None, None, None,
         )
@@ -188,6 +210,7 @@ def rolling_goal_rate_backtest(
     challenger_nll = sum(challenger_nll) / len(challenger_nll)
     return GoalRateBacktestReport(
         competition_id, challenger_cohort, advanced_score_mismatches,
+        baseline_duplicate_fixtures, advanced_duplicate_fixtures,
         compared, baseline_abstentions,
         base_mae, challenger_mae, base_mae - challenger_mae,
         base_rmse, challenger_rmse, base_rmse - challenger_rmse,
