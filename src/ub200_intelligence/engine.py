@@ -3,7 +3,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 
-from .advanced_features import AdvancedMatch, recent_team_profile\nfrom .domain import Match
+from .advanced_features import AdvancedMatch, recent_team_profile
+from .domain import Match
 from .features import HistoricalMatch, team_rates
 from .models.expected_goals import ExpectedGoalsModel
 from .models.poisson import DixonColesModel, MatchProbabilities
