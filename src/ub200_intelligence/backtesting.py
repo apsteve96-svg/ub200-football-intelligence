@@ -157,8 +157,9 @@ def weighted_backtest_summary(reports: Iterable[BacktestReport]) -> dict[str, ob
         summary[market] = values
     calibration_markets = {}
     calibration_names = (
-        "over_2_5", "under_2_5", "btts_yes",
-        "home_win_by_2_plus", "away_win_by_2_plus",
+        "over_2_5", "under_2_5", "btts_yes", "btts_no",
+        "home_minus_1_5", "home_plus_1_5",
+        "away_minus_1_5", "away_plus_1_5",
     )
     calibration_fields = (
         "raw_brier", "raw_log_loss", "raw_ece",
@@ -250,8 +251,9 @@ def rolling_backtest(
             "calibrated_bins": [[0, 0.0, 0.0] for _ in range(10)],
         }
         for name in (
-            "over_2_5", "under_2_5", "btts_yes",
-            "home_win_by_2_plus", "away_win_by_2_plus",
+            "over_2_5", "under_2_5", "btts_yes", "btts_no",
+            "home_minus_1_5", "home_plus_1_5",
+            "away_minus_1_5", "away_plus_1_5",
         )
     }
     calibration_history: list[tuple[tuple[float, float, float], int]] = []
@@ -497,11 +499,20 @@ def rolling_backtest(
             "over_2_5": (over_probability, int(over_actual)),
             "under_2_5": (1.0 - over_probability, int(not over_actual)),
             "btts_yes": (btts_probability, int(btts_actual)),
-            "home_win_by_2_plus": (
+            "btts_no": (1.0 - btts_probability, int(not btts_actual)),
+            "home_minus_1_5": (
                 home_minus_1_5_probability, int(home_minus_1_5_actual)
             ),
-            "away_win_by_2_plus": (
+            "home_plus_1_5": (
+                1.0 - away_minus_1_5_probability,
+                int(not away_minus_1_5_actual),
+            ),
+            "away_minus_1_5": (
                 away_minus_1_5_probability, int(away_minus_1_5_actual)
+            ),
+            "away_plus_1_5": (
+                1.0 - home_minus_1_5_probability,
+                int(not home_minus_1_5_actual),
             ),
         }
         for market_name, (market_probability, market_actual) in (
