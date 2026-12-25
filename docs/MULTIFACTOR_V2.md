@@ -58,7 +58,7 @@ The production predictor now defaults to the established goals-history baseline.
 
 ### Minimum promotion evidence
 
-For xG, the paired rolling-origin backtest must show positive improvement in both 1X2 Brier and Log Loss, at least 200 predictions with usable paired xG history, at least three competitions with 50 or more covered predictions, and no negative Brier or Log Loss improvement in those sufficiently covered competitions. A separate later chronological holdout must then confirm the gain before enabling it in production.
+For xG, the paired rolling-origin backtest must show positive improvement in both 1X2 Brier and Log Loss, at least 200 predictions with usable paired xG history, at least three competitions with 50 or more covered predictions, and no negative Brier or Log Loss improvement in those sufficiently covered competitions. The latest complete European season is scored separately as a chronological holdout; both the full rolling-origin evaluation and that latest-season holdout must pass before a reviewer can enable the factor in production.
 
 Other features require their own ablation: baseline vs baseline-plus-one-feature-family on identical fixtures and the same strict kickoff cutoffs. Do not promote features based on coverage, in-sample fit, accuracy alone, a combined challenger score, or a single league. If evidence is missing, underpowered, or contradictory, keep the feature disabled.
 
