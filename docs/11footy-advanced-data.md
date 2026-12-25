@@ -212,3 +212,13 @@ odds. Results must still be validated on a later untouched holdout before any
 probability or production use.
 
 The challenger backtest also checks scoreline consistency against the historical score archive. Advanced rows that match a baseline fixture by kickoff and team IDs but disagree on the final score are excluded and counted as `advanced_score_mismatches`; they cannot contaminate challenger training.
+
+
+### Duplicate-fixture integrity guard
+
+The challenger backtest also checks fixture identity before training:
+- Identity is the UTC kickoff instant plus home and away UB200 team IDs.
+- If the baseline score archive contains the same identity more than once, every matching advanced row is excluded because the score reference is ambiguous.
+- If the advanced archive contains the same identity more than once, all copies are excluded so repeated provider rows cannot overweight one fixture.
+- The JSON report exposes `baseline_duplicate_fixtures` and `advanced_duplicate_fixtures` counts, separately from `advanced_score_mismatches`.
+- These exclusions are conservative: ambiguous rows are not guessed, averaged, or counted as independent matches.
