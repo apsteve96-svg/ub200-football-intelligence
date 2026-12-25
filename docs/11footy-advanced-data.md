@@ -1,0 +1,66 @@
+# 11footy advanced-statistics source
+
+UB200's private, non-commercial research branch can optionally enrich its historical
+match archive from the 11footy dataset:
+
+- Repository: https://github.com/fm-devlab/11footy-dataset
+- Release used by the manual workflow: `11footy-2026-11-10`
+- Licence: Creative Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0)
+- Required attribution: **11footy**
+- Source files are downloaded at workflow runtime; the upstream database files are not
+  committed to this repository.
+- The source release's SHA-256 values are pinned in
+  `.github/workflows/11footy-advanced-backtest.yml`.
+
+This is suitable only while UB200 remains non-commercial and the licence conditions are
+followed. Do not reuse this source in a commercial product without obtaining separate
+permission or a suitable licence. The dataset's own xG values are attributed to 11footy's
+model; they are not independently verified by UB200.
+
+## Imported fields
+
+The importer reads completed matches, match-level team statistics, shot xG totals,
+player-event big-chance counts, and goal-event minutes where present. It preserves
+unknown values as missing. Dangerous attacks are not present in the source schema and
+are not fabricated.
+
+The importer's team matching is deliberately conservative: a source team name must map
+to exactly one existing UB200 team ID after the project's exact normalization. Ambiguous
+or unmatched names are reported and skipped. No fuzzy matching or automatic team merges
+are performed.
+
+Advanced-only source match rows are stored under competition IDs such as
+`11footy:PL`, so they can enrich pre-match profiles without being counted again in the
+main score-history training set. When a source match can be uniquely reconciled with an
+existing UB200 match, the existing match ID is reused.
+
+When both 11footy and another provider have data for a match, the importer merges the
+previous stored statistic payload into the 11footy record so that fields available only
+from another provider are not discarded by the storage loader's latest-provider choice.
+
+## Running the import and backtest
+
+Use the manual GitHub Actions workflow **11footy advanced statistics backtest** on
+`feat/multifactor-prediction-v2`. It downloads and checksum-verifies the five top-league
+SQLite archives, imports the existing UB200 CSV score archive, imports advanced data,
+and runs the strict chronological backtest. It stores only reports as workflow artifacts;
+the large upstream databases are temporary runner files.
+
+The upstream dataset reports approximately 115,000 matches overall. Actual UB200 coverage
+will be lower because only five league files are selected and team identities that cannot
+be reconciled exactly are intentionally skipped. Read the per-league import reports and
+feature coverage before interpreting any model comparison.
+
+## Data interpretation
+
+- Team statistics use the official `report` layer where present, otherwise `feed`.
+- Feed rows whose corners and fouls are zero for both sides are treated as unknown for
+  those two metrics.
+- xG is the sum of the source's shot-level xG values. It is not imputed when absent.
+- Goal times use one event layer only, preferring `correction`, then `summary`, then
+  `play_by_play`; own goals are assigned to the credited team.
+- The source's `big_chances` values are summed from player match-event counts.
+- No ROI is claimed unless timestamped pre-kickoff bookmaker odds are available.
+
+Upstream format and interpretation notes are documented in the 11footy README and
+Vesta Data Format documentation.
