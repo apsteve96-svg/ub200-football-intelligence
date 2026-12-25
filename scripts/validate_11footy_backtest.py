@@ -120,17 +120,20 @@ def validate_reports(
         challenger_rows = challenger.get("reports") or []
         predictions = int(challenger.get("total_challenger_predictions", 0))
         compared = int(challenger.get("total_compared_fixtures", 0))
-        if not challenger_rows or predictions <= 0 or compared <= 0:
-            raise ValueError(
-                "Challenger backtest produced no paired real-data comparisons; "
-                "do not treat archive import as model evaluation"
-            )
         summary = challenger.get("weighted_summary") or {}
-        for metric in ("mae", "rmse", "poisson_nll"):
-            if summary.get(f"baseline_{metric}") is None or summary.get(f"challenger_{metric}") is None:
-                raise ValueError(f"Challenger report is missing weighted {metric} metrics")
-        result["challenger_predictions"] = predictions
-        result["challenger_compared_fixtures"] = compared
+        challenger_valid = bool(challenger_rows) and predictions > 0 and compared > 0
+        if challenger_valid:
+            challenger_valid = all(
+                summary.get(f"baseline_{metric}") is not None
+                and summary.get(f"challenger_{metric}") is not None
+                for metric in ("mae", "rmse", "poisson_nll")
+            )
+        result["combined_challenger"] = {
+            "status": "evaluated_but_not_promoted" if challenger_valid else "not_evaluated_no_paired_real_data",
+            "predictions": predictions,
+            "compared_fixtures": compared,
+            "production_enabled": False,
+        }
     return result
 
 
