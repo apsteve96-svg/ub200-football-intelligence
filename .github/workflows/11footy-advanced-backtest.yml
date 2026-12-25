@@ -75,11 +75,11 @@ jobs:
           RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
           set -euo pipefail
-          python scripts/import_11footy_advanced.py --input data/external/11footy/england.premier-league.db --db data/backtest/pronos_11footy.db --competition-code PL --release-tag "$RELEASE_TAG" | tee reports/import-PL.json
-          python scripts/import_11footy_advanced.py --input data/external/11footy/spain.la-liga.db --db data/backtest/pronos_11footy.db --competition-code PD --release-tag "$RELEASE_TAG" | tee reports/import-PD.json
-          python scripts/import_11footy_advanced.py --input data/external/11footy/italy.serie-a.db --db data/backtest/pronos_11footy.db --competition-code SA --release-tag "$RELEASE_TAG" | tee reports/import-SA.json
-          python scripts/import_11footy_advanced.py --input data/external/11footy/germany.bundesliga.db --db data/backtest/pronos_11footy.db --competition-code BL1 --release-tag "$RELEASE_TAG" | tee reports/import-BL1.json
-          python scripts/import_11footy_advanced.py --input data/external/11footy/france.ligue-1.db --db data/backtest/pronos_11footy.db --competition-code FL1 --release-tag "$RELEASE_TAG" | tee reports/import-FL1.json
+          python scripts/import_11footy_advanced.py --input data/external/11footy/england.premier-league.db --db data/backtest/pronos_11footy.db --competition-code PL --source-competition-code PL --release-tag "$RELEASE_TAG" | tee reports/import-PL.json
+          python scripts/import_11footy_advanced.py --input data/external/11footy/spain.la-liga.db --db data/backtest/pronos_11footy.db --competition-code PD --source-competition-code LL --release-tag "$RELEASE_TAG" | tee reports/import-PD.json
+          python scripts/import_11footy_advanced.py --input data/external/11footy/italy.serie-a.db --db data/backtest/pronos_11footy.db --competition-code SA --source-competition-code SA --release-tag "$RELEASE_TAG" | tee reports/import-SA.json
+          python scripts/import_11footy_advanced.py --input data/external/11footy/germany.bundesliga.db --db data/backtest/pronos_11footy.db --competition-code BL1 --source-competition-code BL --release-tag "$RELEASE_TAG" | tee reports/import-BL1.json
+          python scripts/import_11footy_advanced.py --input data/external/11footy/france.ligue-1.db --db data/backtest/pronos_11footy.db --competition-code FL1 --source-competition-code L1 --release-tag "$RELEASE_TAG" | tee reports/import-FL1.json
       - name: Run chronological UB200 backtest
         env:
           UB200_DB_PATH: data/backtest/pronos_11footy.db
