@@ -152,3 +152,23 @@ def model_shortlist(
     ]
     eligible.sort(key=lambda item: item.probability, reverse=True)
     return eligible[:1]
+
+
+def enforce_market_readiness(
+    selections: Iterable[MarketSelection],
+    market_ready: dict[str, bool] | None,
+) -> list[MarketSelection]:
+    """Drop every selection whose market family has not passed its abstention gate."""
+    readiness = market_ready or {}
+    family_gate = {
+        "1X2": "1X2",
+        "double_chance": "1X2",
+        "BTTS": "BTTS",
+        "total_goals": "total_goals",
+        "asian_handicap": "asian_handicap",
+    }
+    return [
+        item for item in selections
+        if family_gate.get(item.market) is not None
+        and readiness.get(family_gate[item.market], False) is True
+    ]
