@@ -24,10 +24,19 @@ def main() -> int:
         )
         if not history:
             continue
+        team_ids = sorted({
+            team_id for match in history
+            for team_id in (match.home_team_id, match.away_team_id)
+        })
+        advanced_history = store.load_advanced_history(
+            team_ids,
+            before=__import__("datetime").datetime.now(__import__("datetime").timezone.utc),
+        )
         report = rolling_backtest(
             history,
             competition_id=competition,
             min_training_matches=int(os.getenv("UB200_BACKTEST_MIN_TRAIN", "30")),
+            advanced_matches=advanced_history,
         )
         reports.append(report.to_dict())
     output = {
