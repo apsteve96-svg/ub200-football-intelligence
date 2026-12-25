@@ -136,3 +136,30 @@ Le stockage des équipes conserve les identifiants d'origine de chaque source. P
 Cette passerelle ne modifie pas les identifiants sources dans la base. Elle ne crée pas de lien persistant ni de fusion globale : elle établit une correspondance temporaire pour la lecture d'un historique, et uniquement lorsque l'unicité est démontrée. Les cas ambigus restent exclus jusqu'à une réconciliation explicite.
 
 Tests dédiés : identité unique entre ID fournisseur et ID Open-Matchday, collision à trois IDs, statistiques Sportmonks typées, doublons de fournisseurs et coupure temporelle stricte.
+
+
+## Consolidation des collecteurs — politique de production (25 décembre 2026)
+
+Un registre et un orchestrateur communs ont été ajoutés dans
+`src/ub200_intelligence/providers/public_collection.py`.
+
+### Activés dans le cycle de production
+- **OpenFootball JSON — CC0-1.0** : calendriers et résultats, sans clé.
+- **OpenFootball World — CC0-1.0** : fichiers Football.TXT, dont les compétitions africaines présentes dans le manifeste.
+- Chaque saison et chaque source sont exécutées indépendamment. Une erreur d'un fournisseur ne bloque pas les autres.
+- Un manifeste de collecte conserve licence, usage, URL source, saison, nombre de lignes et identifiants reçus dans `provider_payloads`.
+- Les compétitions et identifiants restent dans les espaces de noms du fournisseur : aucune fusion ni double comptage silencieux.
+
+### Bloqués par la politique de licence
+- **Open-Matchday** : restriction non commerciale explicitée par le dépôt; il n'est plus appelé en production.
+- **11footy** : CC BY-NC 4.0; exclu.
+- **StatsBomb Open Data** : conditions de recherche/intérêt football et attribution; exclu du pipeline commercial.
+- **OpenPlay** : CC BY 4.0 avec attribution, mais les droits de la provenance amont doivent être clarifiés avant une utilisation commerciale; aucun import activé.
+- **soccerdata** : licence du code scraper ne donne pas les droits sur les données des sites collectés; activation uniquement après audit propre à chaque site.
+
+Le rapport indique ces sources comme `blocked_by_license_policy`, sans les télécharger. Un accès gratuit ou un dépôt open source ne signifie pas automatiquement que les données peuvent être réutilisées commercialement.
+
+### Historique multi-saisons
+La commande dédiée accepte plusieurs saisons :
+`python scripts/ingest_public_datasets.py --seasons 2019-20,2020-21,2021-22`.
+Le cycle de production utilise `UB200_PUBLIC_SEASONS` (ou la saison courante par défaut). Les données historiques restent isolées; elles ne sont pas injectées dans le modèle ni dans les calibrations tant que le rapprochement des équipes, compétitions et fixtures n'est pas validé chronologiquement. Aucun seuil OOS n'est abaissé.
