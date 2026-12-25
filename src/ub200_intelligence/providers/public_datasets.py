@@ -294,3 +294,124 @@ def persist_public_matches(store: Any, records: list[PublicMatch]) -> dict[str, 
         })
     stats_count = store.upsert_advanced_stats(advanced)
     return {"matches": count, "advanced_stats": stats_count}
+
+
+# Direct raw Football.TXT files from openfootball/world (public domain).
+# Paths are versioned by season; refresh this manifest as the upstream repository grows.
+OPENFOOTBALL_AFRICA_FILES = (
+    "africa/algeria/2024-25_dz1.txt",
+    "africa/angola/2025-26_ao1.txt",
+    "africa/benin/2025-26_bj1.txt",
+    "africa/botswana/2025-26_bw1.txt",
+    "africa/cameroon/2024-25_cm1.txt",
+    "africa/dr-congo/2024-25_cd1.txt",
+    "africa/egypt/2024-25_eg1.txt",
+    "africa/gabon/2026_ga1.txt",
+    "africa/ghana/2025-26_gh1.txt",
+    "africa/guinea-bissau/2025-26_gw1.txt",
+    "africa/ivory-coast/2025-26_ci1.txt",
+    "africa/kenya/2025-26_ke1.txt",
+    "africa/malawi/2025_mw1.txt",
+    "africa/mauritania/2025-26_mr1.txt",
+    "africa/mauritius/2025-26_mu1.txt",
+    "africa/morocco/2024-25_ma1.txt",
+    "africa/niger/2025-26_ne1.txt",
+    "africa/nigeria/2025-26_ng1.txt",
+    "africa/nigeria/2025-26_ng2.txt",
+    "africa/rwanda/2025-26_rw1.txt",
+    "africa/senegal/2025-26_sn1.txt",
+    "africa/south-africa/2024-25_za1.txt",
+    "africa/tanzania/2025-26_tz1.txt",
+    "africa/tunisia/2024-25_tn1.txt",
+    "africa/uganda/2025-26_ug1.txt",
+    "africa/zambia/2025-26_zm1.txt",
+    "africa/zimbabwe/2025_zw1.txt",
+)
+
+
+class OpenFootballWorldTXTCollector:
+    """Parse openfootball/world Football.TXT files, including African leagues."""
+
+    _date_re = re.compile(
+        r"^\\s{2}(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)\\s+"
+        r"([A-Z][a-z]{2})\\s+(\\d{1,2})(?:\\s+(\\d{4}))?\\s*$"
+    )
+    _match_re = re.compile(
+        r"^\\s{4}(?:(\\d{1,2}:\\d{2})\\s+)?(.+?)\\s+v\\s+(.+?)"
+        r"(?:\\s+(\\d+)-(\\d+)(?:\\s+\\((\\d+)-(\\d+)\\))?)?\\s*$"
+    )
+
+    def __init__(self, *, downloader: PublicFileDownloader | None = None):
+        self.downloader = downloader or PublicFileDownloader()
+
+    def parse(self, path: str, text: str) -> list[PublicMatch]:
+        from calendar import month_abbr
+
+        season_match = re.search(r"/(\\d{4})(?:-\\d{2})?_", path)
+        year = int(season_match.group(1)) if season_match else datetime.now(timezone.utc).year
+        last_month: int | None = None
+        current_date: datetime | None = None
+        competition_code = path.rsplit("_", 1)[-1].removesuffix(".txt")
+        competition = f"openfootball-world:{competition_code}"
+        output: list[PublicMatch] = []
+        for line in text.splitlines():
+            date_match = self._date_re.match(line)
+            if date_match:
+                month_name, day_text, explicit_year = date_match.groups()
+                month = list(month_abbr).index(month_name)
+                if explicit_year:
+                    year = int(explicit_year)
+                elif last_month is not None and month < last_month:
+                    year += 1
+                last_month = month
+                try:
+                    current_date = datetime(year, month, int(day_text), 12, tzinfo=timezone.utc)
+                except ValueError:
+                    current_date = None
+                continue
+            match = self._match_re.match(line)
+            if not match or current_date is None:
+                continue
+            clock, home, away, home_score, away_score, _ht_home, _ht_away = match.groups()
+            home, away = home.strip(), away.strip()
+            if not home or not away:
+                continue
+            kickoff = current_date
+            if clock:
+                try:
+                    hour, minute = (int(part) for part in clock.split(":"))
+                    kickoff = current_date.replace(hour=hour, minute=minute)
+                except (TypeError, ValueError):
+                    pass
+            hg, ag = _int(home_score), _int(away_score)
+            if hg is None or ag is None:
+                hg = ag = None
+            row = {"path": path, "line": line.strip()}
+            item = _make_match(
+                provider="openfootball-world", competition=competition,
+                kickoff=kickoff, home=home, away=away,
+                status="finished" if hg is not None else "scheduled",
+                home_score=hg, away_score=ag,
+            )
+            output.append(PublicMatch(
+                item, "openfootball-world",
+                f"https://github.com/openfootball/world/blob/master/{path}",
+                raw=row,
+            ))
+        return output
+
+    def collect(self, paths: tuple[str, ...] = OPENFOOTBALL_AFRICA_FILES) -> tuple[list[PublicMatch], dict[str, str]]:
+        output: list[PublicMatch] = []
+        failures: dict[str, str] = {}
+        for path in paths:
+            url = f"https://raw.githubusercontent.com/openfootball/world/master/{quote(path)}"
+            try:
+                text = self.downloader.text(url)
+                rows = self.parse(path, text)
+                if rows:
+                    output.extend(rows)
+                else:
+                    failures[path] = "no parseable match rows"
+            except Exception as exc:
+                failures[path] = f"{type(exc).__name__}: {exc}"
+        return output, failures
