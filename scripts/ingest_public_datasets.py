@@ -10,7 +10,9 @@ import json
 import os
 from pathlib import Path
 
-from ub200_intelligence.providers.public_collection import collect_open_datasets
+from ub200_intelligence.providers.public_collection import (
+    DEFAULT_ARCHIVE_SEASONS, collect_open_datasets,
+)
 from ub200_intelligence.storage import SQLiteStore
 
 
@@ -18,7 +20,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--seasons",
-        default=os.getenv("UB200_PUBLIC_SEASONS", ",".join(__import__("ub200_intelligence.providers.public_collection", fromlist=["DEFAULT_ARCHIVE_SEASONS"]).DEFAULT_ARCHIVE_SEASONS)),
+        default=os.getenv("UB200_PUBLIC_SEASONS", ",".join(DEFAULT_ARCHIVE_SEASONS)),
         help="comma-separated seasons, e.g. 2019-20,2020-21,2021-22",
     )
     parser.add_argument("--skip-openfootball-json", action="store_true")
@@ -38,7 +40,8 @@ def main() -> int:
     )
     print("PUBLIC DATASET COLLECTION — " + json.dumps(report, ensure_ascii=False, sort_keys=True))
     print("DATABASE — " + json.dumps(store.summary_counts(), ensure_ascii=False, sort_keys=True))
-    return 0 if report["totals"]["matches"] else 1
+    collected = any(int(source.get("received", 0) or 0) > 0 for source in report["sources"])
+    return 0 if collected else 1
 
 if __name__ == "__main__":
     raise SystemExit(main())

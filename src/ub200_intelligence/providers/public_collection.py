@@ -110,80 +110,93 @@ def collect_open_datasets(
     if include_openfootball_json:
         collector = OpenFootballJSONCollector()
         for season in seasons:
-            resource_key = f"dataset-manifest:{season}"
+            resource_key = f"dataset-manifest:v2:{season}"
+            try:
+                cached = store.get_provider_payload(
+                    "openfootball-json", resource_key, max_age_hours=cache_hours
+                )
+                if cached and isinstance(cached.get("match_ids"), list):
+                    rows = _load_cached_rows(store, cached["match_ids"], "openfootball", season)
+                    coverage = cached.get("coverage") or {}
+                    source_state = "cache"
+                else:
+                    rows, coverage = collector.collect_with_coverage(
+                        season, OPENFOOTBALL_COMPETITIONS
+                    )
+                    persisted = persist_public_matches(store, rows)
+                    totals["matches"] += persisted["matches"]
+                    totals["advanced_stats"] += persisted["advanced_stats"]
+                    source_state = "download"
+                    store.upsert_provider_payload(
+                        "openfootball-json", resource_key,
+                        {
+                            **SOURCE_POLICY["openfootball-json"],
+                            "season": season,
+                            "coverage": coverage,
+                            "match_ids": [row.match.match_id for row in rows],
+                        }, now,
+                    )
+                reconciliation = reconcile_openfootball_records(store, rows, season=season)
+                totals["canonical_archive_matches"] += reconciliation.get(
+                    "canonical_rows_written", 0
+                )
+                reports.append({
+                    "source": "openfootball-json",
+                    "status": "updated" if rows else "empty",
+                    "season": season,
+                    "state": source_state,
+                    "received": len(rows),
+                    "coverage": coverage,
+                    "reconciliation": reconciliation,
+                })
+            except Exception as exc:
+                reports.append({
+                    "source": "openfootball-json",
+                    "status": "failed",
+                    "season": season,
+                    "error": f"{type(exc).__name__}: {exc}",
+                })
+
+    if include_openfootball_world:
+        resource_key = "dataset-manifest:africa"
+        try:
             cached = store.get_provider_payload(
-                "openfootball-json", resource_key, max_age_hours=cache_hours
+                "openfootball-world", resource_key, max_age_hours=cache_hours
             )
             if cached and isinstance(cached.get("match_ids"), list):
                 rows = _load_cached_rows(
-                    store, cached["match_ids"], "openfootball", season
+                    store, cached["match_ids"], "openfootball-world", "africa"
                 )
-                coverage = cached.get("coverage") or {}
+                failures = cached.get("failed_files") or {}
                 source_state = "cache"
             else:
-                rows, coverage = collector.collect_with_coverage(
-                    season, OPENFOOTBALL_COMPETITIONS
-                )
+                rows, failures = OpenFootballWorldTXTCollector().collect()
                 persisted = persist_public_matches(store, rows)
                 totals["matches"] += persisted["matches"]
                 totals["advanced_stats"] += persisted["advanced_stats"]
                 source_state = "download"
                 store.upsert_provider_payload(
-                    "openfootball-json", resource_key,
+                    "openfootball-world", resource_key,
                     {
-                        **SOURCE_POLICY["openfootball-json"],
-                        "season": season,
-                        "coverage": coverage,
+                        **SOURCE_POLICY["openfootball-world"],
+                        "received": len(rows),
+                        "failed_files": failures,
                         "match_ids": [row.match.match_id for row in rows],
                     }, now,
                 )
-            reconciliation = reconcile_openfootball_records(
-                store, rows, season=season
-            )
-            totals["canonical_archive_matches"] += reconciliation["imported"]
             reports.append({
-                "source": "openfootball-json",
-                "status": "updated" if rows else "empty",
-                "season": season,
+                "source": "openfootball-world",
+                "status": "updated" if rows and not failures else "partial" if rows else "empty",
                 "state": source_state,
                 "received": len(rows),
-                "coverage": coverage,
-                "reconciliation": reconciliation,
+                "failed_files": failures,
             })
-
-    if include_openfootball_world:
-        resource_key = "dataset-manifest:africa"
-        cached = store.get_provider_payload(
-            "openfootball-world", resource_key, max_age_hours=cache_hours
-        )
-        if cached and isinstance(cached.get("match_ids"), list):
-            rows = _load_cached_rows(
-                store, cached["match_ids"], "openfootball-world", "africa"
-            )
-            failures = cached.get("failed_files") or {}
-            source_state = "cache"
-        else:
-            rows, failures = OpenFootballWorldTXTCollector().collect()
-            persisted = persist_public_matches(store, rows)
-            totals["matches"] += persisted["matches"]
-            totals["advanced_stats"] += persisted["advanced_stats"]
-            source_state = "download"
-            store.upsert_provider_payload(
-                "openfootball-world", resource_key,
-                {
-                    **SOURCE_POLICY["openfootball-world"],
-                    "received": len(rows),
-                    "failed_files": failures,
-                    "match_ids": [row.match.match_id for row in rows],
-                }, now,
-            )
-        reports.append({
-            "source": "openfootball-world",
-            "status": "updated" if rows and not failures else "partial" if rows else "empty",
-            "state": source_state,
-            "received": len(rows),
-            "failed_files": failures,
-        })
+        except Exception as exc:
+            reports.append({
+                "source": "openfootball-world",
+                "status": "failed",
+                "error": f"{type(exc).__name__}: {exc}",
+            })
 
     for source in ("open-matchday", "openplay", "statsbomb-open-data", "11footy-dataset"):
         reports.append({

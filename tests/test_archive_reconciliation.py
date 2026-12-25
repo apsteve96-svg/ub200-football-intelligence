@@ -24,10 +24,10 @@ def test_reconciles_only_exact_unique_fd_teams_and_is_idempotent(tmp_path):
     source = PublicMatch(
         _match("openfootball:source-a", "openfootball:PL",
                "public-team:arsenal-fc", "public-team:chelsea-fc",
-               kickoff, home_name="Arsenal", away_name="Chelsea"),
+               kickoff, home_name="Arsenal FC", away_name="Chelsea FC"),
         "openfootball",
         "https://example.test/2020-21/en.1.json",
-        raw={"team1": "Arsenal", "team2": "Chelsea"},
+        raw={"team1": "Arsenal FC", "team2": "Chelsea FC"},
     )
 
     report = reconcile_openfootball_records(store, [source], season="2020-21")

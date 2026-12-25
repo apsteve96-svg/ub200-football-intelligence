@@ -33,7 +33,9 @@ from ub200_intelligence.providers.odds_api import TheOddsAPIClient
 from ub200_intelligence.providers.free_sources import ExternalProviderError, SportmonksClient
 from ub200_intelligence.providers.sportmonks_sync import sync_sportmonks
 from ub200_intelligence.providers.rss_news import RSSNewsCollector
-from ub200_intelligence.providers.public_collection import collect_open_datasets
+from ub200_intelligence.providers.public_collection import (
+    DEFAULT_ARCHIVE_SEASONS, collect_open_datasets,
+)
 from ub200_intelligence.storage import SQLiteStore
 from ub200_intelligence.settlement import report_by_market, settle_pending
 from ub200_intelligence.publishing.telegram import TelegramPublisher

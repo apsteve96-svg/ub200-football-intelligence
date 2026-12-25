@@ -9,6 +9,9 @@ class FakeStore:
     def __init__(self):
         self.manifests = []
 
+    def get_provider_payload(self, provider, endpoint, *, max_age_hours):
+        return None
+
     def upsert_provider_payload(self, provider, endpoint, payload, retrieved_at):
         self.manifests.append((provider, endpoint, payload, retrieved_at))
 
@@ -28,10 +31,10 @@ def test_source_failures_are_isolated_and_manifests_keep_license(monkeypatch):
     fake = SimpleNamespace(match=SimpleNamespace(match_id="openfootball:test"))
 
     class JsonCollector:
-        def collect(self, season, competitions):
+        def collect_with_coverage(self, season, competitions):
             if season == "2020-21":
                 raise RuntimeError("upstream unavailable")
-            return [fake]
+            return [fake], {"PL": {"status": "available", "received": 1}}
 
     class WorldCollector:
         def collect(self):
@@ -43,6 +46,10 @@ def test_source_failures_are_isolated_and_manifests_keep_license(monkeypatch):
     monkeypatch.setattr(public_collection, "OpenFootballJSONCollector", JsonCollector)
     monkeypatch.setattr(public_collection, "OpenFootballWorldTXTCollector", WorldCollector)
     monkeypatch.setattr(public_collection, "persist_public_matches", persist)
+    monkeypatch.setattr(
+        public_collection, "reconcile_openfootball_records",
+        lambda _store, _rows, *, season: {"imported": 0, "canonical_rows_written": 0},
+    )
 
     report = public_collection.collect_open_datasets(
         store, seasons=("2019-20", "2020-21", "2021-22")

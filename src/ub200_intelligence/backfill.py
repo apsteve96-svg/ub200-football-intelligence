@@ -18,7 +18,7 @@ def backfill_walk_forward_predictions(
 ) -> int:
     """Reconstruct missing historical predictions using only earlier finished matches.
 
-    Same-kickoff fixtures are withheld as one group. The generated_at timestamp is
+    All fixtures on the same UTC date are withheld as one group. The generated_at timestamp is
     set five minutes before target kickoff; this is a deterministic walk-forward
     replay of the current goals-only engine, not a claim of historical publication.
     """
