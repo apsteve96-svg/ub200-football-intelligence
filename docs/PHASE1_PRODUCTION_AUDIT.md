@@ -12,11 +12,11 @@ Aucune modification de `main`, aucun merge et aucune publication de pronostics n
 
 ## État technique vérifié
 
-- La branche de travail évolue sur `feat/multifactor-prediction-v2` ; le dernier commit observé pendant les corrections est `3f42213b9ccde0527e7b9750e2933752bd4ac692`.
+- La branche de travail est à `c5c4fc97086678696a4510a250e1f8c2dba8e7a9` ; la branche `main` reste à `a735f2a5057b1b47fd8e255596f01e7809682137`.
 - La branche `main` reste à `a735f2a5057b1b47fd8e255596f01e7809682137`.
-- La CI Python de la branche de travail a réussi au commit de code `f490d691125c2e6495d6f71f54a48b1686523312` : compilation, Ruff et pytest.
+- La CI Python a réussi sur le dernier commit candidat : [run 51813471081](https://github.com/apsteve96-svg/ub200-football-intelligence/actions/runs/51813471081) — compilation, Ruff et pytest.
 - Le workflow de backtest avancé 11footy a réussi : [run 51810389659](https://github.com/apsteve96-svg/ub200-football-intelligence/actions/runs/51810389659). L'artefact contient les rapports complets.
-- Le challenger combiné précédent n'a comparé aucun match parce qu'il exigeait la couverture complète de tous les facteurs simultanément. Le code a été étendu à des ablations isolées (xG, tirs, tirs cadrés, grosses occasions, corners, fautes, cartons et attaques dangereuses), avec calcul optimisé des profils chronologiques. Le nouveau run doit confirmer la couverture réelle ; aucune performance n'est présumée.
+- Le challenger combiné précédent n'a comparé aucun match parce qu'il exigeait la couverture complète de tous les facteurs simultanément. Le code a été étendu à des ablations isolées (xG, tirs, tirs cadrés, grosses occasions, corners, fautes, cartons et attaques dangereuses), avec diagnostics d'appariement et calcul optimisé des profils chronologiques. Le nouveau run [51813463230](https://github.com/apsteve96-svg/ub200-football-intelligence/actions/runs/51813463230) est encore en cours ; aucune performance de facteur n'est présumée.
 - xG passe le test rolling-origin (4 648 prédictions couvertes ; amélioration pondérée Brier +0,00286 et Log Loss +0,00387), mais échoue au garde-fou du holdout dernière saison : 383 prédictions couvertes, amélioration pondérée positive (Brier +0,00196 ; Log Loss +0,00275), mais une régression par compétition est présente en Bundesliga. Le statut final est `not_promoted`. xG reste désactivé en production.
 - Le backtest historique des cinq ligues (4 918 matchs) montre des améliorations agrégées par rapport aux baselines simples pour 1X2, Over 2.5, BTTS Oui, Home -1.5 et Away -1.5. Ce constat n'autorise pas toutes les lignes ni toutes les compétitions : le holdout récent contient aussi une régression Over 2.5 en Serie A. Les preuves de calibration et les règles d'abstention restent obligatoires par marché et ligne.
 - Le dernier contrôle réel de production sur `main` a échoué sur l'authentification API-Football. Dans le même contrôle, football-data.org a été validé ; FootballData.io, Sportmonks, le catalogue soccer de The Odds API et Gemini ont répondu. L'accès au catalogue Odds ne prouve pas la disponibilité des cotes pour chaque ligue, marché ou bookmaker.
@@ -28,7 +28,7 @@ Aucune modification de `main`, aucun merge et aucune publication de pronostics n
 
 Pour chaque sélection exacte (ex. `total_goals|Over 2.5`, `BTTS|Oui`, `asian_handicap|1 -0.5`, combinaison ou buts d'équipe), la température binaire est ajustée sur les seules observations antérieures, par blocs chronologiques, puis évaluée sur les blocs suivants. Le 1X2 utilise son calibrage multiclasses propre. Les mesures incluent Brier, Log Loss et ECE avant/après recalibration.
 
-Le cycle `scripts/production_cycle.py` transmet maintenant ces rapports au moteur et applique la température propre à chaque sélection avant le filtre de publication. Les preuves d'une famille ne peuvent pas ouvrir toutes ses lignes : le contrôle porte sur le couple marché/sélection exact.
+Le cycle `scripts/production_cycle.py` transmet maintenant ces rapports au moteur et applique la température propre à chaque sélection avant le filtre de publication. Les preuves d'une famille ne peuvent pas ouvrir toutes ses lignes : le contrôle porte sur le couple marché/sélection exact. La CI confirme que cette intégration passe les tests, mais aucun cycle réel avec les secrets de production n'a encore été exécuté depuis cette branche.
 
 Seuils conservateurs actuels :
 - 100 observations antérieures réservées à l'ajustement de la température ;
@@ -80,10 +80,10 @@ La présence d'une probabilité dérivée n'est pas une preuve de calibration. L
 Les workflows `production-cycle.yml` et `production-smoke.yml` sont déclenchés sur `main` (ou manuellement). Ils ne déploient pas automatiquement la branche de fonctionnalité. Les secrets GitHub ne peuvent pas être lus par l'audit ; leur présence et leur validité doivent être établies par des smoke tests sans afficher leurs valeurs.
 
 La mise en production exige donc :
-1. terminer la CI et le backtest rolling/holdout sur le dernier commit ;
-2. vérifier que les facteurs isolés ont une cohorte appariée suffisante et ne régressent pas ;
-3. laisser le cycle accumuler les historiques de prédictions nécessaires aux seuils de calibration par sélection ;
-4. valider le cycle complet en mode sans publication ;
+1. terminer le backtest rolling/holdout et inspecter les diagnostics d'appariement ;
+2. vérifier que les facteurs isolés ont une cohorte suffisante et ne régressent pas ;
+3. laisser le cycle accumuler les historiques du modèle courant nécessaires aux seuils de calibration ;
+4. exécuter le cycle candidat avec les secrets de production en mode sans publication ;
 5. valider les fournisseurs, la couverture réelle des cotes et les quotas ;
 6. vérifier le règlement idempotent de chaque marché ;
 7. vérifier Telegram en lecture seule puis autoriser un test de publication contrôlé ;
