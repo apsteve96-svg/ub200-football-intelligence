@@ -297,3 +297,40 @@ def test_rolling_training_features_exclude_same_kickoff_sibling():
         if (row.match.kickoff, row.match.home_team_id, row.match.away_team_id) == key
     )
     assert baseline_prediction == changed_prediction
+
+
+def test_backtest_excludes_advanced_rows_with_conflicting_scorelines():
+    from dataclasses import replace
+
+    from ub200_intelligence.challenger_backtest import rolling_goal_rate_backtest
+    from ub200_intelligence.features import HistoricalMatch
+
+    advanced = _rows()
+    historical = [
+        HistoricalMatch(
+            kickoff=row.kickoff,
+            home_team_id=row.home_team_id,
+            away_team_id=row.away_team_id,
+            home_goals=row.home_goals,
+            away_goals=row.away_goals,
+            competition_id="league-a",
+        )
+        for row in advanced
+    ]
+    index = 100
+    conflicting = list(advanced)
+    conflicting[index] = replace(
+        advanced[index],
+        home_goals=advanced[index].home_goals + 1,
+    )
+
+    clean_report = rolling_goal_rate_backtest(
+        historical, advanced, competition_id="league-a",
+    )
+    guarded_report = rolling_goal_rate_backtest(
+        historical, conflicting, competition_id="league-a",
+    )
+
+    assert clean_report.advanced_score_mismatches == 0
+    assert guarded_report.advanced_score_mismatches == 1
+    assert guarded_report.challenger_predictions < clean_report.challenger_predictions
