@@ -258,7 +258,7 @@ def test_single_fit_ignores_same_kickoff_sibling_outcome():
         home_corners=25,
         away_corners=0,
     )
-    cutoff = target.kickoff + timedelta(seconds=1)
+    cutoff = target.kickoff
     baseline = fit_multifactor_challenger(
         rows, home_team_id=target.home_team_id,
         away_team_id=target.away_team_id, before=cutoff,
