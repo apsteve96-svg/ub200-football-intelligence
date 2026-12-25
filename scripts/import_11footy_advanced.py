@@ -197,6 +197,7 @@ def _find_existing_match(
     home_id: str,
     away_id: str,
     kickoff: datetime,
+    kickoff_precision: str = "minute",
 ) -> str | None:
     rows = target.execute(
         """SELECT match_id,kickoff FROM matches
@@ -206,7 +207,11 @@ def _find_existing_match(
     matches = []
     for row in rows:
         existing = _utc(row["kickoff"])
-        if existing and abs((existing - kickoff).total_seconds()) <= 12 * 3600:
+        if not existing:
+            continue
+        if kickoff_precision == "date" and existing.date() == kickoff.date():
+            matches.append(str(row["match_id"]))
+        elif abs((existing - kickoff).total_seconds()) <= 12 * 3600:
             matches.append(str(row["match_id"]))
     return matches[0] if len(matches) == 1 else None
 
@@ -279,8 +284,7 @@ def import_11footy(
 
             with store.connect() as target:
                 existing_id = _find_existing_match(
-                    target, competition_code, home_target, away_target, kickoff
-                )
+                    target, competition_code, home_target, away_target, kickoff,\n                    str(row["kickoff_precision"] or "minute"),\n                )
                 match_id = existing_id or f"11footy:{competition_code}:{row['match_id']}"
                 if existing_id is None:
                     target.execute(
