@@ -12,7 +12,7 @@ Aucune modification de `main`, aucun merge et aucune publication de pronostics n
 
 ## État technique vérifié
 
-- La branche de travail est à `c5c4fc97086678696a4510a250e1f8c2dba8e7a9` ; la branche `main` reste à `a735f2a5057b1b47fd8e255596f01e7809682137`.
+- Branche candidate : `feat/multifactor-prediction-v2`. La branche `main` reste à `a735f2a5057b1b47fd8e255596f01e7809682137`.
 - La branche `main` reste à `a735f2a5057b1b47fd8e255596f01e7809682137`.
 - La CI Python a réussi sur le dernier commit candidat : [run 51813471081](https://github.com/apsteve96-svg/ub200-football-intelligence/actions/runs/51813471081) — compilation, Ruff et pytest.
 - Le workflow de backtest avancé 11footy a réussi : [run 51810389659](https://github.com/apsteve96-svg/ub200-football-intelligence/actions/runs/51810389659). L'artefact contient les rapports complets.
