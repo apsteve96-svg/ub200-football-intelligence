@@ -42,8 +42,8 @@ def load_archive(path: Path) -> list[Match]:
             matches.append(Match(
                 match_id=f"archive:{match_id}",
                 competition_id=competition,
-                home_team_id=f"football-data:{row['home_team_id'].strip()}",
-                away_team_id=f"football-data:{row['away_team_id'].strip()}",
+                home_team_id=row["home_team_id"].strip(),
+                away_team_id=row["away_team_id"].strip(),
                 kickoff=kickoff,
                 status="finished",
                 home_score=int(row["home_score"]),
