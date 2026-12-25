@@ -824,6 +824,243 @@ class SQLiteStore:
             )
         return len(rows)
 
+    def load_market_calibration_evidence(
+        self, model_version: str, *, competition_id: str, before: datetime,
+        limit: int = 1500, calibration_training_minimum: int = 100,
+    ) -> dict[str, dict[str, object]]:
+        """Build per-selection calibration evidence from strictly prior stored forecasts.
+
+        Each validation probability is temperature-scaled using only outcomes that
+        occurred earlier in the chronological sequence. A forecast is eligible only
+        when it was generated before its fixture kickoff and the finished result was
+        already recorded before the target kickoff.
+        """
+        import math
+        from .calibration import (
+            binary_temperature_scale, fit_binary_temperature,
+            fit_temperature, temperature_scale,
+        )
+        from .markets import derive_markets
+        from .models.poisson import DixonColesModel
+        from .settlement import evaluate
+
+        if before.tzinfo is None or before.utcoffset() is None:
+            raise ValueError("before must be timezone-aware")
+        if limit < 1 or calibration_training_minimum < 1:
+            raise ValueError("calibration limits must be positive")
+        cutoff = before.astimezone(timezone.utc)
+        with self.connect() as con:
+            rows = con.execute(
+                """SELECT mp.generated_at,mp.expected_home_goals,mp.expected_away_goals,
+                          mp.probabilities_json,m.kickoff,m.home_score,m.away_score,
+                          m.updated_at
+                   FROM model_predictions mp
+                   JOIN matches m ON m.match_id=mp.match_id
+                   WHERE mp.model_version=? AND m.competition_id=?
+                     AND lower(m.status)='finished'
+                     AND m.home_score IS NOT NULL AND m.away_score IS NOT NULL
+                     AND mp.generated_at < m.kickoff AND m.kickoff < ?
+                   ORDER BY m.kickoff DESC LIMIT ?""",
+                (model_version, competition_id, cutoff.isoformat(), limit),
+            ).fetchall()
+
+        model = DixonColesModel()
+        binary_rows: dict[str, list[tuple[float, int, datetime, datetime]]] = {}
+        multiclass_rows: list[
+            tuple[tuple[float, float, float], int, datetime, datetime]
+        ] = []
+        for row in reversed(rows):
+            try:
+                kickoff = datetime.fromisoformat(str(row["kickoff"]))
+                if kickoff.tzinfo is None:
+                    kickoff = kickoff.replace(tzinfo=timezone.utc)
+                kickoff = kickoff.astimezone(timezone.utc)
+                if kickoff >= cutoff:
+                    continue
+                generated = datetime.fromisoformat(str(row["generated_at"]))
+                if generated.tzinfo is None or generated.astimezone(timezone.utc) >= kickoff:
+                    continue
+                validated = datetime.fromisoformat(str(row["updated_at"]))
+                if validated.tzinfo is None:
+                    validated = validated.replace(tzinfo=timezone.utc)
+                validated = validated.astimezone(timezone.utc)
+                if validated > cutoff:
+                    continue
+                payload = json.loads(row["probabilities_json"] or "{}")
+                raw_1x2 = (
+                    float(payload.get("raw_home_win", payload["home_win"])),
+                    float(payload.get("raw_draw", payload["draw"])),
+                    float(payload.get("raw_away_win", payload["away_win"])),
+                )
+                if (
+                    any(not math.isfinite(value) or value < 0 for value in raw_1x2)
+                    or sum(raw_1x2) <= 0
+                ):
+                    continue
+                total = sum(raw_1x2)
+                raw_1x2 = tuple(value / total for value in raw_1x2)
+                actual = (
+                    0 if int(row["home_score"]) > int(row["away_score"])
+                    else 1 if int(row["home_score"]) == int(row["away_score"])
+                    else 2
+                )
+                multiclass_rows.append((raw_1x2, actual, kickoff, validated))
+                matrix = model.score_matrix(
+                    float(row["expected_home_goals"]),
+                    float(row["expected_away_goals"]),
+                )
+                selections = derive_markets(matrix, one_x_two_probabilities=raw_1x2)
+                for selection in selections:
+                    if selection.market == "1X2":
+                        continue
+                    outcome = evaluate(
+                        selection.market, selection.selection,
+                        int(row["home_score"]), int(row["away_score"]),
+                    )
+                    if outcome is None:
+                        continue
+                    key = f"{selection.market}|{selection.selection}"
+                    binary_rows.setdefault(key, []).append((
+                        float(selection.probability), int(outcome),
+                        kickoff, validated,
+                    ))
+            except (TypeError, ValueError, KeyError, OverflowError, json.JSONDecodeError):
+                continue
+
+        def binary_metrics(
+            observations: list[tuple[float, int]],
+        ) -> tuple[float, float, float]:
+            count = len(observations)
+            if not count:
+                return 0.0, 0.0, 0.0
+            brier = sum((probability - outcome) ** 2 for probability, outcome in observations) / count
+            log_loss = -sum(
+                math.log(max(1e-15, probability if outcome else 1.0 - probability))
+                for probability, outcome in observations
+            ) / count
+            bins = [[0, 0.0, 0.0] for _ in range(10)]
+            for probability, outcome in observations:
+                index = min(9, int(probability * 10))
+                bins[index][0] += 1
+                bins[index][1] += probability
+                bins[index][2] += outcome
+            ece = sum(
+                values[0] / count
+                * abs(values[1] / values[0] - values[2] / values[0])
+                for values in bins if values[0]
+            )
+            return brier, log_loss, ece
+
+        def make_binary_evidence(
+            key: str, observations: list[tuple[float, int, datetime, datetime]],
+        ) -> dict[str, object] | None:
+            if len(observations) <= calibration_training_minimum:
+                return None
+            scored_raw: list[tuple[float, int]] = []
+            scored_calibrated: list[tuple[float, int]] = []
+            for index in range(calibration_training_minimum, len(observations)):
+                prefix = [
+                    (probability, outcome)
+                    for probability, outcome, _kickoff, _validated in
+                    observations[max(0, index - 250):index]
+                ]
+                temperature = fit_binary_temperature(prefix)
+                probability, outcome, _kickoff, _validated = observations[index]
+                scored_raw.append((probability, outcome))
+                scored_calibrated.append((
+                    binary_temperature_scale(probability, temperature), outcome,
+                ))
+            raw_brier, raw_log_loss, raw_ece = binary_metrics(scored_raw)
+            brier, log_loss, ece = binary_metrics(scored_calibrated)
+            temperature = fit_binary_temperature([
+                (probability, outcome)
+                for probability, outcome, _kickoff, _validated in observations[-250:]
+            ])
+            latest_validation = max(item[3] for item in observations[calibration_training_minimum:])
+            latest_prediction = max(item[2] for item in observations[calibration_training_minimum:])
+            return {
+                "sample_size": len(scored_calibrated),
+                "ece": ece, "raw_ece": raw_ece,
+                "brier": brier, "raw_brier": raw_brier,
+                "log_loss": log_loss, "raw_log_loss": raw_log_loss,
+                "temperature": temperature,
+                "validated_at": latest_validation.isoformat(),
+                "last_validation_kickoff": latest_prediction.isoformat(),
+                "competition_id": competition_id,
+                "calibration_scope": "rolling_competition_pre_match_oos",
+            }
+
+        result: dict[str, dict[str, object]] = {}
+        for key, observations in binary_rows.items():
+            evidence = make_binary_evidence(key, observations)
+            if evidence is not None:
+                result[key] = evidence
+
+        if len(multiclass_rows) > calibration_training_minimum:
+            raw_scores: list[tuple[tuple[float, float, float], int]] = []
+            calibrated_scores: list[tuple[tuple[float, float, float], int]] = []
+            for index in range(calibration_training_minimum, len(multiclass_rows)):
+                prefix = [
+                    (probabilities, actual)
+                    for probabilities, actual, _kickoff, _validated
+                    in multiclass_rows[max(0, index - 250):index]
+                ]
+                temperature = fit_temperature(prefix)
+                probabilities, actual, _kickoff, _validated = multiclass_rows[index]
+                raw_scores.append((probabilities, actual))
+                calibrated_scores.append((temperature_scale(probabilities, temperature), actual))
+
+            def multiclass_metrics(
+                observations: list[tuple[tuple[float, float, float], int]],
+            ) -> tuple[float, float, float]:
+                count = len(observations)
+                brier = sum(
+                    sum((probability - int(class_index == actual)) ** 2
+                        for class_index, probability in enumerate(probabilities)) / 3.0
+                    for probabilities, actual in observations
+                ) / count
+                log_loss = -sum(
+                    math.log(max(1e-15, probabilities[actual]))
+                    for probabilities, actual in observations
+                ) / count
+                bins = [[0, 0.0, 0.0] for _ in range(10)]
+                for probabilities, actual in observations:
+                    confidence = max(probabilities)
+                    correct = int(probabilities.index(confidence) == actual)
+                    index = min(9, int(confidence * 10))
+                    bins[index][0] += 1
+                    bins[index][1] += confidence
+                    bins[index][2] += correct
+                ece = sum(
+                    values[0] / count
+                    * abs(values[1] / values[0] - values[2] / values[0])
+                    for values in bins if values[0]
+                )
+                return brier, log_loss, ece
+
+            raw_brier, raw_log_loss, raw_ece = multiclass_metrics(raw_scores)
+            brier, log_loss, ece = multiclass_metrics(calibrated_scores)
+            final_temperature = fit_temperature([
+                (probabilities, actual)
+                for probabilities, actual, _kickoff, _validated in multiclass_rows[-250:]
+            ])
+            result["1X2"] = {
+                "sample_size": len(calibrated_scores),
+                "ece": ece, "raw_ece": raw_ece,
+                "brier": brier, "raw_brier": raw_brier,
+                "log_loss": log_loss, "raw_log_loss": raw_log_loss,
+                "temperature": final_temperature,
+                "validated_at": max(
+                    item[3] for item in multiclass_rows[calibration_training_minimum:]
+                ).isoformat(),
+                "last_validation_kickoff": max(
+                    item[2] for item in multiclass_rows[calibration_training_minimum:]
+                ).isoformat(),
+                "competition_id": competition_id,
+                "calibration_scope": "rolling_competition_pre_match_oos",
+            }
+        return result
+
     def load_calibration_history(
         self, model_version: str, *, before: datetime, limit: int = 250,
         competition_id: str | None = None,
