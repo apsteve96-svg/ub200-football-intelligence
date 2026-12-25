@@ -58,3 +58,14 @@ def test_h2h_excludes_same_time_fixture():
 def test_invalid_goal_minute_rejected():
     with pytest.raises(ValueError):
         row(1, home_goal_minutes=(0,))
+
+def test_xg_coverage_counts_only_matches_with_both_sides_observed():
+    rows = [
+        row(2, home_xg=1.2, away_xg=None),
+        row(1, home_xg=None, away_xg=0.8),
+    ]
+    result = recent_team_profile(rows, team_id="A", before=NOW)
+    assert result.xg_per_match == pytest.approx(1.2)
+    assert result.xga_per_match == pytest.approx(0.8)
+    assert result.xg_coverage == 0
+
