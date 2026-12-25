@@ -210,3 +210,5 @@ sufficient statistics incrementally; matches sharing a kickoff timestamp cannot 
 one another. The single-fixture fit path also groups equal kickoff timestamps before adding their outcomes to training history. The 11footy advanced-backtest workflow runs this challenger against the same imported SQLite database and uploads its JSON report alongside the baseline and coverage reports. The script reports no ROI because it does not use timestamped pre-match
 odds. Results must still be validated on a later untouched holdout before any
 probability or production use.
+
+The challenger backtest also checks scoreline consistency against the historical score archive. Advanced rows that match a baseline fixture by kickoff and team IDs but disagree on the final score are excluded and counted as `advanced_score_mismatches`; they cannot contaminate challenger training.
