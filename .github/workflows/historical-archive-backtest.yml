@@ -2,6 +2,14 @@ name: Historical archive backtest
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - feat/multifactor-prediction-v2
+    paths:
+      - data/import/pronos_historical_matches.csv
+      - scripts/import_historical_archive.py
+      - scripts/backtest.py
+      - .github/workflows/historical-archive-backtest.yml
 
 permissions:
   contents: read
