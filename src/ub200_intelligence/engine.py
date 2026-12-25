@@ -127,25 +127,25 @@ class FootballAnalysisEngine:
             advanced_matches, team_id=fixture.away_team_id, before=fixture.kickoff, limit=10
         )
         xg_weight = 0.15
-        if home_profile.xg_coverage >= 5 and home_profile.xg_per_match is not None:
+        home_xg_signal = [
+            value for value in (home_profile.xg_per_match, away_profile.xga_per_match)
+            if value is not None
+        ] if home_profile.xg_coverage >= 5 and away_profile.xg_coverage >= 5 else []
+        away_xg_signal = [
+            value for value in (away_profile.xg_per_match, home_profile.xga_per_match)
+            if value is not None
+        ] if away_profile.xg_coverage >= 5 and home_profile.xg_coverage >= 5 else []
+        if home_xg_signal:
             rates = replace(
                 rates,
-                home=(1.0 - xg_weight) * rates.home + xg_weight * home_profile.xg_per_match,
+                home=(1.0 - xg_weight) * rates.home
+                + xg_weight * (sum(home_xg_signal) / len(home_xg_signal)),
             )
-        if away_profile.xg_coverage >= 5 and away_profile.xga_per_match is not None:
+        if away_xg_signal:
             rates = replace(
                 rates,
-                home=(1.0 - xg_weight) * rates.home + xg_weight * away_profile.xga_per_match,
-            )
-        if away_profile.xg_coverage >= 5 and away_profile.xg_per_match is not None:
-            rates = replace(
-                rates,
-                away=(1.0 - xg_weight) * rates.away + xg_weight * away_profile.xg_per_match,
-            )
-        if home_profile.xg_coverage >= 5 and home_profile.xga_per_match is not None:
-            rates = replace(
-                rates,
-                away=(1.0 - xg_weight) * rates.away + xg_weight * home_profile.xga_per_match,
+                away=(1.0 - xg_weight) * rates.away
+                + xg_weight * (sum(away_xg_signal) / len(away_xg_signal)),
             )
         probabilities = self.poisson.predict(rates.home, rates.away)
         return AnalysisResult(
