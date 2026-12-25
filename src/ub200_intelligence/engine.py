@@ -229,68 +229,116 @@ class FootballAnalysisEngine:
                 away_venue_history=away_venue.matches,
             )
 
-        # Calibration is a separate publication gate for each market family.
-        # A model probability is not a publishable pick until a recent,
-        # chronological out-of-sample calibration report supports that market.
+        # Every publishable selection needs its own chronological OOS evidence.
+        # Legacy family evidence remains accepted for existing unit tests and callers,
+        # but production supplies exact "market|selection" keys.
         evidence = calibration_evidence or {}
-        market_keys = {
-            "1X2": "1X2",
-            "BTTS": "BTTS",
-            "total_goals": "total_goals",
-            "asian_handicap": "asian_handicap",
-        }
+        exact_mode = any("|" in str(key) for key in evidence)
         market_ready: dict[str, bool] = {}
         market_reasons: dict[str, tuple[str, ...]] = {}
-        for market, key in market_keys.items():
-            item = evidence.get(key)
+
+        def validate_evidence(item, *, market_key: str) -> tuple[bool, tuple[str, ...]]:
             failures = []
             if not isinstance(item, dict):
-                failures.append("calibration_hors_echantillon_absente")
-            else:
-                try:
-                    sample = int(item["sample_size"])
-                    ece = float(item["ece"])
-                    raw_ece = float(item["raw_ece"])
-                    brier = float(item["brier"])
-                    raw_brier = float(item["raw_brier"])
-                    log_loss = float(item["log_loss"])
-                    raw_log_loss = float(item["raw_log_loss"])
-                    values = (ece, raw_ece, brier, raw_brier, log_loss, raw_log_loss)
-                    if (
-                        not all(isfinite(value) and value >= 0 for value in values)
-                        or any(value > 1.0 for value in (ece, raw_ece, brier, raw_brier))
-                    ):
-                        failures.append("metriques_calibration_invalides")
-                    if item.get("competition_id") != fixture.competition_id:
-                        failures.append("championnat_calibration_incompatible")
-                    kickoff = fixture.kickoff.astimezone(timezone.utc)
-                    season_start = kickoff.year if kickoff.month >= 8 else kickoff.year - 1
-                    expected_season = f"{season_start}/{str(season_start + 1)[-2:]}"
-                    if item.get("season") != expected_season:
-                        failures.append("saison_calibration_incompatible")
-                    validated_at = datetime.fromisoformat(str(item["validated_at"]))
-                    if validated_at.tzinfo is None or validated_at.utcoffset() is None:
-                        failures.append("date_calibration_sans_fuseau")
-                    else:
-                        validation_time = validated_at.astimezone(timezone.utc)
-                        if validation_time > kickoff:
-                            failures.append("calibration_posterieure_au_match")
-                        if (kickoff - validation_time) > timedelta(days=30):
-                            failures.append("rapport_calibration_perime")
-                    if sample < self.min_market_calibration_matches:
-                        failures.append("echantillon_calibration_insuffisant")
-                    if ece > self.max_market_ece:
-                        failures.append("ece_superieur_au_seuil")
-                    if ece > raw_ece + 0.01:
-                        failures.append("recalibration_degrade_ece")
-                    if brier > raw_brier + 0.01:
-                        failures.append("recalibration_degrade_brier")
-                    if log_loss > raw_log_loss + 0.01:
-                        failures.append("recalibration_degrade_log_loss")
-                except (KeyError, TypeError, ValueError, OverflowError):
-                    failures.append("rapport_calibration_incomplet")
-            market_ready[market] = not failures
-            market_reasons[market] = tuple(failures)
+                return False, ("calibration_hors_echantillon_absente",)
+            try:
+                sample = int(item["sample_size"])
+                ece = float(item["ece"])
+                raw_ece = float(item["raw_ece"])
+                brier = float(item["brier"])
+                raw_brier = float(item["raw_brier"])
+                log_loss = float(item["log_loss"])
+                raw_log_loss = float(item["raw_log_loss"])
+                values = (ece, raw_ece, brier, raw_brier, log_loss, raw_log_loss)
+                if (
+                    not all(isfinite(value) and value >= 0 for value in values)
+                    or any(value > 1.0 for value in (ece, raw_ece, brier, raw_brier))
+                ):
+                    failures.append("metriques_calibration_invalides")
+                if item.get("competition_id") != fixture.competition_id:
+                    failures.append("championnat_calibration_incompatible")
+                kickoff = fixture.kickoff.astimezone(timezone.utc)
+                season_start = kickoff.year if kickoff.month >= 8 else kickoff.year - 1
+                expected_season = f"{season_start}/{str(season_start + 1)[-2:]}"
+                if (
+                    item.get("season") != expected_season
+                    and item.get("calibration_scope") != "rolling_competition_pre_match_oos"
+                ):
+                    failures.append("saison_calibration_incompatible")
+                validated_at = datetime.fromisoformat(str(item["validated_at"]))
+                if validated_at.tzinfo is None or validated_at.utcoffset() is None:
+                    failures.append("date_calibration_sans_fuseau")
+                else:
+                    validation_time = validated_at.astimezone(timezone.utc)
+                    if validation_time > kickoff:
+                        failures.append("calibration_posterieure_au_match")
+                    if (kickoff - validation_time) > timedelta(days=30):
+                        failures.append("rapport_calibration_perime")
+                if sample < self.min_market_calibration_matches:
+                    failures.append("echantillon_calibration_insuffisant")
+                if ece > self.max_market_ece:
+                    failures.append("ece_superieur_au_seuil")
+                if ece > raw_ece + 0.01:
+                    failures.append("recalibration_degrade_ece")
+                if brier > raw_brier + 0.01:
+                    failures.append("recalibration_degrade_brier")
+                if log_loss > raw_log_loss + 0.01:
+                    failures.append("recalibration_degrade_log_loss")
+                if "temperature" in item:
+                    temperature = float(item["temperature"])
+                    if not isfinite(temperature) or temperature <= 0:
+                        failures.append("temperature_calibration_invalide")
+            except (KeyError, TypeError, ValueError, OverflowError):
+                failures.append("rapport_calibration_incomplet")
+            return not failures, tuple(failures)
+
+        if exact_mode:
+            from .markets import derive_markets
+
+            candidate_rows = derive_markets(
+                self.poisson.score_matrix(rates.home, rates.away),
+                one_x_two_probabilities=(
+                    probabilities.home_win, probabilities.draw, probabilities.away_win,
+                ),
+            )
+            family_results: dict[str, list[bool]] = {}
+            for selection in candidate_rows:
+                gate_key = f"{selection.market}|{selection.selection}"
+                evidence_key = "1X2" if selection.market == "1X2" else gate_key
+                is_ready, failures = validate_evidence(
+                    evidence.get(evidence_key), market_key=evidence_key,
+                )
+                market_ready[gate_key] = is_ready
+                market_reasons[gate_key] = failures
+                family = "1X2" if selection.market == "double_chance" else selection.market
+                family_results.setdefault(family, []).append(is_ready)
+            market_ready.update({
+                family: bool(values) and all(values)
+                for family, values in family_results.items()
+            })
+            market_reasons.update({
+                family: tuple(sorted({
+                    reason
+                    for selection in candidate_rows
+                    if ("1X2" if selection.market == "double_chance" else selection.market) == family
+                    for reason in market_reasons.get(
+                        f"{selection.market}|{selection.selection}", ()
+                    )
+                }))
+                for family in family_results
+            })
+        else:
+            # Compatibility path for callers still passing family-level evidence.
+            market_keys = {
+                "1X2": "1X2", "BTTS": "BTTS",
+                "total_goals": "total_goals", "asian_handicap": "asian_handicap",
+            }
+            for market, key in market_keys.items():
+                is_ready, failures = validate_evidence(
+                    evidence.get(key), market_key=key,
+                )
+                market_ready[market] = is_ready
+                market_reasons[market] = failures
         return AnalysisResult(
             match_id=fixture.match_id,
             ready=True,
