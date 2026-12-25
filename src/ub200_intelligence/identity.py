@@ -13,7 +13,7 @@ def normalize_team_name(name: str) -> str:
     value = value.casefold().replace("&", " and ")
     value = re.sub(r"[^a-z0-9]+", " ", value)
     value = " ".join(value.split())
-    value = re.sub(r"\\b([a-z])\\s+([a-z])\\b", r"\\1\\2", value)
+    value = re.sub(r"\b([a-z])\s+([a-z])\b", r"\1\2", value)
     return value
 
 
