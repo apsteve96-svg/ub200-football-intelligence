@@ -1,0 +1,77 @@
+# Audit des sources gratuites — UB200 Football Intelligence
+
+Date de vérification : 25 décembre 2026
+Branche de travail : `feat/multifactor-prediction-v2`
+
+## Règle d'architecture
+
+Ne supprimer aucun fournisseur, collecteur, connecteur ou mécanisme existant. Ajouter des sources indépendantes et les faire fonctionner en parallèle. Une panne, un quota ou une réponse invalide d'une source ne doit pas interrompre les autres. Les données restent traçables par source, URL, date de publication, date de collecte, licence/conditions et niveau de confiance.
+
+Ce document est un inventaire d'audit : une source trouvée sur GitHub ou via RSS n'est pas considérée comme opérationnelle dans UB200 tant qu'un adaptateur, des tests de parsing, une mesure de couverture et une validation des conditions d'utilisation n'ont pas été ajoutés.
+
+## Dépôts de données candidats
+
+| Source | Contenu vérifié | Licence / limites | Décision |
+|---|---|---|---|
+| [openfootball/football.json](https://github.com/openfootball/football.json) | Fixtures et résultats JSON, nombreuses ligues européennes; saisons récentes mises à jour quotidiennement par un workflow du dépôt miroir. Les sources Football.TXT amont ne sont pas toutes mises à jour quotidiennement. | CC0-1.0 déclaré par le dépôt. Couverture et fraîcheur à contrôler compétition par compétition. | **Priorité haute** pour calendrier/résultats; source complémentaire, jamais source unique. |
+| [openfootball/world](https://github.com/openfootball/world) | Football.TXT pour plusieurs zones du monde; Afrique mentionnée : Égypte, Maroc, Algérie, Nigeria et autres. | CC0-1.0 déclaré par le dépôt. Couverture africaine partielle; ne pas supposer Bénin ou toutes les ligues CAF couvertes. | **Priorité haute** pour étendre les compétitions africaines disponibles. |
+| [lmmaster/openplay](https://github.com/lmmaster/openplay) | Snapshot d'événements de match, tirs, xG par tir, passes, tacles, interceptions, lineups et statistiques; 26 536 matchs annoncés, saisons 2014/15–2025/26, 41,6 M événements. | CC BY 4.0; attribution « openplay (Noah Bair) ». Snapshot historique, pas un flux live; couverture majoritairement grands championnats européens/compétitions internationales. | **Priorité haute** pour backtests et profils avancés historiques là où couverture présente. Ne pas extrapoler aux ligues absentes. |
+| [StatsBomb Open Data](https://github.com/hudl/open-data) | JSON de compétitions/saisons sélectionnées, matchs, événements, lineups et données 360 pour certains matchs. | Conditions StatsBomb : usage pour recherche/intérêt football; attribution StatsBomb et logo requis pour publier les analyses. | **Priorité recherche/backtest**, pas un flux universel ni une couverture exhaustive. |
+| [oladeeayo/open-matchday](https://github.com/oladeeayo/open-matchday) | CSV quotidien annoncé pour 75 compétitions : résultats, fixtures, mi-temps, tirs, fautes, cartons, corners et minutes des buts; dictionnaire de données disponible. | Disclaimer explicite : usage informatif non commercial; interdit de vendre ou intégrer comme flux commercial; conditions des fournisseurs amont s'appliquent. | **Ne pas brancher en production ni pour un produit commercial** sans autorisation écrite adaptée. Peut servir à l'évaluation documentaire uniquement. |
+| [xgabora/Club-Football-Match-Data](https://github.com/xgabora/Club-Football-Match-Data) | CSV historique annoncé : 238 858 matchs, 38 codes de divisions, résultats/statistiques/odds; Elo historique. | Les données match sont reprises de football-data.co.uk et Elo de ClubElo. Les droits/conditions amont doivent être respectés; football-data.co.uk limite explicitement son jeu gratuit au privé/non-commercial et exclut les usages commerciaux/entraînement IA automatisé. | **Ne pas intégrer** avant clarification écrite des droits de redistribution et d'usage. |
+| [probberechts/soccerdata](https://github.com/probberechts/soccerdata) | Bibliothèque de collecteurs/scrapers uniformisés pour ClubElo, ESPN, FBref, Sofascore, Understat, WhoScored, etc.; cache local. | C'est un outil, pas une licence générale sur les données. Chaque site conserve ses conditions, limites, règles robots et protections; scrapers susceptibles de casser. | **Candidat technique facultatif**, activer uniquement source par source après audit juridique/robots et test de stabilité. |
+
+## Flux RSS déjà présents dans UB200
+
+Le fichier `src/ub200_intelligence/providers/rss_news.py` contient déjà BBC Football, BBC Premier League, BBC Champions League, Sky Sports Football, Sky Sports Premier League, Guardian Football, The Athletic, ESPN FC, NYT Soccer, The Hindu Football, SoccerNews, L'Équipe Afrique, ainsi que des recherches Google News par blessures, suspensions, compositions, transferts, championnats européens et football africain/CAF.
+
+Le collecteur actuel :
+- exécute les flux en parallèle et déduplique par URL;
+- conserve titre, lien, date et résumé;
+- attache prudemment les articles à une équipe si son nom apparaît;
+- ignore silencieusement les erreurs individuelles.
+
+Améliorations nécessaires sans remplacer ce collecteur :
+1. registre de santé par flux : dernier succès, HTTP status, nombre d'articles, date du dernier article, latence, erreur;
+2. ETag / If-Modified-Since et cache persistant pour limiter les téléchargements;
+3. session HTTP isolée par worker ou requête, plutôt qu'une même session partagée entre threads;
+4. statut explicite « flux en panne / vide / inchangé / actualisé »; les erreurs ne doivent plus être invisibles;
+5. enrichir les flux officiels de ligues, fédérations et clubs seulement après vérification de leur URL RSS et de leur disponibilité réelle;
+6. séparer « information rapportée » de « blessure confirmée », « composition officielle » et « retour confirmé »; exiger corroboration avant impact sur les probabilités.
+
+Les URL RSS sont des candidats à surveiller, pas des garanties de disponibilité. Certains serveurs refusent les outils d'exploration automatisés ou exigent un navigateur; une erreur d'accès depuis un outil de vérification ne prouve pas que le flux est définitivement mort.
+
+## Autres sources et limites d'usage
+
+- RSS officiels/éditeurs : utile pour blessures, suspensions, changements d'entraîneur, annonces de clubs, conférences et compositions; faible valeur pour les statistiques chiffrées de match.
+- Pages HTML publiques : collecter seulement si les conditions du site et son fichier robots.txt le permettent; respecter les délais, cache et identifiant du collecteur. Aucun contournement de CAPTCHA, connexion, paywall ou anti-bot.
+- Fichiers publics CSV/JSON/Parquet et archives Git : préférer les téléchargements versionnés, checksum, date de snapshot et attribution.
+- Open data de fédérations/ligues : rechercher par compétition et saison; ne jamais considérer un site comme source globale.
+- Cotes : ne pas fabriquer de prix. Les historiques et flux de cotes ont souvent des restrictions spécifiques; conserver les fournisseurs actuels et ajouter des fichiers librement réutilisables seulement après vérification des droits.
+
+## Architecture d'intégration à appliquer
+
+1. **Inventaire/registre** : source_id, type, URL, compétition, champs fournis, fréquence, licence, conditions, dernière collecte, statut.
+2. **Collecteurs isolés** : un adaptateur par source; erreurs capturées individuellement; reprise avec backoff; cache HTTP; pas de dépendance API obligatoire pour les nouveaux collecteurs de fichiers publics.
+3. **Zone brute** : archiver réponse, checksum, URL, récupéré_le, publié_le, licence et source; conserver l'historique.
+4. **Normalisation** : équipes, alias, compétitions, saisons, fuseaux horaires, identifiants de match et unités; dédoublonnage sans fusion hasardeuse.
+5. **Qualité/couverture** : champs manquants = NULL, jamais zéro; contrôler fraîcheur, cohérence score/mi-temps, doublons, match équipe/date et couverture par ligue.
+6. **Fusion multi-source** : priorité fondée sur provenance, fraîcheur et qualité; garder les conflits et leur provenance au lieu d'écraser silencieusement.
+7. **Utilisation réelle** : alimenter profils forme, Elo, xG calculé depuis les tirs/événements quand disponibles, tirs cadrés, corners, fautes, cartons et timing des buts; les variables absentes ne doivent pas être simulées.
+8. **Validation** : tests d'adaptateur, backtests chronologiques par ligue et saison, comparaison Brier/log-loss/calibration avec le modèle de base; activer une famille de variables seulement si elle améliore les résultats hors-échantillon.
+
+## État du code UB200 constaté pendant l'audit
+
+- Le collecteur RSS multi-sources existe déjà, mais ne fournit pas les statistiques structurées de match.
+- Le cycle de production importe encore FootballDataClient, TheOddsAPIClient, SportmonksClient, TelegramPublisher et MetricoolPublisher. Le présent audit ne demande pas de les supprimer.
+- Le modèle de production utilise encore principalement l'historique des buts; les statistiques avancées stockées ne sont pas encore normalisées et injectées dans les probabilités.
+- Le PR #1 reste un brouillon sur `feat/multifactor-prediction-v2`; `main` n'est pas modifiée et aucun merge n'est autorisé par cet audit.
+
+## Ordre d'implémentation recommandé
+
+1. Ajouter OpenFootball JSON + OpenFootball World comme collecteurs de fichiers publics et tester les compétitions africaines réellement présentes.
+2. Ajouter Openplay comme source historique événementielle CC BY, avec attribution et couverture par match.
+3. Ajouter StatsBomb comme source historique complémentaire avec ses obligations d'attribution.
+4. Renforcer le collecteur RSS existant (santé/cache/erreurs/corroboration) et étendre progressivement les flux vérifiés.
+5. Ajouter un tableau de bord de couverture par compétition/champ/âge de donnée.
+6. Connecter les statistiques normalisées au modèle challenger et mesurer leur apport avant toute promotion en production.
