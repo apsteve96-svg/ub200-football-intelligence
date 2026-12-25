@@ -93,3 +93,6 @@ def test_rolling_backtest_reports_direct_advanced_vs_base_model_comparison():
     assert report.base_model_brier_1x2 is not None
     assert report.base_model_log_loss_1x2 is not None
     assert report.advanced_log_loss_improvement is not None
+    assert report.advanced_brier_improvement is not None
+    assert report.advanced_coverage_predictions > 0
+    assert report.advanced_coverage_rate is not None
