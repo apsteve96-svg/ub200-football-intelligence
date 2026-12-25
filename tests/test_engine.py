@@ -82,3 +82,99 @@ def test_engine_uses_advanced_xg_only_with_minimum_coverage():
     )
     assert enriched.ready is True
     assert enriched.expected_goals_home != baseline.expected_goals_home
+
+
+def _passing_calibration_evidence():
+    return {
+        market: {
+            "sample_size": 250, "ece": 0.04, "raw_ece": 0.06,
+            "brier": 0.18, "raw_brier": 0.19,
+            "log_loss": 0.52, "raw_log_loss": 0.54,
+        }
+        for market in ("1X2", "BTTS", "total_goals", "asian_handicap")
+    }
+
+
+def test_engine_refuses_finished_or_invalid_fixtures():
+    from dataclasses import replace
+
+    engine = FootballAnalysisEngine()
+    for changed in (
+        replace(fixture(), status="finished"),
+        replace(fixture(), home_score=1, away_score=0),
+    ):
+        result = engine.analyze(
+            changed, history(), league_home_goals=1.5, league_away_goals=1.1
+        )
+        assert result.ready is False
+        assert result.probabilities is None
+        assert result.reasons
+
+
+def test_engine_refuses_aberrant_competition_priors_and_duplicate_history():
+    engine = FootballAnalysisEngine()
+    invalid_prior = engine.analyze(
+        fixture(), history(), league_home_goals=0.0, league_away_goals=1.1
+    )
+    assert invalid_prior.ready is False
+    assert "moyennes_championnat_absentes_ou_aberrantes" in invalid_prior.reasons
+
+    duplicated = history() + [history()[0]]
+    duplicate_result = engine.analyze(
+        fixture(), duplicated, league_home_goals=1.5, league_away_goals=1.1
+    )
+    assert duplicate_result.ready is False
+    assert "doublon_dans_historique" in duplicate_result.reasons
+
+
+def test_market_picks_are_refused_without_independent_calibration_evidence():
+    result = FootballAnalysisEngine().analyze(
+        fixture(), history(), league_home_goals=1.5, league_away_goals=1.1
+    )
+    assert result.ready is True
+    assert result.probabilities is not None
+    assert result.market_ready == {
+        "1X2": False, "BTTS": False,
+        "total_goals": False, "asian_handicap": False,
+    }
+    assert all(
+        "calibration_hors_echantillon_absente" in reasons
+        for reasons in result.market_reasons.values()
+    )
+
+
+def test_market_calibration_gates_are_independent_and_strict():
+    evidence = _passing_calibration_evidence()
+    evidence["BTTS"] = {
+        **evidence["BTTS"], "sample_size": 80,
+    }
+    evidence["asian_handicap"] = {
+        **evidence["asian_handicap"], "ece": 0.15,
+    }
+    result = FootballAnalysisEngine().analyze(
+        fixture(), history(), league_home_goals=1.5, league_away_goals=1.1,
+        calibration_evidence=evidence,
+    )
+    assert result.market_ready == {
+        "1X2": True, "BTTS": False,
+        "total_goals": True, "asian_handicap": False,
+    }
+    assert "echantillon_calibration_insuffisant" in result.market_reasons["BTTS"]
+    assert "ece_superieur_au_seuil" in result.market_reasons["asian_handicap"]
+
+
+def test_engine_refuses_stale_history():
+    from datetime import timedelta
+
+    old = [
+        HistoricalMatch(
+            KICKOFF - timedelta(days=500 + days), row.home_team_id,
+            row.away_team_id, row.home_goals, row.away_goals, row.competition_id,
+        )
+        for days, row in enumerate(history())
+    ]
+    result = FootballAnalysisEngine().analyze(
+        fixture(), old, league_home_goals=1.5, league_away_goals=1.1
+    )
+    assert result.ready is False
+    assert any(reason.startswith("historique_trop_ancien") for reason in result.reasons)
