@@ -145,7 +145,12 @@ def test_storage_builds_strict_rolling_oos_evidence_per_selection(tmp_path):
         "future-row", "PL", "home-future", "away-future",
         start + timedelta(days=400), status="finished", home_score=2, away_score=0,
     )
-    store.upsert_matches([*matches, invalid, future])
+    recent_unavailable = Match(
+        "recent-unavailable", "PL", "home-recent", "away-recent",
+        datetime(2026, 12, 25, 23, tzinfo=timezone.utc),
+        status="finished", home_score=1, away_score=0,
+    )
+    store.upsert_matches([*matches, invalid, future, recent_unavailable])
     batch = [
         (
             match.match_id, "model-v1",
@@ -167,10 +172,16 @@ def test_storage_builds_strict_rolling_oos_evidence_per_selection(tmp_path):
         1.5, 0.9,
         {"home_win": 0.5, "draw": 0.25, "away_win": 0.25},
     )
+    store.upsert_model_prediction(
+        recent_unavailable.match_id, "model-v1",
+        (recent_unavailable.kickoff - timedelta(hours=2)).isoformat(),
+        1.5, 0.9,
+        {"home_win": 0.5, "draw": 0.25, "away_win": 0.25},
+    )
 
     evidence = store.load_market_calibration_evidence(
         "model-v1", competition_id="PL",
-        before=datetime(2027, 2, 1, tzinfo=timezone.utc),
+        before=datetime(2026, 12, 26, tzinfo=timezone.utc),
         limit=500, calibration_training_minimum=100,
     )
     assert evidence["1X2"]["sample_size"] == 250
