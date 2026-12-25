@@ -86,3 +86,26 @@ def test_public_dataset_records_are_namespaced_and_persist_stats(tmp_path):
     with store.connect() as con:
         row = con.execute("SELECT stats_json FROM advanced_stats").fetchone()
     assert json.loads(row["stats_json"])["home_shots"] == 12
+
+
+
+def test_openfootball_world_parser_handles_african_seasons_and_rollover():
+    from ub200_intelligence.providers.public_datasets import OpenFootballWorldTXTCollector
+
+    path = "africa/benin/2025-26_bj1.txt"
+    source = """= Benin | Ligue 1 2025/26
+
+▪ Matchday 1
+  Sat Nov 15 2025
+    16:00 AS Cotonou              v Dragons FC               2-1 (1-0)
+           Buffles FC              v Loto FC                  0-0
+  Sat Jan 10
+    16:00 Dragons FC              v AS Cotonou               1-2 (0-1)
+"""
+    rows = OpenFootballWorldTXTCollector().parse(path, source)
+    assert len(rows) == 3
+    assert rows[0].match.kickoff.year == 2025
+    assert rows[2].match.kickoff.year == 2026
+    assert rows[0].match.status == "finished"
+    assert (rows[0].match.home_score, rows[0].match.away_score) == (2, 1)
+    assert rows[1].match.status == "finished"
