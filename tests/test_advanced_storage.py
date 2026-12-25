@@ -132,13 +132,19 @@ def test_load_calibration_history_uses_only_prior_pre_kickoff_raw_probabilities(
             home_score=2 if index % 2 == 0 else 0,
             away_score=0 if index % 2 == 0 else 1,
         ))
+    other_competition = Match(
+        match_id="cal-pd", competition_id="PD",
+        home_team_id="home-pd", away_team_id="away-pd",
+        kickoff=start + timedelta(days=102), status="finished",
+        home_score=0, away_score=1,
+    )
     future = Match(
         match_id="cal-future", competition_id="PL",
         home_team_id="home", away_team_id="future-away",
         kickoff=start + timedelta(days=103), status="finished",
         home_score=1, away_score=0,
     )
-    store.upsert_matches([*matches, future])
+    store.upsert_matches([*matches, other_competition, future])
     for index, match in enumerate(matches):
         generated = match.kickoff - timedelta(hours=2)
         payload = {
@@ -152,10 +158,22 @@ def test_load_calibration_history_uses_only_prior_pre_kickoff_raw_probabilities(
             1.4, 0.8, payload,
         )
     store.upsert_model_prediction(
+        other_competition.match_id, "model-v1",
+        (other_competition.kickoff - timedelta(hours=2)).isoformat(),
+        1.4, 0.8, {"home_win": 0.2, "draw": 0.2, "away_win": 0.6},
+    )
+    store.upsert_model_prediction(
         future.match_id, "model-v1",
         (future.kickoff - timedelta(hours=2)).isoformat(),
         1.4, 0.8, {"home_win": 0.7, "draw": 0.2, "away_win": 0.1},
     )
+
+    pd_history = store.load_calibration_history(
+        "model-v1", before=start + timedelta(days=103), limit=100,
+        competition_id="PD",
+    )
+    assert len(pd_history) == 1
+    assert pd_history[0][0] == (0.2, 0.2, 0.6)
 
     history = store.load_calibration_history(
         "model-v1", before=start + timedelta(days=103), limit=100
