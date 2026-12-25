@@ -250,7 +250,7 @@ class OpenMatchdayCSVCollector:
 
     def list_leagues(self) -> list[str]:
         text = self.downloader.text(OPENMATCHDAY_INDEX)
-        folders = re.findall(r"^\|\s+`([A-Z0-9_-]+)`\s+\|", text, flags=re.MULTILINE)
+        folders = re.findall(r"^\|\s+`([A-Za-z0-9_-]+)`\s+\|", text, flags=re.MULTILINE)
         return list(dict.fromkeys(folders))
 
     def collect(self, *, all_leagues: bool = False, leagues: tuple[str, ...] = DEFAULT_OPENMATCHDAY_LEAGUES,
