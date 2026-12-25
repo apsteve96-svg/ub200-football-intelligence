@@ -71,3 +71,25 @@ def test_rolling_backtest_accepts_advanced_history_without_future_leakage():
     )
     assert report.evaluated > 0
     assert report.log_loss_1x2 is not None
+
+
+def test_rolling_backtest_reports_direct_advanced_vs_base_model_comparison():
+    from ub200_intelligence.advanced_features import AdvancedMatch
+
+    history = _history(60)
+    advanced = [
+        AdvancedMatch(
+            kickoff=row.kickoff, home_team_id=row.home_team_id,
+            away_team_id=row.away_team_id, home_goals=row.home_goals,
+            away_goals=row.away_goals, competition_id=row.competition_id,
+            home_xg=2.4, away_xg=0.5,
+        )
+        for row in history
+    ]
+    report = rolling_backtest(
+        history, competition_id="league-a", min_training_matches=30,
+        advanced_matches=advanced,
+    )
+    assert report.base_model_brier_1x2 is not None
+    assert report.base_model_log_loss_1x2 is not None
+    assert report.advanced_log_loss_improvement is not None
