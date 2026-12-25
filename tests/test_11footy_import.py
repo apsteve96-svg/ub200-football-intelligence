@@ -176,3 +176,13 @@ def test_date_precision_source_match_reuses_same_day_target_to_prevent_leakage(t
     same_day = [row for row in rows if row.kickoff.date().isoformat() == "2026-11-01"]
     assert len(same_day) == 1
     assert same_day[0].kickoff.hour == 15
+
+
+def test_team_name_canonicalization_handles_known_exact_club_wrappers():
+    key = MODULE._team_key
+    assert key("Arsenal") == key("Arsenal FC")
+    assert key("Manchester City") == key("Manchester City FC")
+    assert key("FC Bayern München") == key("Bayern Munich")
+    assert key("1. FC Köln") == key("FC Cologne")
+    assert key("Bayer 04 Leverkusen") == key("Bayer Leverkusen")
+    assert key("FC Internazionale Milano") == key("Internazionale")
