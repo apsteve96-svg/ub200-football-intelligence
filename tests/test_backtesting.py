@@ -40,6 +40,12 @@ def test_rolling_backtest_returns_metrics_and_counts_abstentions():
     assert report.log_loss_1x2 >= 0
     assert report.brier_over_25 >= 0
     assert report.log_loss_over_25 >= 0
+    assert report.brier_btts_yes >= 0
+    assert report.log_loss_btts_yes >= 0
+    assert report.brier_home_minus_1_5 >= 0
+    assert report.log_loss_home_minus_1_5 >= 0
+    assert report.brier_away_minus_1_5 >= 0
+    assert report.log_loss_away_minus_1_5 >= 0
     assert report.baseline_log_loss_1x2 >= 0
     assert report.log_loss_improvement_vs_baseline is not None
 
