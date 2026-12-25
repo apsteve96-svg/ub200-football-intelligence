@@ -11,7 +11,9 @@ from math import log
 from typing import Iterable
 
 from .advanced_features import AdvancedMatch, recent_team_profile
+from .calibration import fit_binary_temperature as _fit_binary_temperature
 from .calibration import fit_temperature as _fit_temperature
+from .calibration import binary_temperature_scale as _binary_temperature_scale
 from .calibration import temperature_scale as _temperature_scale
 from .domain import Match
 from .engine import FootballAnalysisEngine
@@ -79,6 +81,7 @@ class BacktestReport:
     max_class_calibration_error_1x2: float | None
     calibrated_max_class_calibration_error_1x2: float | None
     reliability_bins_1x2: dict[str, list[dict[str, float | int]]]
+    binary_market_calibration: dict[str, dict[str, object]]
 
     def to_dict(self) -> dict[str, object]:
         return asdict(self)
@@ -202,6 +205,24 @@ def rolling_backtest(
     calibrated_class_bin_count = [[0] * 10 for _ in range(3)]
     calibrated_class_bin_probability = [[0.0] * 10 for _ in range(3)]
     calibrated_class_bin_outcome = [[0] * 10 for _ in range(3)]
+    binary_market_states = {
+        name: {
+            "history": [],
+            "temperature": 1.0,
+            "temperature_sum": 0.0,
+            "temperature_applied": 0,
+            "raw_brier": 0.0,
+            "raw_log_loss": 0.0,
+            "calibrated_brier": 0.0,
+            "calibrated_log_loss": 0.0,
+            "raw_bins": [[0, 0.0, 0.0] for _ in range(10)],
+            "calibrated_bins": [[0, 0.0, 0.0] for _ in range(10)],
+        }
+        for name in (
+            "over_2_5", "under_2_5", "btts_yes",
+            "home_win_by_2_plus", "away_win_by_2_plus",
+        )
+    }
     calibration_history: list[tuple[tuple[float, float, float], int]] = []
     calibration_temperature = 1.0
     calibration_temperature_sum = 0.0
@@ -441,6 +462,56 @@ def rolling_backtest(
             away_minus_1_5_probability
             if away_minus_1_5_actual else 1.0 - away_minus_1_5_probability,
         ))
+        binary_market_predictions = {
+            "over_2_5": (over_probability, int(over_actual)),
+            "under_2_5": (1.0 - over_probability, int(not over_actual)),
+            "btts_yes": (btts_probability, int(btts_actual)),
+            "home_win_by_2_plus": (
+                home_minus_1_5_probability, int(home_minus_1_5_actual)
+            ),
+            "away_win_by_2_plus": (
+                away_minus_1_5_probability, int(away_minus_1_5_actual)
+            ),
+        }
+        for market_name, (market_probability, market_actual) in (
+            binary_market_predictions.items()
+        ):
+            state = binary_market_states[market_name]
+            history = state["history"]
+            if len(history) >= 100 and len(history) % 25 == 0:
+                state["temperature"] = _fit_binary_temperature(history)
+            if len(history) >= 100:
+                state["temperature_applied"] += 1
+            temperature = state["temperature"]
+            calibrated_probability = _binary_temperature_scale(
+                market_probability, temperature
+            )
+            state["temperature_sum"] += temperature
+            state["raw_brier"] += (market_probability - market_actual) ** 2
+            state["raw_log_loss"] -= log(max(
+                1e-15,
+                market_probability if market_actual else 1.0 - market_probability,
+            ))
+            state["calibrated_brier"] += (
+                calibrated_probability - market_actual
+            ) ** 2
+            state["calibrated_log_loss"] -= log(max(
+                1e-15,
+                calibrated_probability if market_actual else 1.0 - calibrated_probability,
+            ))
+            for bins_name, probability in (
+                ("raw_bins", market_probability),
+                ("calibrated_bins", calibrated_probability),
+            ):
+                bin_index = min(9, int(probability * 10))
+                bucket = state[bins_name][bin_index]
+                bucket[0] += 1
+                bucket[1] += probability
+                bucket[2] += market_actual
+            history.append((market_probability, market_actual))
+            if len(history) > 250:
+                del history[:-250]
+
         evaluated += 1
         calibration_history.append((probs, actual_index))
         if len(calibration_history) > 250:
@@ -532,6 +603,7 @@ def rolling_backtest(
             max_class_calibration_error_1x2=None,
             calibrated_max_class_calibration_error_1x2=None,
             reliability_bins_1x2={"raw": [], "temperature_scaled": []},
+            binary_market_calibration={},
         )
     if advanced_coverage_predictions > evaluated:
         raise AssertionError("advanced coverage cannot exceed evaluated predictions")
@@ -587,6 +659,43 @@ def rolling_backtest(
         calibrated_class_bin_probability,
         calibrated_class_bin_outcome,
     )
+    binary_market_calibration = {}
+    for market_name, state in binary_market_states.items():
+        market_output = {}
+        for output_name, bins_name in (
+            ("raw", "raw_bins"),
+            ("temperature_scaled", "calibrated_bins"),
+        ):
+            bins = []
+            ece_value = 0.0
+            for bin_index, (count, probability_sum, outcome_sum) in enumerate(
+                state[bins_name]
+            ):
+                if not count:
+                    continue
+                mean_probability = probability_sum / count
+                observed_frequency = outcome_sum / count
+                ece_value += (count / evaluated) * abs(
+                    mean_probability - observed_frequency
+                )
+                bins.append({
+                    "lower": bin_index / 10,
+                    "upper": (bin_index + 1) / 10,
+                    "count": count,
+                    "mean_predicted_probability": mean_probability,
+                    "observed_frequency": observed_frequency,
+                })
+            market_output[output_name] = bins
+            market_output[f"{output_name}_ece"] = ece_value
+        market_output.update({
+            "raw_brier": state["raw_brier"] / evaluated,
+            "raw_log_loss": state["raw_log_loss"] / evaluated,
+            "calibrated_brier": state["calibrated_brier"] / evaluated,
+            "calibrated_log_loss": state["calibrated_log_loss"] / evaluated,
+            "temperature_applied_predictions": state["temperature_applied"],
+            "mean_temperature": state["temperature_sum"] / evaluated,
+        })
+        binary_market_calibration[market_name] = market_output
     return BacktestReport(
         competition_id=competition_id,
         evaluated=evaluated,
@@ -666,4 +775,5 @@ def rolling_backtest(
             "raw": raw_reliability,
             "temperature_scaled": calibrated_reliability,
         },
+        binary_market_calibration=binary_market_calibration,
     )
