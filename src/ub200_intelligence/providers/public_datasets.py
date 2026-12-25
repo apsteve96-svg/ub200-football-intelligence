@@ -210,7 +210,7 @@ class OpenMatchdayCSVCollector:
         return list(csv.DictReader(io.StringIO(text)))
 
     def collect_league(self, folder: str) -> list[PublicMatch]:
-        if not re.fullmatch(r"[A-Z0-9_-]+", folder):
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", folder):
             raise ValueError("invalid Open-Matchday folder")
         base = f"{OPENMATCHDAY_BASE}/data/{folder}"
         competition = f"openmatchday:{folder}"
