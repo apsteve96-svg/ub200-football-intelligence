@@ -1,11 +1,20 @@
+import importlib.util
 import sqlite3
 from datetime import datetime, timezone
+from pathlib import Path
 
 import pytest
 
 from ub200_intelligence.domain import Match
 from ub200_intelligence.storage import SQLiteStore
-from scripts.import_11footy_advanced import import_11footy
+
+SPEC = importlib.util.spec_from_file_location(
+    "import_11footy_advanced",
+    Path(__file__).parents[1] / "scripts" / "import_11footy_advanced.py",
+)
+MODULE = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(MODULE)
+import_11footy = MODULE.import_11footy
 
 
 def _source_db(path, *, license_name="CC BY-NC 4.0"):
