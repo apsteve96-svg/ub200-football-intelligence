@@ -207,6 +207,6 @@ baseline and challenger expected-goal rates on the exact same eligible fixtures 
 reports MAE, RMSE and Poisson negative log-likelihood, plus coverage and abstentions.
 The rolling implementation computes historical feature rows once and updates ridge
 sufficient statistics incrementally; matches sharing a kickoff timestamp cannot train
-one another. The script reports no ROI because it does not use timestamped pre-match
+one another. The single-fixture fit path also groups equal kickoff timestamps before adding their outcomes to training history. The script reports no ROI because it does not use timestamped pre-match
 odds. Results must still be validated on a later untouched holdout before any
 probability or production use.
