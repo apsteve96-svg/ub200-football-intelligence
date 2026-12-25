@@ -41,8 +41,10 @@ from another provider are not discarded by the storage loader's latest-provider 
 
 ## Running the import and backtest
 
-Use the manual GitHub Actions workflow **11footy advanced statistics backtest** on
-`feat/multifactor-prediction-v2`. It downloads and checksum-verifies the five top-league
+Use the manual-only GitHub Actions workflow **11footy advanced statistics backtest** on
+`feat/multifactor-prediction-v2` only for explicitly non-commercial research. It is no longer
+triggered by code pushes, and its results are not eligible for UB200 production or commercial
+model training. It downloads and checksum-verifies the five top-league
 SQLite archives, imports the existing UB200 CSV score archive, imports advanced data,
 and runs the strict chronological backtest. It stores only reports as workflow artifacts;
 the large upstream databases are temporary runner files.

@@ -1,32 +1,10 @@
 name: 11footy advanced statistics backtest
 
 on:
-  push:
-    branches:
-      - feat/multifactor-prediction-v2
-    paths:
-      - ".github/workflows/11footy-advanced-backtest.yml"
-      - "scripts/backtest_challenger.py"
-      - "scripts/import_11footy_advanced.py"
-      - "scripts/validate_11footy_backtest.py"
-      - "src/ub200_intelligence/challenger.py"
-      - "src/ub200_intelligence/challenger_backtest.py"
-      - "src/ub200_intelligence/backtesting.py"
-      - "src/ub200_intelligence/storage.py"
-      - "src/ub200_intelligence/markets.py"
-      - "src/ub200_intelligence/engine.py"
-      - "scripts/production_cycle.py"
-      - "tests/test_engine.py"
-      - "tests/test_factor_promotion.py"
-      - "scripts/backtest.py"
-      - "tests/test_backtesting.py"
-      - "tests/test_challenger.py"
-      - "tests/test_market_calibration.py"
-      - "docs/11footy-advanced-data.md"
   workflow_dispatch:
     inputs:
       release_tag:
-        description: "11footy release tag"
+        description: "11footy CC BY-NC 4.0 release; non-commercial research only"
         required: true
         default: "11footy-2026-11-10"
 
