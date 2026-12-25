@@ -107,9 +107,9 @@ score-matrix markets, using the exact same fixture cohort as the 1X2 evaluation:
 
 For each market, the report also includes a leakage-safe reference forecast: the
 Laplace-smoothed historical frequency in the training prefix before that fixture.
-Positive Log Loss improvement means the score-matrix forecast beats that prior-frequency
-baseline; negative means it loses to the baseline. These market baselines are recomputed
-chronologically for every fixture and never use its result or later matches.
+Positive Brier or Log Loss improvement means the score-matrix forecast beats that
+prior-frequency baseline; negative means it loses to the baseline. These market baselines
+are recomputed chronologically for every fixture and never use its result or later matches.
 
 These are forecast-quality diagnostics, not ROI or settlement simulations. The -1.5
 handicap lines avoid push and quarter-line settlement ambiguity. Integer and quarter
