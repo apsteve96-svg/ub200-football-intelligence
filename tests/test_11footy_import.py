@@ -1,0 +1,140 @@
+import sqlite3
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+from ub200_intelligence.domain import Match
+from ub200_intelligence.storage import SQLiteStore
+from scripts.import_11footy_advanced import import_11footy
+
+
+def _source_db(path, *, license_name="CC BY-NC 4.0"):
+    con = sqlite3.connect(path)
+    con.executescript("""
+    CREATE TABLE format_version (
+      version TEXT, dataset TEXT, part TEXT, scope TEXT, built_at TEXT, licence TEXT
+    );
+    CREATE TABLE teams (team_id INTEGER PRIMARY KEY, name TEXT);
+    CREATE TABLE matches (
+      match_id INTEGER PRIMARY KEY, competition_code TEXT, kickoff_utc TEXT,
+      status TEXT, home_team_id INTEGER, away_team_id INTEGER,
+      home_goals INTEGER, away_goals INTEGER
+    );
+    CREATE TABLE match_team_statistics (
+      match_id INTEGER, team_id INTEGER, layer TEXT, shots INTEGER,
+      shots_on_target INTEGER, corners INTEGER, fouls INTEGER,
+      yellow_cards INTEGER, red_cards INTEGER
+    );
+    CREATE TABLE shots (match_id INTEGER, team_id INTEGER, xg REAL);
+    CREATE TABLE player_match_event_counts (match_id INTEGER, team_id INTEGER, big_chances INTEGER);
+    CREATE TABLE match_events (
+      match_id INTEGER, team_id INTEGER, related_team_id INTEGER,
+      minute INTEGER, added_minute INTEGER, kind TEXT, layer TEXT, period INTEGER
+    );
+    """)
+    con.execute(
+        "INSERT INTO format_version VALUES (?,?,?,?,?,?)",
+        ("VDF 1", "11footy", "england/premier-league", "PL", "2026-11-10T00:00:00Z", license_name),
+    )
+    con.executemany("INSERT INTO teams VALUES (?,?)", [(1, "Arsenal"), (2, "Chelsea")])
+    con.execute(
+        "INSERT INTO matches VALUES (?,?,?,?,?,?,?,?)",
+        (101, "PL", "2026-11-01T15:00:00Z", "played", 1, 2, 2, 1),
+    )
+    con.executemany(
+        "INSERT INTO match_team_statistics VALUES (?,?,?,?,?,?,?,?,?)",
+        [
+            (101, 1, "report", 15, 6, 7, 10, 1, 0),
+            (101, 2, "report", 8, 3, 2, 13, 2, 0),
+        ],
+    )
+    con.executemany(
+        "INSERT INTO shots VALUES (?,?,?)",
+        [(101, 1, 0.22), (101, 1, 0.31), (101, 2, 0.44)],
+    )
+    con.executemany(
+        "INSERT INTO player_match_event_counts VALUES (?,?,?)",
+        [(101, 1, 2), (101, 1, 1), (101, 2, 1)],
+    )
+    con.executemany(
+        "INSERT INTO match_events VALUES (?,?,?,?,?,?,?,?)",
+        [
+            (101, 1, None, 12, 0, "goal", "summary", 1),
+            (101, 1, None, 12, 0, "goal", "correction", 1),
+            (101, 2, None, 45, 2, "goal", "correction", 1),
+        ],
+    )
+    con.commit()
+    con.close()
+
+
+def _target_db(path):
+    store = SQLiteStore(path)
+    store.upsert_matches([
+        Match(
+            match_id="fd:historical-anchor", competition_id="PL",
+            home_team_id="fd:arsenal", away_team_id="fd:chelsea",
+            kickoff=datetime(2026, 10, 1, tzinfo=timezone.utc),
+            status="finished", home_score=1, away_score=0,
+            home_team_name="Arsenal", away_team_name="Chelsea",
+        )
+    ])
+    return store
+
+
+def test_imports_11footy_stats_without_contaminating_score_history(tmp_path):
+    source = tmp_path / "11footy.db"
+    target = tmp_path / "ub200.db"
+    _source_db(source)
+    store = _target_db(target)
+
+    report = import_11footy(
+        source, target, competition_code="PL", release_tag="11footy-test"
+    )
+
+    assert report["counts"]["advanced_matches_imported"] == 1
+    assert report["field_coverage"]["home_xg"] == 1
+    # Imported advanced-only rows use a separate competition namespace.
+    assert len(store.load_history("PL", before=datetime(2026, 12, 1, tzinfo=timezone.utc))) == 1
+    rows = store.load_advanced_history(
+        ["fd:arsenal", "fd:chelsea"],
+        before=datetime(2026, 12, 1, tzinfo=timezone.utc),
+    )
+    imported = next(row for row in rows if row.kickoff.month == 11)
+    assert imported.home_xg == pytest.approx(0.53)
+    assert imported.away_xg == pytest.approx(0.44)
+    assert imported.home_shots == 15
+    assert imported.away_corners == 2
+    assert imported.home_big_chances == 3
+    assert imported.home_goal_minutes == (12,)
+    assert imported.away_goal_minutes == (47,)
+
+
+def test_importer_rejects_non_11footy_or_noncommercial_license(tmp_path):
+    source = tmp_path / "wrong-license.db"
+    target = tmp_path / "target.db"
+    _source_db(source, license_name="CC BY 4.0")
+    _target_db(target)
+    with pytest.raises(ValueError, match="unexpected 11footy licence"):
+        import_11footy(source, target, competition_code="PL", release_tag="test")
+
+
+def test_importer_abstains_on_ambiguous_team_name(tmp_path):
+    source = tmp_path / "11footy.db"
+    target = tmp_path / "ub200.db"
+    _source_db(source)
+    store = _target_db(target)
+    store.upsert_matches([
+        Match(
+            match_id="other:arsenal", competition_id="OTHER",
+            home_team_id="other:arsenal", away_team_id="other:x",
+            kickoff=datetime(2026, 9, 1, tzinfo=timezone.utc),
+            status="finished", home_score=0, away_score=0,
+            home_team_name="Arsenal", away_team_name="Other",
+        )
+    ])
+    report = import_11footy(
+        source, target, competition_code="PL", release_tag="test"
+    )
+    assert report["counts"]["unmapped_team_match"] == 1
+    assert report["counts"].get("advanced_matches_imported", 0) == 0
