@@ -38,9 +38,47 @@ class BacktestReport:
     advanced_coverage_predictions: int
     advanced_coverage_rate: float | None
     expected_calibration_error_1x2: float | None
+    calibrated_brier_1x2: float | None
+    calibrated_log_loss_1x2: float | None
+    calibrated_expected_calibration_error_1x2: float | None
+    temperature_applied_predictions: int
+    mean_calibration_temperature: float | None
 
     def to_dict(self) -> dict[str, object]:
         return asdict(self)
+
+
+def _temperature_scale(
+    probabilities: tuple[float, float, float], temperature: float
+) -> tuple[float, float, float]:
+    """Apply scalar temperature scaling while preserving a valid probability simplex."""
+    if temperature <= 0:
+        raise ValueError("temperature must be positive")
+    values = [max(1e-15, value) ** (1.0 / temperature) for value in probabilities]
+    total = sum(values)
+    return tuple(value / total for value in values)
+
+
+def _fit_temperature(
+    history: list[tuple[tuple[float, float, float], int]],
+) -> float:
+    """Fit temperature on past prequential predictions only; prefer T=1 on ties."""
+    if not history:
+        return 1.0
+    candidates = [step / 100.0 for step in range(60, 181, 5)]
+    best_temperature = 1.0
+    best_loss = float("inf")
+    for temperature in candidates:
+        loss = sum(
+            -log(max(1e-15, _temperature_scale(probabilities, temperature)[actual]))
+            for probabilities, actual in history
+        ) / len(history)
+        if (loss, abs(temperature - 1.0)) < (
+            best_loss, abs(best_temperature - 1.0)
+        ):
+            best_loss = loss
+            best_temperature = temperature
+    return best_temperature
 
 
 def rolling_backtest(
@@ -67,6 +105,14 @@ def rolling_backtest(
     calibration_count = [0] * 10
     calibration_confidence = [0.0] * 10
     calibration_correct = [0] * 10
+    calibrated_brier = calibrated_logloss = 0.0
+    calibrated_calibration_count = [0] * 10
+    calibrated_calibration_confidence = [0.0] * 10
+    calibrated_calibration_correct = [0] * 10
+    calibration_history: list[tuple[tuple[float, float, float], int]] = []
+    calibration_temperature = 1.0
+    calibration_temperature_sum = 0.0
+    temperature_applied_predictions = 0
     baseline_correct = 0
     engine = FootballAnalysisEngine(
         min_history=min_history, min_venue_history=min_venue_history
@@ -147,6 +193,30 @@ def rolling_backtest(
         probs = (p.home_win, p.draw, p.away_win)
         actual_index = 0 if target.home_goals > target.away_goals else 1 if target.home_goals == target.away_goals else 2
         actual = tuple(1.0 if i == actual_index else 0.0 for i in range(3))
+        # Fit only on earlier predictions, refresh every 25 evaluated fixtures,
+        # and retain a bounded recent window to limit calibration drift.
+        if len(calibration_history) >= 100 and evaluated % 25 == 0:
+            calibration_temperature = _fit_temperature(calibration_history)
+        if len(calibration_history) >= 100:
+            temperature_applied_predictions += 1
+        calibrated_probs = _temperature_scale(probs, calibration_temperature)
+        calibration_temperature_sum += calibration_temperature
+        calibrated_brier += sum(
+            (prob - outcome) ** 2 for prob, outcome in zip(calibrated_probs, actual)
+        )
+        calibrated_logloss -= log(max(1e-15, calibrated_probs[actual_index]))
+        calibrated_predicted_index = max(range(3), key=lambda i: calibrated_probs[i])
+        calibrated_prediction_correct = int(calibrated_predicted_index == actual_index)
+        calibrated_confidence_bin = min(
+            9, int(calibrated_probs[calibrated_predicted_index] * 10)
+        )
+        calibrated_calibration_count[calibrated_confidence_bin] += 1
+        calibrated_calibration_confidence[calibrated_confidence_bin] += (
+            calibrated_probs[calibrated_predicted_index]
+        )
+        calibrated_calibration_correct[calibrated_confidence_bin] += (
+            calibrated_prediction_correct
+        )
         brier_1x2 += sum((prob - outcome) ** 2 for prob, outcome in zip(probs, actual))
         base_model_brier += sum(
             (prob - outcome) ** 2 for prob, outcome in zip(base_probs, actual)
@@ -191,6 +261,9 @@ def rolling_backtest(
             over_probability if over_actual else 1.0 - over_probability,
         ))
         evaluated += 1
+        calibration_history.append((probs, actual_index))
+        if len(calibration_history) > 250:
+            del calibration_history[:-250]
         if has_advanced_xg_coverage:
             advanced_coverage_predictions += 1
 
@@ -216,6 +289,11 @@ def rolling_backtest(
             advanced_coverage_predictions=0,
             advanced_coverage_rate=None,
             expected_calibration_error_1x2=None,
+            calibrated_brier_1x2=None,
+            calibrated_log_loss_1x2=None,
+            calibrated_expected_calibration_error_1x2=None,
+            temperature_applied_predictions=0,
+            mean_calibration_temperature=None,
         )
     if advanced_coverage_predictions > evaluated:
         raise AssertionError("advanced coverage cannot exceed evaluated predictions")
@@ -226,6 +304,16 @@ def rolling_backtest(
             - calibration_correct[index] / calibration_count[index]
         )
         for index in range(10) if calibration_count[index]
+    )
+    calibrated_ece = sum(
+        (calibrated_calibration_count[index] / evaluated)
+        * abs(
+            calibrated_calibration_confidence[index]
+            / calibrated_calibration_count[index]
+            - calibrated_calibration_correct[index]
+            / calibrated_calibration_count[index]
+        )
+        for index in range(10) if calibrated_calibration_count[index]
     )
     return BacktestReport(
         competition_id=competition_id,
@@ -248,4 +336,9 @@ def rolling_backtest(
         advanced_coverage_predictions=advanced_coverage_predictions,
         advanced_coverage_rate=advanced_coverage_predictions / evaluated,
         expected_calibration_error_1x2=ece,
+        calibrated_brier_1x2=calibrated_brier / evaluated,
+        calibrated_log_loss_1x2=calibrated_logloss / evaluated,
+        calibrated_expected_calibration_error_1x2=calibrated_ece,
+        temperature_applied_predictions=temperature_applied_predictions,
+        mean_calibration_temperature=calibration_temperature_sum / evaluated,
     )
