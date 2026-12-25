@@ -233,7 +233,14 @@ class FootballAnalysisEngine:
         # Legacy family evidence remains accepted for existing unit tests and callers,
         # but production supplies exact "market|selection" keys.
         evidence = calibration_evidence or {}
-        exact_mode = any("|" in str(key) for key in evidence)
+        exact_mode = (
+            any("|" in str(key) for key in evidence)
+            or any(
+                isinstance(item, dict)
+                and item.get("calibration_scope") == "rolling_competition_pre_match_oos"
+                for item in evidence.values()
+            )
+        )
         market_ready: dict[str, bool] = {}
         market_reasons: dict[str, tuple[str, ...]] = {}
 
