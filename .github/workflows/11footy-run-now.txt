@@ -1,0 +1,1 @@
+One-time trigger for the 11footy advanced statistics backtest. The workflow will be returned to manual-only after this run.
