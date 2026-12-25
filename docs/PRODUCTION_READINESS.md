@@ -167,3 +167,12 @@ The readiness gate requires at least 100 prior outcomes for temperature fitting 
 The branch also adds isolated challenger runs for xG, shots, shots on target, big chances, corners, fouls, cards and dangerous attacks, plus a combined challenger comparison. These runs are research-only. The 11footy source is CC BY-NC 4.0 and must not be used as a production/commercial data feed without a separate licence.
 
 Latest verified CI for the candidate branch: Python checks passed on commit `4cd7198d73d9993610e9a6895c6234392af12d59`; the next run for the data diagnostics commit is in progress. Latest multi-factor backtest is also in progress. This does not establish a successful live production cycle. `main` remains unchanged; no deployment or Telegram publication is claimed.
+
+
+## Addendum — 25 December 2026: candidate calibration and safe validation
+
+On `feat/multifactor-prediction-v2`, live production code now reconstructs per-selection calibration evidence from stored pre-match forecasts and later finished results. Exact lines are gated separately. The candidate Python checks pass on the current implementation; the isolated factor backtest is still running and no live cycle from this candidate branch has yet been executed.
+
+The production workflow's manual `workflow_dispatch` now has a `dry_run` input that defaults to true. It sets `UB200_DISABLE_PUBLICATION=true`, allowing fixture ingestion, calibration, analysis, settlement and reporting without Telegram or social publication. Set dry_run=false only after a separate production approval. Scheduled and push-triggered production runs retain the normal environment behavior.
+
+Do not merge the candidate branch or claim production deployment until the rolling/holdout backtest is inspected, the dry-run completes with real provider credentials, and provider/channel permissions are confirmed.
