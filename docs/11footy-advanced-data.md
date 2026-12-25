@@ -201,9 +201,12 @@ observations for every required feature on both sides. Incomplete rows are exclu
 not zero-imputed. If training or target coverage is insufficient, it returns no
 prediction. Predictions are bounded to a conservative expected-goals range.
 
-This is an experimental component only. It is not called by the production engine and
-is not yet part of the rolling backtest report. Unit tests cover chronological cutoffs,
-competition isolation, bounded outputs and abstention on missing data. Do not interpret
-its existence or passing unit tests as evidence of improved predictive performance;
-it must next be integrated into a same-fixture rolling ablation and evaluated on a
-later untouched holdout before any probability or production use.
+This is an experimental component only and is not called by the production engine.
+`scripts/backtest_challenger.py` runs a separate chronological ablation. It compares
+baseline and challenger expected-goal rates on the exact same eligible fixtures and
+reports MAE, RMSE and Poisson negative log-likelihood, plus coverage and abstentions.
+The rolling implementation computes historical feature rows once and updates ridge
+sufficient statistics incrementally; matches sharing a kickoff timestamp cannot train
+one another. The script reports no ROI because it does not use timestamped pre-match
+odds. Results must still be validated on a later untouched holdout before any
+probability or production use.
