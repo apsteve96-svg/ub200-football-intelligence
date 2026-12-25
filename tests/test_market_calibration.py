@@ -146,12 +146,15 @@ def test_storage_builds_strict_rolling_oos_evidence_per_selection(tmp_path):
         start + timedelta(days=400), status="finished", home_score=2, away_score=0,
     )
     store.upsert_matches([*matches, invalid, future])
-    for match, payload in predictions:
-        store.upsert_model_prediction(
+    batch = [
+        (
             match.match_id, "model-v1",
             (match.kickoff - timedelta(hours=2)).isoformat(),
             1.5, 0.9, payload,
         )
+        for match, payload in predictions
+    ]
+    assert store.upsert_model_predictions_batch(batch) == 350
     store.upsert_model_prediction(
         invalid.match_id, "model-v1",
         (invalid.kickoff + timedelta(minutes=1)).isoformat(),
