@@ -284,7 +284,9 @@ def import_11footy(
 
             with store.connect() as target:
                 existing_id = _find_existing_match(
-                    target, competition_code, home_target, away_target, kickoff,\n                    str(row["kickoff_precision"] or "minute"),\n                )
+                    target, competition_code, home_target, away_target, kickoff,
+                    str(row["kickoff_precision"] or "minute"),
+                )
                 match_id = existing_id or f"11footy:{competition_code}:{row['match_id']}"
                 if existing_id is None:
                     target.execute(
