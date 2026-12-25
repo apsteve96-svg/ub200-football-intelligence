@@ -30,6 +30,12 @@ def _rows(count=160):
             away_big_chances=index % 2,
             home_corners=4 + index % 5,
             away_corners=3 + index % 4,
+            home_fouls=10 + index % 5,
+            away_fouls=8 + index % 6,
+            home_yellow_cards=index % 3,
+            away_yellow_cards=(index + 1) % 3,
+            home_dangerous_attacks=30 + index % 20,
+            away_dangerous_attacks=25 + index % 18,
         ))
     return rows
 
@@ -417,3 +423,32 @@ def test_challenger_backtest_reports_seasons_without_resetting_prior_training():
     # The second season is trainable from the first season's strictly prior data.
     assert first_season.season == "2023/24"
     assert first_season.challenger_predictions > 0
+
+
+def test_each_advanced_factor_can_be_evaluated_independently():
+    rows = _rows()
+    cutoff = rows[-1].kickoff + timedelta(days=1)
+    for factor in (
+        "xg", "shots", "shots_on_target", "big_chances",
+        "corners", "fouls", "cards", "dangerous_attacks",
+    ):
+        result = fit_multifactor_challenger(
+            rows, home_team_id="team-0", away_team_id="team-1",
+            before=cutoff, competition_id="league-a", factor=factor,
+        )
+        assert result is not None, factor
+        assert result.training_rows >= 30, factor
+        assert result.home_feature_coverage >= 5, factor
+        assert result.away_feature_coverage >= 5, factor
+
+
+def test_challenger_rejects_unknown_factor():
+    import pytest
+
+    rows = _rows()
+    with pytest.raises(ValueError, match="unknown challenger factor"):
+        fit_multifactor_challenger(
+            rows, home_team_id="team-0", away_team_id="team-1",
+            before=rows[-1].kickoff + timedelta(days=1),
+            competition_id="league-a", factor="referee_mood",
+        )
