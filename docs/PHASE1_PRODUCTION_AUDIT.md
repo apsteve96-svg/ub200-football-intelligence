@@ -108,3 +108,10 @@ Les refus de pronostic sont un comportement normal et nécessaire lorsque les do
 Le workflow candidat `.github/workflows/production-cycle.yml` dispose maintenant d'un paramètre manuel `dry_run`, activé par défaut. Il permet de lancer collecte, analyse, calibration, règlement et génération des rapports sans envoyer de message Telegram ni de publication sociale. Le garde-fou `UB200_DISABLE_PUBLICATION` est également testé dans la suite Python.
 
 Ce mode permet de valider les secrets et fournisseurs sur la branche candidate sans publier de pronostics. Le mode publication doit rester explicitement désactivé pendant les essais ; le passage à une publication réelle nécessite une décision distincte.
+
+
+## Prix bookmaker réellement disponibles
+
+L'adaptateur The Odds API sait normaliser les marchés fournisseur `h2h` (1X2), `totals` (totaux), `spreads` (handicaps), `btts` et `team_totals`. Le workflow conserve par défaut `h2h,totals` pour limiter la consommation du quota ; les autres marchés doivent être explicitement activés via `UB200_ODDS_MARKETS` et restent soumis au plan du fournisseur.
+
+Les doubles chances et combinaisons ne disposent pas d'un prix bookmaker direct dans le mapping actuel : elles peuvent rester des probabilités modèle uniquement. Aucun prix synthétique ne doit être présenté comme une cote réelle. Corners, cartons, mi-temps et props joueurs restent hors du catalogue de pronostics activables.
