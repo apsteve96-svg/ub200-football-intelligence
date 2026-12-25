@@ -16,6 +16,12 @@ on:
       - 'src/ub200_intelligence/settlement.py'
       - 'src/ub200_intelligence/publishing/**'
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Run ingestion and analysis without publishing to Telegram or social channels"
+        type: boolean
+        required: true
+        default: true
   schedule:
     - cron: "47 */6 * * *"
 
@@ -47,6 +53,7 @@ jobs:
       UB200_COMPETITIONS: "PL,ELC,BL1,SA,PD,FL1,DED,PPL,BSA,CL,WC,EC"
       UB200_ENABLE_ODDS_COLLECTION: ${{ vars.UB200_ENABLE_ODDS_COLLECTION || 'true' }}
       UB200_ODDS_MARKETS: ${{ vars.UB200_ODDS_MARKETS || 'h2h,totals' }}
+      UB200_DISABLE_PUBLICATION: ${{ inputs.dry_run && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
