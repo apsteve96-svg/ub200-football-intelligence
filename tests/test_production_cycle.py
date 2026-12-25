@@ -20,3 +20,59 @@ def test_publication_can_be_explicitly_reenabled(monkeypatch):
     for value in ("0", "false", "no", "off", ""):
         monkeypatch.setenv("UB200_DISABLE_PUBLICATION", value)
         assert publication_is_disabled() is False
+
+
+def test_failed_telegram_publication_is_not_replayed_to_another_network(
+    monkeypatch, tmp_path
+):
+    import json
+    from types import SimpleNamespace
+    import production_cycle
+
+    monkeypatch.delenv("UB200_DISABLE_PUBLICATION", raising=False)
+    config_dir = tmp_path / "config"
+    config_dir.mkdir()
+    (config_dir / "ub200.json").write_text(
+        json.dumps({
+            "publishing": {"enabled": True, "max_posts_per_day": 1},
+            "telegram": {"channel_id": "@ub200_test"},
+        }),
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+
+    class Store:
+        def __init__(self):
+            self.finished = None
+
+        def begin_publication(self, *args):
+            return True
+
+        def finish_publication(self, *args, **kwargs):
+            self.finished = kwargs
+
+    store = Store()
+
+    class Publisher:
+        def publish(self, channel_id, message):
+            return SimpleNamespace(status="failed", error="Telegram unavailable")
+
+    monkeypatch.setattr(production_cycle, "TelegramPublisher", Publisher)
+    selection = SimpleNamespace(
+        expected_value=0.05,
+        probability=0.65,
+        market="BTTS",
+        selection="Oui",
+        fair_odds=1.54,
+        offered_odds=1.70,
+    )
+
+    production_cycle.publish_daily_selection(
+        store, "2026-12-26", [("match-1", selection)], {"match-1": "Home - Away"}
+    )
+
+    assert store.finished == {
+        "status": "failed",
+        "message_id": None,
+        "error": "Telegram unavailable",
+    }
