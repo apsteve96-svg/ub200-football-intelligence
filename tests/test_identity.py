@@ -17,3 +17,12 @@ def test_duplicate_team_ids_are_flagged_not_auto_merged():
 
 def test_unique_exact_identity_resolves():
     assert resolve_exact_team_id("Arsenal FC", [("fd:57", "Arsenal FC")]) == "fd:57"
+
+
+
+def test_same_name_across_provider_namespaces_is_a_cross_source_alias():
+    teams = [
+        ("fd:64", "Liverpool FC"),
+        ("public-team:liverpool-fc", "Liverpool FC"),
+    ]
+    assert audit_team_identities(teams) == ()
