@@ -155,7 +155,38 @@ def weighted_backtest_summary(reports: Iterable[BacktestReport]) -> dict[str, ob
                 if weight else None
             )
         summary[market] = values
-    return {"evaluated": total, "markets": summary}
+    calibration_markets = {}
+    calibration_names = (
+        "over_2_5", "under_2_5", "btts_yes",
+        "home_win_by_2_plus", "away_win_by_2_plus",
+    )
+    calibration_fields = (
+        "raw_brier", "raw_log_loss", "raw_ece",
+        "calibrated_brier", "calibrated_log_loss", "temperature_scaled_ece",
+    )
+    for market_name in calibration_names:
+        market_summary = {}
+        for field in calibration_fields:
+            available = [
+                (
+                    float(report.binary_market_calibration[market_name][field]),
+                    report.evaluated,
+                )
+                for report in rows
+                if market_name in report.binary_market_calibration
+                and report.binary_market_calibration[market_name].get(field) is not None
+            ]
+            weight = sum(count for _, count in available)
+            market_summary[field] = (
+                sum(value * count for value, count in available) / weight
+                if weight else None
+            )
+        calibration_markets[market_name] = market_summary
+    return {
+        "evaluated": total,
+        "markets": summary,
+        "binary_calibration": calibration_markets,
+    }
 
 
 def rolling_backtest(
