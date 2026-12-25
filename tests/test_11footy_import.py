@@ -202,3 +202,53 @@ def test_indexed_fixture_matching_respects_kickoff_precision():
         index, "fd:arsenal", "fd:chelsea",
         datetime(2026, 11, 1, 0, tzinfo=timezone.utc), "minute",
     ) is None
+
+
+
+def test_11footy_report_validator_rejects_zero_paired_xg_coverage(tmp_path):
+    import json
+    import importlib.util
+
+    validator_path = Path(__file__).parents[1] / "scripts" / "validate_11footy_backtest.py"
+    spec = importlib.util.spec_from_file_location("validate_11footy_backtest", validator_path)
+    validator = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(validator)
+
+    for competition in ("PL", "PD", "SA", "BL1", "FL1"):
+        (tmp_path / f"import-{competition}.json").write_text(json.dumps({
+            "source": "11footy",
+            "counts": {"advanced_matches_imported": 100},
+            "field_coverage": {"home_xg": 50, "away_xg": 50},
+        }), encoding="utf-8")
+    report = tmp_path / "backtest.json"
+    report.write_text(json.dumps({
+        "reports": [{"advanced_coverage_predictions": 0}]
+    }), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="no evaluated prediction"):
+        validator.validate_reports(tmp_path, report)
+
+
+def test_11footy_report_validator_accepts_real_paired_xg_coverage(tmp_path):
+    import json
+    import importlib.util
+
+    validator_path = Path(__file__).parents[1] / "scripts" / "validate_11footy_backtest.py"
+    spec = importlib.util.spec_from_file_location("validate_11footy_backtest", validator_path)
+    validator = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(validator)
+
+    for competition in ("PL", "PD", "SA", "BL1", "FL1"):
+        (tmp_path / f"import-{competition}.json").write_text(json.dumps({
+            "source": "11footy",
+            "counts": {"advanced_matches_imported": 100},
+            "field_coverage": {"home_xg": 50, "away_xg": 50},
+        }), encoding="utf-8")
+    report = tmp_path / "backtest.json"
+    report.write_text(json.dumps({
+        "reports": [{"advanced_coverage_predictions": 17}]
+    }), encoding="utf-8")
+
+    result = validator.validate_reports(tmp_path, report)
+    assert result["predictions_with_paired_xg_history"] == 17
+    assert result["advanced_matches_imported"] == 500
