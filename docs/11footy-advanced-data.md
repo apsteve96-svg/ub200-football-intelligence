@@ -94,3 +94,28 @@ remain uncalibrated and are not silently altered. If fewer than 100 eligible pri
 predictions exist, the temperature stays at 1.0 and raw probabilities pass through.
 The rolling-origin backtest compares raw and prequentially calibrated 1X2 forecasts.
 
+## Verified chronological calibration report
+
+Final integrated verification: GitHub Actions run
+[51789682722](https://github.com/apsteve96-svg/ub200-football-intelligence/actions/runs/51789682722),
+completed successfully on 25 December 2026.
+
+Across 4,927 evaluated fixtures (826 abstentions), the prequential calibration challenger
+produced the following weighted metrics:
+
+| Metric | Raw 1X2 | Calibrated 1X2 |
+|---|---:|---:|
+| Log Loss | 1.01974 | 1.00869 |
+| Multiclass Brier | 0.61073 | 0.60252 |
+| Top-label ECE | 7.65% | 3.26% |
+
+The calibrated challenger improved Log Loss, Brier and ECE in each of the five
+competitions in this run. Temperature was fitted on prior forecasts only, after at least
+100 eligible outcomes, using a rolling window of at most 250 predictions. Mean fitted
+temperature was approximately 0.706.
+
+This is evidence of better historical 1X2 probability calibration on this dataset, not a
+guarantee of future performance or betting profit. The same historical archive was used
+for the raw and calibrated comparison; a separate later live holdout should continue to
+be monitored. No ROI is inferred without timestamped pre-kickoff odds.
+
