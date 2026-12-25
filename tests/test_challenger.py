@@ -236,3 +236,38 @@ def test_rolling_predictions_are_invariant_to_same_kickoff_sibling_result():
         if (row.match.kickoff, row.match.home_team_id, row.match.away_team_id) == key
     )
     assert baseline_prediction == sibling_prediction
+
+def test_single_fit_ignores_same_kickoff_sibling_outcome():
+    rows = _rows()
+    target = rows[120]
+    sibling = AdvancedMatch(
+        kickoff=target.kickoff,
+        home_team_id=target.away_team_id,
+        away_team_id=target.home_team_id,
+        home_goals=12,
+        away_goals=0,
+        competition_id="league-a",
+        home_xg=12.0,
+        away_xg=0.0,
+        home_shots=40,
+        away_shots=0,
+        home_shots_on_target=30,
+        away_shots_on_target=0,
+        home_big_chances=12,
+        away_big_chances=0,
+        home_corners=25,
+        away_corners=0,
+    )
+    cutoff = target.kickoff + timedelta(seconds=1)
+    baseline = fit_multifactor_challenger(
+        rows, home_team_id=target.home_team_id,
+        away_team_id=target.away_team_id, before=cutoff,
+        competition_id="league-a",
+    )
+    with_sibling = fit_multifactor_challenger(
+        rows + [sibling], home_team_id=target.home_team_id,
+        away_team_id=target.away_team_id, before=cutoff,
+        competition_id="league-a",
+    )
+    assert baseline is not None
+    assert baseline == with_sibling
