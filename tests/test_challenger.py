@@ -73,6 +73,32 @@ def test_challenger_excludes_other_competitions_and_future_rows():
     assert baseline == mixed
 
 
+def test_challenger_accepts_isolated_11footy_competition_namespace():
+    rows = _rows()
+    namespaced = [
+        AdvancedMatch(
+            kickoff=row.kickoff, home_team_id=row.home_team_id,
+            away_team_id=row.away_team_id, home_goals=row.home_goals,
+            away_goals=row.away_goals, competition_id="11footy:league-a",
+            home_xg=row.home_xg, away_xg=row.away_xg,
+            home_shots=row.home_shots, away_shots=row.away_shots,
+            home_shots_on_target=row.home_shots_on_target,
+            away_shots_on_target=row.away_shots_on_target,
+            home_big_chances=row.home_big_chances,
+            away_big_chances=row.away_big_chances,
+            home_corners=row.home_corners, away_corners=row.away_corners,
+        )
+        for row in rows
+    ]
+    cutoff = rows[-1].kickoff + timedelta(days=1)
+    result = fit_multifactor_challenger(
+        namespaced, home_team_id="team-0", away_team_id="team-1",
+        before=cutoff, competition_id="league-a",
+    )
+    assert result is not None
+    assert result.training_rows >= 30
+
+
 def test_challenger_abstains_when_advanced_features_are_missing():
     rows = _rows()
     incomplete = [
