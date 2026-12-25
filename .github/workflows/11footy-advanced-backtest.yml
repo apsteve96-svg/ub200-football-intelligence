@@ -7,6 +7,7 @@ on:
     paths:
       - ".github/workflows/11footy-advanced-backtest.yml"
       - "scripts/backtest_challenger.py"
+      - "scripts/import_11footy_advanced.py"
       - "scripts/validate_11footy_backtest.py"
       - "src/ub200_intelligence/challenger.py"
       - "src/ub200_intelligence/challenger_backtest.py"
