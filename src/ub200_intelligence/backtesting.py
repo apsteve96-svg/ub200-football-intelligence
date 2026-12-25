@@ -301,9 +301,9 @@ def rolling_backtest(
             home_team_id=target.home_team_id,
             away_team_id=target.away_team_id,
             kickoff=target.kickoff,
-            status="finished",
-            home_score=target.home_goals,
-            away_score=target.away_goals,
+            # Simulate the information available before kickoff. The actual
+            # result remains in the target row and is used only for scoring.
+            status="scheduled",
         )
         home_advanced_profile = recent_team_profile(
             fixture_advanced_rows, team_id=fixture.home_team_id, before=fixture.kickoff,
