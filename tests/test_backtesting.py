@@ -96,3 +96,7 @@ def test_rolling_backtest_reports_direct_advanced_vs_base_model_comparison():
     assert report.advanced_brier_improvement is not None
     assert report.advanced_coverage_predictions > 0
     assert report.advanced_coverage_rate is not None
+    assert 0 <= report.advanced_coverage_predictions <= report.evaluated
+    assert 0.0 <= report.advanced_coverage_rate <= 1.0
+    assert report.expected_calibration_error_1x2 is not None
+    assert 0.0 <= report.expected_calibration_error_1x2 <= 1.0
