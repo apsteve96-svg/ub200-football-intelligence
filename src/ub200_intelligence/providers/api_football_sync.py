@@ -343,7 +343,7 @@ def sync_competition(
     # Enrich the teams from the first four upcoming fixtures (max eight teams
     # per league/day), keeping the free-tier request budget predictable.
     local_fixtures = store.upcoming_fixtures(
-        competition, after=datetime.now(timezone.utc), limit=4
+        competition, after=datetime(today.year, today.month, today.day, tzinfo=timezone.utc), limit=4
     )
     local_by_name = {_norm(name): team_id for team_id, name in local_teams.items()}
     teams_to_enrich: dict[int, tuple[str, str]] = {}
