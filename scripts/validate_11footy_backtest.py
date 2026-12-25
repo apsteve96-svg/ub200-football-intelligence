@@ -47,6 +47,7 @@ def validate_reports(
         "advanced_matches_imported": total_imported,
         "xg_field_values_imported": total_xg_values,
         "baseline_predictions_with_paired_xg_history": baseline_covered,
+        "predictions_with_paired_xg_history": baseline_covered,
     }
     if challenger_path is not None:
         challenger = json.loads(Path(challenger_path).read_text(encoding="utf-8"))
