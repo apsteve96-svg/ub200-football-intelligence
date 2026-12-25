@@ -1,4 +1,4 @@
-"""Fail an 11footy run when imported xG never reaches the model's coverage gate."""
+"""Fail an 11footy run when imported xG or challenger evaluation has no coverage."""
 from __future__ import annotations
 
 import argparse
@@ -6,7 +6,11 @@ import json
 from pathlib import Path
 
 
-def validate_reports(import_dir: str | Path, backtest_path: str | Path) -> dict[str, int]:
+def validate_reports(
+    import_dir: str | Path,
+    backtest_path: str | Path,
+    challenger_path: str | Path,
+) -> dict[str, int]:
     import_root = Path(import_dir)
     total_imported = 0
     total_xg_values = 0
@@ -20,27 +24,45 @@ def validate_reports(import_dir: str | Path, backtest_path: str | Path) -> dict[
         imported = int(counts.get("advanced_matches_imported", 0))
         home_xg = int(coverage.get("home_xg", 0))
         away_xg = int(coverage.get("away_xg", 0))
-        xg_values = home_xg + away_xg
         if imported <= 0 or home_xg <= 0 or away_xg <= 0:
             raise ValueError(
                 f"{competition}: incomplete paired match-level xG coverage "
                 f"(home={home_xg}, away={away_xg})"
             )
         total_imported += imported
-        total_xg_values += xg_values
+        total_xg_values += home_xg + away_xg
 
-    report = json.loads(Path(backtest_path).read_text(encoding="utf-8"))
-    rows = report.get("reports") or []
-    covered = sum(int(row.get("advanced_coverage_predictions", 0)) for row in rows)
-    if not rows or covered <= 0:
+    baseline = json.loads(Path(backtest_path).read_text(encoding="utf-8"))
+    baseline_rows = baseline.get("reports") or []
+    baseline_covered = sum(
+        int(row.get("advanced_coverage_predictions", 0)) for row in baseline_rows
+    )
+    if not baseline_rows or baseline_covered <= 0:
         raise ValueError(
             "11footy import completed, but no evaluated prediction met the "
             "paired-xG history gate (at least five prior matches for both teams)"
         )
+
+    challenger = json.loads(Path(challenger_path).read_text(encoding="utf-8"))
+    challenger_rows = challenger.get("reports") or []
+    predictions = int(challenger.get("total_challenger_predictions", 0))
+    compared = int(challenger.get("total_compared_fixtures", 0))
+    if not challenger_rows or predictions <= 0 or compared <= 0:
+        raise ValueError(
+            "Challenger backtest produced no paired real-data comparisons; "
+            "do not treat archive import as model evaluation"
+        )
+    summary = challenger.get("weighted_summary") or {}
+    for metric in ("mae", "rmse", "poisson_nll"):
+        if summary.get(f"baseline_{metric}") is None or summary.get(f"challenger_{metric}") is None:
+            raise ValueError(f"Challenger report is missing weighted {metric} metrics")
+
     return {
         "advanced_matches_imported": total_imported,
         "xg_field_values_imported": total_xg_values,
-        "predictions_with_paired_xg_history": covered,
+        "baseline_predictions_with_paired_xg_history": baseline_covered,
+        "challenger_predictions": predictions,
+        "challenger_compared_fixtures": compared,
     }
 
 
@@ -48,9 +70,13 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--import-dir", default="reports")
     parser.add_argument("--backtest", default="reports/11footy-historical-backtest.json")
+    parser.add_argument(
+        "--challenger-backtest",
+        default="reports/11footy-challenger-backtest.json",
+    )
     args = parser.parse_args()
-    result = validate_reports(args.import_dir, args.backtest)
-    print("11FOOTY COVERAGE VALIDATED: " + json.dumps(result, sort_keys=True))
+    result = validate_reports(args.import_dir, args.backtest, args.challenger_backtest)
+    print("11FOOTY CHALLENGER COVERAGE VALIDATED: " + json.dumps(result, sort_keys=True))
     return 0
 
 
