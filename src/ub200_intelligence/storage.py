@@ -853,9 +853,9 @@ class SQLiteStore:
             try:
                 payload = json.loads(row["probabilities_json"] or "{}")
                 probabilities = (
-                    float(payload.get("raw_home_win", payload["home_win"])),
-                    float(payload.get("raw_draw", payload["draw"])),
-                    float(payload.get("raw_away_win", payload["away_win"])),
+                    float(payload["raw_home_win"] if "raw_home_win" in payload else payload["home_win"]),
+                    float(payload["raw_draw"] if "raw_draw" in payload else payload["draw"]),
+                    float(payload["raw_away_win"] if "raw_away_win" in payload else payload["away_win"]),
                 )
             except (TypeError, ValueError, KeyError, json.JSONDecodeError):
                 continue
