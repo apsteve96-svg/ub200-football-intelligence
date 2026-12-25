@@ -26,7 +26,7 @@ def _source_db(path, *, license_name="CC BY-NC 4.0", kickoff_precision="minute",
     CREATE TABLE teams (team_id INTEGER PRIMARY KEY, name TEXT);
     CREATE TABLE matches (
       match_id INTEGER PRIMARY KEY, competition_code TEXT, kickoff_utc TEXT,
-      status TEXT, home_team_id INTEGER, away_team_id INTEGER,
+      kickoff_precision TEXT, status TEXT, home_team_id INTEGER, away_team_id INTEGER,
       home_goals INTEGER, away_goals INTEGER
     );
     CREATE TABLE match_team_statistics (
@@ -47,8 +47,8 @@ def _source_db(path, *, license_name="CC BY-NC 4.0", kickoff_precision="minute",
     )
     con.executemany("INSERT INTO teams VALUES (?,?)", [(1, "Arsenal"), (2, "Chelsea")])
     con.execute(
-        "INSERT INTO matches VALUES (?,?,?,?,?,?,?,?)",
-        (101, "PL", "2026-11-01T15:00:00Z", "played", 1, 2, 2, 1),
+        "INSERT INTO matches VALUES (?,?,?,?,?,?,?,?,?)",
+        (101, "PL", kickoff, kickoff_precision, "played", 1, 2, 2, 1),
     )
     con.executemany(
         "INSERT INTO match_team_statistics VALUES (?,?,?,?,?,?,?,?,?)",
