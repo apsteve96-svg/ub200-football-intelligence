@@ -1,8 +1,9 @@
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from ub200_intelligence.backtesting import rolling_backtest
+from ub200_intelligence.backtesting import rolling_backtest, weighted_backtest_summary
 from ub200_intelligence.features import HistoricalMatch
 
 
@@ -143,3 +144,24 @@ def test_temperature_scaling_preserves_probability_simplex_and_calibrates_overco
     assert temperature > 1.0
     assert sum(scaled) == pytest.approx(1.0)
     assert max(scaled) < 0.8
+
+
+
+def test_weighted_backtest_summary_weights_each_league_by_evaluated_matches():
+    first = rolling_backtest(
+        _history(80), competition_id="league-a", min_training_matches=30
+    )
+    second = replace(
+        first,
+        competition_id="league-b",
+        evaluated=first.evaluated * 3,
+        brier_over_25=first.brier_over_25 + 0.12,
+        log_loss_over_25=first.log_loss_over_25 + 0.24,
+    )
+    summary = weighted_backtest_summary([first, second])
+    over = summary["markets"]["over_2_5"]
+    assert summary["evaluated"] == first.evaluated * 4
+    assert over["model_brier"] == pytest.approx(first.brier_over_25 + 0.09)
+    assert over["model_log_loss"] == pytest.approx(first.log_loss_over_25 + 0.18)
+    assert over["brier_improvement"] is not None
+    assert over["log_loss_improvement"] is not None
