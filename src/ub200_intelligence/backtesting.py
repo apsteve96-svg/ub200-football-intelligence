@@ -68,15 +68,34 @@ def rolling_backtest(
         min_history=min_history, min_venue_history=min_venue_history
     )
     train: list[HistoricalMatch] = []
-    advanced_rows = tuple(advanced_matches)
+    advanced_rows = sorted(advanced_matches, key=lambda item: item.kickoff)
+    advanced_cursor = 0
+    advanced_recent_by_team: dict[str, list[AdvancedMatch]] = {}
     cursor = 0
     for target in rows:
         while cursor < len(rows) and rows[cursor].kickoff < target.kickoff:
             train.append(rows[cursor])
             cursor += 1
+        while (
+            advanced_cursor < len(advanced_rows)
+            and advanced_rows[advanced_cursor].kickoff < target.kickoff
+        ):
+            advanced_match = advanced_rows[advanced_cursor]
+            for team_id in (advanced_match.home_team_id, advanced_match.away_team_id):
+                team_rows = advanced_recent_by_team.setdefault(team_id, [])
+                team_rows.append(advanced_match)
+                if len(team_rows) > 10:
+                    del team_rows[:-10]
+            advanced_cursor += 1
         if len(train) < min_training_matches:
             abstained += 1
             continue
+        advanced_for_fixture = {
+            id(item): item
+            for team_id in (target.home_team_id, target.away_team_id)
+            for item in advanced_recent_by_team.get(team_id, [])
+        }
+        fixture_advanced_rows = list(advanced_for_fixture.values())
         league_home = sum(m.home_goals for m in train) / len(train)
         league_away = sum(m.away_goals for m in train) / len(train)
         fixture = Match(
@@ -90,11 +109,11 @@ def rolling_backtest(
             away_score=target.away_goals,
         )
         home_advanced_profile = recent_team_profile(
-            advanced_rows, team_id=fixture.home_team_id, before=fixture.kickoff,
+            fixture_advanced_rows, team_id=fixture.home_team_id, before=fixture.kickoff,
             limit=10,
         )
         away_advanced_profile = recent_team_profile(
-            advanced_rows, team_id=fixture.away_team_id, before=fixture.kickoff,
+            fixture_advanced_rows, team_id=fixture.away_team_id, before=fixture.kickoff,
             limit=10,
         )
         if home_advanced_profile.xg_coverage >= 5 and away_advanced_profile.xg_coverage >= 5:
@@ -108,7 +127,7 @@ def rolling_backtest(
             fixture, train,
             league_home_goals=league_home,
             league_away_goals=league_away,
-            advanced_matches=list(advanced_rows),
+            advanced_matches=fixture_advanced_rows,
         )
         if (
             not base_result.ready or base_result.probabilities is None
