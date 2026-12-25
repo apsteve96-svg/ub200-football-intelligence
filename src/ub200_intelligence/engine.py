@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
+from datetime import timedelta
+from math import isfinite
 
 from .advanced_features import AdvancedMatch, recent_team_profile
 from .domain import Match
@@ -22,6 +24,8 @@ class AnalysisResult:
     expected_goals_home: float | None = None
     expected_goals_away: float | None = None
     probabilities: MatchProbabilities | None = None
+    market_ready: dict[str, bool] | None = None
+    market_reasons: dict[str, tuple[str, ...]] | None = None
 
 
 class FootballAnalysisEngine:
@@ -29,7 +33,10 @@ class FootballAnalysisEngine:
 
     def __init__(self, *, min_history: int = 10, min_venue_history: int = 5,
                  half_life_days: float = 180.0, shrinkage_matches: float = 5.0,
-                 rho: float = -0.06, external_stats_weight: float = 0.25):
+                 rho: float = -0.06, external_stats_weight: float = 0.25,
+                 max_history_age_days: int = 365,
+                 min_market_calibration_matches: int = 200,
+                 max_market_ece: float = 0.08):
         if min_history < 1 or min_venue_history < 1:
             raise ValueError("history thresholds must be positive")
         self.min_history = min_history
@@ -38,6 +45,13 @@ class FootballAnalysisEngine:
         if not 0.0 <= external_stats_weight <= 0.5:
             raise ValueError("external_stats_weight must be between 0 and 0.5")
         self.external_stats_weight = external_stats_weight
+        if max_history_age_days < 1 or min_market_calibration_matches < 1:
+            raise ValueError("abstention thresholds must be positive")
+        if not 0.0 < max_market_ece < 1.0:
+            raise ValueError("max_market_ece must be between zero and one")
+        self.max_history_age_days = max_history_age_days
+        self.min_market_calibration_matches = min_market_calibration_matches
+        self.max_market_ece = max_market_ece
         self.shrinkage_matches = shrinkage_matches
         self.expected_goals = ExpectedGoalsModel()
         self.poisson = DixonColesModel(rho=rho)
@@ -51,7 +65,39 @@ class FootballAnalysisEngine:
         league_away_goals: float,
         external_team_stats: dict[str, dict[str, float | None]] | None = None,
         advanced_matches: list[AdvancedMatch] | None = None,
+        calibration_evidence: dict[str, dict[str, float | int]] | None = None,
     ) -> AnalysisResult:
+        reasons = []
+        if fixture.status.lower() not in {"scheduled", "not_started", "timed"}:
+            reasons.append("statut_match_non_pronostiquable")
+        if fixture.home_score is not None or fixture.away_score is not None:
+            reasons.append("score_deja_renseigne")
+        if (
+            not isfinite(league_home_goals) or not isfinite(league_away_goals)
+            or not 0.2 <= league_home_goals <= 4.0
+            or not 0.2 <= league_away_goals <= 4.0
+        ):
+            reasons.append("moyennes_championnat_absentes_ou_aberrantes")
+        seen = set()
+        duplicate = False
+        for row in history:
+            identity = (
+                row.kickoff.astimezone().isoformat(),
+                row.home_team_id, row.away_team_id,
+                row.home_goals, row.away_goals, row.competition_id,
+            )
+            if identity in seen:
+                duplicate = True
+                break
+            seen.add(identity)
+        if duplicate:
+            reasons.append("doublon_dans_historique")
+        if reasons:
+            return AnalysisResult(
+                match_id=fixture.match_id, ready=False, reasons=tuple(reasons),
+                home_history=0, away_history=0, home_venue_history=0,
+                away_venue_history=0,
+            )
         common = dict(
             before=fixture.kickoff,
             half_life_days=self.half_life_days,
@@ -93,7 +139,6 @@ class FootballAnalysisEngine:
             away_venue, external_team_stats.get(fixture.away_team_id), "away"
         )
 
-        reasons = []
         if home_all.matches < self.min_history:
             reasons.append("historique_global_domicile_insuffisant")
         if away_all.matches < self.min_history:
@@ -102,6 +147,20 @@ class FootballAnalysisEngine:
             reasons.append("historique_domicile_insuffisant")
         if away_venue.matches < self.min_venue_history:
             reasons.append("historique_exterieur_insuffisant")
+        cutoff = fixture.kickoff.astimezone()
+        for team_id, label in (
+            (fixture.home_team_id, "domicile"),
+            (fixture.away_team_id, "exterieur"),
+        ):
+            team_rows = [
+                row for row in history
+                if team_id in (row.home_team_id, row.away_team_id)
+                and row.kickoff < cutoff
+            ]
+            if not team_rows or (
+                cutoff - max(row.kickoff for row in team_rows)
+            ) > timedelta(days=self.max_history_age_days):
+                reasons.append(f"historique_trop_ancien_{label}")
         if reasons:
             return AnalysisResult(
                 match_id=fixture.match_id,
@@ -149,7 +208,60 @@ class FootballAnalysisEngine:
                 away=(1.0 - xg_weight) * rates.away
                 + xg_weight * (sum(away_xg_signal) / len(away_xg_signal)),
             )
-        probabilities = self.poisson.predict(rates.home, rates.away)
+        try:
+            probabilities = self.poisson.predict(rates.home, rates.away)
+        except (ValueError, ArithmeticError, OverflowError):
+            return AnalysisResult(
+                match_id=fixture.match_id, ready=False,
+                reasons=("probabilites_invalides_ou_modele_numeriquement_instable",),
+                home_history=home_all.matches, away_history=away_all.matches,
+                home_venue_history=home_venue.matches,
+                away_venue_history=away_venue.matches,
+            )
+
+        # Calibration is a separate publication gate for each market family.
+        # A model probability is not a publishable pick until a recent,
+        # chronological out-of-sample calibration report supports that market.
+        evidence = calibration_evidence or {}
+        market_keys = {
+            "1X2": "1X2",
+            "BTTS": "BTTS",
+            "total_goals": "total_goals",
+            "asian_handicap": "asian_handicap",
+        }
+        market_ready: dict[str, bool] = {}
+        market_reasons: dict[str, tuple[str, ...]] = {}
+        for market, key in market_keys.items():
+            item = evidence.get(key)
+            failures = []
+            if not isinstance(item, dict):
+                failures.append("calibration_hors_echantillon_absente")
+            else:
+                try:
+                    sample = int(item["sample_size"])
+                    ece = float(item["ece"])
+                    raw_ece = float(item["raw_ece"])
+                    brier = float(item["brier"])
+                    raw_brier = float(item["raw_brier"])
+                    log_loss = float(item["log_loss"])
+                    raw_log_loss = float(item["raw_log_loss"])
+                    values = (ece, raw_ece, brier, raw_brier, log_loss, raw_log_loss)
+                    if not all(isfinite(value) and value >= 0 for value in values):
+                        failures.append("metriques_calibration_invalides")
+                    if sample < self.min_market_calibration_matches:
+                        failures.append("echantillon_calibration_insuffisant")
+                    if ece > self.max_market_ece:
+                        failures.append("ece_superieur_au_seuil")
+                    if ece > raw_ece + 0.01:
+                        failures.append("recalibration_degrade_ece")
+                    if brier > raw_brier + 0.01:
+                        failures.append("recalibration_degrade_brier")
+                    if log_loss > raw_log_loss + 0.01:
+                        failures.append("recalibration_degrade_log_loss")
+                except (KeyError, TypeError, ValueError, OverflowError):
+                    failures.append("rapport_calibration_incomplet")
+            market_ready[market] = not failures
+            market_reasons[market] = tuple(failures)
         return AnalysisResult(
             match_id=fixture.match_id,
             ready=True,
@@ -161,4 +273,6 @@ class FootballAnalysisEngine:
             expected_goals_home=rates.home,
             expected_goals_away=rates.away,
             probabilities=probabilities,
+            market_ready=market_ready,
+            market_reasons=market_reasons,
         )
