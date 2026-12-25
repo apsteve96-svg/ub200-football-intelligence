@@ -95,6 +95,22 @@ remain uncalibrated and must not be interpreted as empirically calibrated probab
 If a competition has fewer than 100 eligible prior predictions, its temperature stays at
 1.0 and raw probabilities pass through.
 
+## Additional market backtest metrics
+
+The rolling-origin backtest now reports binary Brier score and log loss for these
+score-matrix markets, using the exact same fixture cohort as the 1X2 evaluation:
+
+- Over 2.5 total goals (and its complementary Under 2.5 outcome).
+- BTTS Yes.
+- Home -1.5 Asian handicap (home win by at least two goals).
+- Away -1.5 Asian handicap (away win by at least two goals).
+
+These are forecast-quality diagnostics, not ROI or settlement simulations. The -1.5
+handicap lines avoid push and quarter-line settlement ambiguity. Integer and quarter
+handicaps are not included. The current backtest does not yet calibrate these binary
+markets; no calibration should be enabled until a separate chronological comparison
+shows a repeatable improvement against the raw score-matrix probabilities.
+
 ## Verified chronological calibration report
 
 Final integrated verification: GitHub Actions run
