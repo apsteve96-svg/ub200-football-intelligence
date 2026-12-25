@@ -1,6 +1,8 @@
 import pytest
 
-from ub200_intelligence.markets import derive_markets, model_shortlist, screen_value
+from ub200_intelligence.markets import (
+    derive_markets, enforce_market_readiness, model_shortlist, screen_value,
+)
 
 
 def test_market_probabilities_sum_and_cover_multiple_families():
@@ -80,3 +82,15 @@ def test_derive_markets_rejects_invalid_calibrated_1x2():
         derive_markets([[0.25, 0.25], [0.25, 0.25]],
                        one_x_two_probabilities=(0.6, 0.3, 0.2))
 
+
+
+def test_market_readiness_filter_refuses_unvalidated_families():
+    rows = derive_markets([[0.10, 0.10, 0.05], [0.10, 0.20, 0.10], [0.05, 0.10, 0.20]])
+    assert enforce_market_readiness(rows, None) == []
+    permitted = enforce_market_readiness(
+        rows,
+        {"1X2": True, "BTTS": False, "total_goals": True, "asian_handicap": False},
+    )
+    assert permitted
+    assert all(item.market in {"1X2", "double_chance", "total_goals"} for item in permitted)
+    assert not any(item.market in {"BTTS", "asian_handicap", "combo"} for item in permitted)
