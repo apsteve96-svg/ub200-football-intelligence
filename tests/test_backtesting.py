@@ -204,3 +204,51 @@ def test_1x2_calibration_reports_classwise_reliability_bins():
                 for item in bins
             )
     assert report.temperature_applied_predictions > 0
+
+
+def test_binary_market_calibration_covers_totals_btts_and_handicaps():
+    report = rolling_backtest(
+        _history(190), competition_id="league-a", min_training_matches=30
+    )
+    expected_markets = {
+        "over_2_5", "under_2_5", "btts_yes",
+        "home_win_by_2_plus", "away_win_by_2_plus",
+    }
+    assert set(report.binary_market_calibration) == expected_markets
+    for market, metrics in report.binary_market_calibration.items():
+        assert 0.0 <= metrics["raw_ece"] <= 1.0
+        assert 0.0 <= metrics["temperature_scaled_ece"] <= 1.0
+        assert metrics["raw_brier"] >= 0
+        assert metrics["raw_log_loss"] >= 0
+        assert metrics["calibrated_brier"] >= 0
+        assert metrics["calibrated_log_loss"] >= 0
+        assert metrics["temperature_applied_predictions"] > 0
+        for mode in ("raw", "temperature_scaled"):
+            bins = metrics[mode]
+            assert sum(item["count"] for item in bins) == report.evaluated
+            assert all(
+                0.0 <= item["mean_predicted_probability"] <= 1.0
+                and 0.0 <= item["observed_frequency"] <= 1.0
+                for item in bins
+            )
+    over = report.binary_market_calibration["over_2_5"]
+    under = report.binary_market_calibration["under_2_5"]
+    assert under["raw_brier"] == pytest.approx(over["raw_brier"])
+    assert under["raw_log_loss"] == pytest.approx(over["raw_log_loss"])
+    assert under["raw_ece"] == pytest.approx(over["raw_ece"])
+    assert under["calibrated_brier"] == pytest.approx(over["calibrated_brier"])
+    assert under["calibrated_log_loss"] == pytest.approx(over["calibrated_log_loss"])
+
+
+def test_binary_temperature_scaling_is_valid_and_symmetric():
+    from ub200_intelligence.calibration import (
+        binary_temperature_scale,
+        fit_binary_temperature,
+    )
+
+    history = [(0.85, 0) for _ in range(70)] + [(0.85, 1) for _ in range(30)]
+    temperature = fit_binary_temperature(history)
+    assert temperature > 1.0
+    scaled = binary_temperature_scale(0.85, temperature)
+    assert 0.5 < scaled < 0.85
+    assert binary_temperature_scale(0.15, temperature) == pytest.approx(1 - scaled)
