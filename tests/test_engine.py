@@ -14,7 +14,7 @@ def fixture():
 
 def history():
     rows = []
-    for days in range(10, 80, 10):
+    for days in range(10, 130, 10):
         rows.append(HistoricalMatch(KICKOFF - timedelta(days=days), "A", f"C{days}", 2, 1, "PL"))
         rows.append(HistoricalMatch(KICKOFF - timedelta(days=days + 1), f"D{days}", "B", 1, 2, "PL"))
     return rows
