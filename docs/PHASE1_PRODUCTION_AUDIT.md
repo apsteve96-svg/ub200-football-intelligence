@@ -130,3 +130,10 @@ Sur le cohort rolling commun (4 648 rencontres comparées) :
 - le modèle combiné conserve zéro prédiction car l'exigence simultanée de tous les facteurs est trop restrictive.
 
 Le validateur de ce premier run a échoué avant de produire le rapport final : le fichier JSON du challenger était vide malgré les métriques visibles dans les logs. La sortie est maintenant écrite directement par le script dans le fichier attendu, et les logs de progression ne sont plus redirigés dans le JSON. Le workflow corrigé est en cours ; ces résultats provisoires ne sont pas une validation finale ni une autorisation de mise en production.
+
+
+## Amorçage de calibration du modèle courant
+
+Pour éviter d'attendre plusieurs centaines de nouvelles rencontres après le changement de version, le cycle de production reconstruit maintenant les prévisions historiques manquantes avec le moteur goals-only courant. Chaque rencontre cible est prédite avec les seuls résultats strictement antérieurs ; toutes les rencontres ayant le même coup d'envoi sont évaluées avant d'ajouter leurs scores au préfixe d'entraînement. Les prévisions reconstruites portent `prediction_origin=walk_forward_reconstruction` et un horodatage pré-coup d'envoi synthétique clairement documenté.
+
+Ce mécanisme n'importe aucune statistique avancée dans le modèle, n'utilise jamais le score de la rencontre cible pour sa propre prévision et est idempotent : les prévisions déjà valides ne sont pas recalculées. Il permet de construire une cohorte de calibration du modèle courant à partir de l'historique existant. La validation finale doit encore confirmer les métriques et la fraîcheur.
