@@ -102,3 +102,12 @@ Les lignes sont persistées avec des compétitions `openfootball:<code>` et `ope
 ### Validation CI
 
 Sur le commit `99fc6965ab9b7a015d529e92fbf7db98258d72e5`, le workflow GitHub Actions `Python checks` a réussi : compilation des scripts, Ruff et **116 tests passés**. Cela valide les contrats et tests logiciels, pas encore la performance prédictive ni la disponibilité permanente des fournisseurs.
+
+
+### Extension Afrique ajoutée après la première tranche
+
+Un parseur Football.TXT a été ajouté pour `openfootball/world`, avec un manifeste de fichiers africains directs couvrant notamment le Bénin, l'Algérie, l'Angola, le Botswana, le Cameroun, la RDC, l'Égypte, le Gabon, le Ghana, la Guinée-Bissau, la Côte d'Ivoire, le Kenya, le Malawi, la Mauritanie, Maurice, le Maroc, le Niger, le Nigeria (deux niveaux), le Rwanda, le Sénégal, l'Afrique du Sud, la Tanzanie, la Tunisie, l'Ouganda, la Zambie et le Zimbabwe. Les dates sans année explicite utilisent l'année de saison et détectent le passage d'une année à l'autre. Les lignes sans score restent des rencontres programmées.
+
+Le cycle de production lance désormais ce parseur en complément du JSON OpenFootball et d'Open-Matchday. Les fichiers africains sont téléchargés depuis les URL raw du dépôt, sans API sportive.
+
+Validation CI après cette extension : run GitHub Actions `51779281570` réussi, Ruff OK, **117 tests passés**. Cette validation couvre le parsing simulé et les contrats; la disponibilité réelle de chaque fichier distant reste contrôlée à chaque cycle par les compteurs/erreurs de collecte.
