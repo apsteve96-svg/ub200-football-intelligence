@@ -284,7 +284,7 @@ def import_11footy(
         now = datetime.now(timezone.utc).isoformat()
         source_code = source_competition_code or SOURCE_COMPETITION_CODES[competition_code]
         matches = source.execute(
-            """SELECT match_id,competition_code,kickoff_utc,status,
+            """SELECT match_id,competition_code,kickoff_utc,kickoff_precision,status,
                       home_team_id,away_team_id,home_goals,away_goals
                FROM matches
                WHERE competition_code=? AND lower(status)='played'
