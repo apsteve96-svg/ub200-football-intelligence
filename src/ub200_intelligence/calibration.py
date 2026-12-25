@@ -47,3 +47,44 @@ def fit_temperature(history: Iterable[CalibrationRow]) -> float:
             best_loss = loss
             best_temperature = temperature
     return best_temperature
+
+
+BinaryCalibrationRow = tuple[float, int]
+
+
+def binary_temperature_scale(probability: float, temperature: float) -> float:
+    """Temperature-scale a binary probability through its logit."""
+    if not isfinite(temperature) or temperature <= 0:
+        raise ValueError("temperature must be finite and positive")
+    if not isfinite(probability) or not 0.0 <= probability <= 1.0:
+        raise ValueError("probability must be finite and between zero and one")
+    clipped = min(1.0 - 1e-15, max(1e-15, probability))
+    logit = log(clipped / (1.0 - clipped))
+    scaled_logit = logit / temperature
+    if scaled_logit >= 0:
+        return 1.0 / (1.0 + __import__("math").exp(-scaled_logit))
+    exp_value = __import__("math").exp(scaled_logit)
+    return exp_value / (1.0 + exp_value)
+
+
+def fit_binary_temperature(history: Iterable[BinaryCalibrationRow]) -> float:
+    """Fit binary temperature on prior outcomes only; minimum 100, max 250."""
+    rows = list(history)[-250:]
+    if len(rows) < 100:
+        return 1.0
+    candidates = [step / 100.0 for step in range(60, 181, 5)]
+    best_temperature = 1.0
+    best_loss = float("inf")
+    for temperature in candidates:
+        loss = 0.0
+        for probability, actual in rows:
+            scaled = binary_temperature_scale(probability, temperature)
+            selected = scaled if actual else 1.0 - scaled
+            loss -= log(max(1e-15, selected))
+        loss /= len(rows)
+        if (loss, abs(temperature - 1.0)) < (
+            best_loss, abs(best_temperature - 1.0)
+        ):
+            best_loss = loss
+            best_temperature = temperature
+    return best_temperature
