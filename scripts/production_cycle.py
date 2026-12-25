@@ -20,7 +20,8 @@ from ub200_intelligence.engine import FootballAnalysisEngine
 from ub200_intelligence.calibration import fit_temperature, temperature_scale
 from ub200_intelligence.identity import audit_team_identities, normalize_team_name
 from ub200_intelligence.markets import (
-    derive_markets, enforce_market_readiness, model_shortlist, screen_value,
+    calibrate_market_selections, derive_markets, enforce_market_readiness,
+    model_shortlist, screen_value,
 )
 from ub200_intelligence.providers.football_data import (
     FREE_TIER_COMPETITIONS, FootballDataClient, ProviderError, StandingRow,
@@ -430,6 +431,22 @@ def main() -> int:
                 f"température={calibration_by_competition[calibration_competition]:.2f}"
             )
         engine = FootballAnalysisEngine(min_history=10, min_venue_history=5)
+        market_calibration_by_competition = {
+            competition: store.load_market_calibration_evidence(
+                model_version, competition_id=competition, before=now,
+                limit=1500, calibration_training_minimum=100,
+            )
+            for competition in collected_competitions
+        }
+        for calibration_competition, reports in market_calibration_by_competition.items():
+            ready_reports = sum(
+                1 for report in reports.values()
+                if int(report.get("sample_size", 0)) >= engine.min_market_calibration_matches
+            )
+            print(
+                f"CALIBRATION MULTI-MARCHÉS — {calibration_competition}: "
+                f"{ready_reports}/{len(reports)} sélections disposent d'un rapport OOS exploitable."
+            )
         print(
             "FACTEURS PRODUCTION — historique de buts, forme pondérée et avantage du terrain; "
             "xG, statistiques avancées et agrégats externes désactivés tant que leur gain "
@@ -582,10 +599,14 @@ def main() -> int:
                 history = list(combined_history.values())
                 # Advanced statistics remain available for research/backtests,
                 # but no unproven factor is passed into the production predictor.
+                fixture_calibration_evidence = market_calibration_by_competition.get(
+                    competition, {}
+                )
                 result = engine.analyze(
                     fixture, history,
                     league_home_goals=league_home,
                     league_away_goals=league_away,
+                    calibration_evidence=fixture_calibration_evidence,
                 )
                 if not result.ready:
                     abstained += 1
@@ -623,6 +644,9 @@ def main() -> int:
                 market_rows = derive_markets(
                     engine.poisson.score_matrix(result.expected_goals_home, result.expected_goals_away),
                     one_x_two_probabilities=calibrated_probabilities,
+                )
+                market_rows = calibrate_market_selections(
+                    market_rows, fixture_calibration_evidence
                 )
                 market_rows = enforce_market_readiness(
                     market_rows, result.market_ready
