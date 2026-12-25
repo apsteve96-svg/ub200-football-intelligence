@@ -24,10 +24,11 @@ player-event big-chance counts, and goal-event minutes where present. It preserv
 unknown values as missing. Dangerous attacks are not present in the source schema and
 are not fabricated.
 
-The importer's team matching is deliberately conservative: a source team name must map
-to exactly one existing UB200 team ID after the project's exact normalization. Ambiguous
-or unmatched names are reported and skipped. No fuzzy matching or automatic team merges
-are performed.
+The importer's team matching is deliberately conservative: it canonicalizes known generic
+club wrappers (such as FC/CF/SC), common spelling variants, and a small audited alias list,
+then requires exactly one existing UB200 team ID for the resulting key. If two UB200 IDs
+share that key, the importer abstains and reports the ambiguity. No fuzzy similarity matching
+or automatic team merges are performed.
 
 Advanced-only source match rows are stored under competition IDs such as
 `11footy:PL`, so they can enrich pre-match profiles without being counted again in the
