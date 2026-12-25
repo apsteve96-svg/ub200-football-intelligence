@@ -525,6 +525,35 @@ class SQLiteStore:
             except (TypeError, ValueError, json.JSONDecodeError):
                 stats = {}
 
+            # Sportmonks stores statistics as typed rows, not flat canonical
+            # keys. Normalize only recognized labels and explicit home/away locations.
+            typed = stats.get("statistics")
+            if isinstance(typed, list):
+                aliases = {
+                    "expected goals": "xg", "expected goals (xg)": "xg", "xg": "xg",
+                    "shots total": "shots", "total shots": "shots",
+                    "shots on target": "shots_on_target", "shots on goal": "shots_on_target",
+                    "big chances": "big_chances",
+                    "corner kicks": "corners", "corners": "corners",
+                    "fouls": "fouls", "yellow cards": "yellow_cards",
+                    "red cards": "red_cards", "dangerous attacks": "dangerous_attacks",
+                }
+                for item in typed:
+                    if not isinstance(item, dict):
+                        continue
+                    location = str(item.get("location") or "").strip().casefold()
+                    if location not in {"home", "away"}:
+                        continue
+                    type_info = item.get("type")
+                    label = type_info.get("name") if isinstance(type_info, dict) else item.get("name")
+                    canonical = aliases.get(" ".join(str(label or "").casefold().split()))
+                    if not canonical:
+                        continue
+                    data = item.get("data")
+                    value = data.get("value") if isinstance(data, dict) else item.get("value")
+                    if value is not None:
+                        stats.setdefault(f"{location}_{canonical}", value)
+
             def number(*keys: str, cast=float):
                 for key in keys:
                     value = stats.get(key)
