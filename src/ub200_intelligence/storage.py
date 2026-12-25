@@ -904,12 +904,29 @@ class SQLiteStore:
                     else 1 if int(row["home_score"]) == int(row["away_score"])
                     else 2
                 )
+                prior_multiclass = [
+                    (probabilities, outcome)
+                    for probabilities, outcome, _kickoff, _validated
+                    in multiclass_rows[-250:]
+                ]
+                current_1x2_temperature = (
+                    fit_temperature(prior_multiclass)
+                    if len(prior_multiclass) >= calibration_training_minimum
+                    else 1.0
+                )
+                calibrated_1x2 = temperature_scale(
+                    raw_1x2, current_1x2_temperature,
+                )
                 multiclass_rows.append((raw_1x2, actual, kickoff, validated))
                 matrix = model.score_matrix(
                     float(row["expected_home_goals"]),
                     float(row["expected_away_goals"]),
                 )
-                selections = derive_markets(matrix, one_x_two_probabilities=raw_1x2)
+                # Double-chance calibration must see the same already-calibrated
+                # 1X2 inputs that production will derive from for the target fixture.
+                selections = derive_markets(
+                    matrix, one_x_two_probabilities=calibrated_1x2,
+                )
                 for selection in selections:
                     if selection.market == "1X2":
                         continue
