@@ -18,7 +18,7 @@ _METRICS = (
 
 
 def _weighted_summary(reports: list[dict[str, Any]]) -> dict[str, Any]:
-    """Weight each league by paired fixtures; never average league means equally."""
+    """Weight each league/season by paired fixtures; never average means equally."""
     total = sum(int(row["compared_fixtures"]) for row in reports)
     result: dict[str, Any] = {"compared_fixtures": total}
     for metric in _METRICS:
@@ -61,22 +61,39 @@ def main() -> int:
             for team_id in (match.home_team_id, match.away_team_id)
         })
         advanced_history = store.load_advanced_history(team_ids, before=as_of)
-        report = rolling_goal_rate_backtest(
-            history,
-            advanced_history,
-            competition_id=competition,
-            min_training_matches=int(os.getenv("UB200_BACKTEST_MIN_TRAIN", "30")),
-        )
-        reports.append(report.to_dict())
+        # The archive has kickoff timestamps but no trusted season field in the
+        # UB200 match schema. Derive the European season boundary consistently.
+        seasons = sorted({
+            f"{(row.kickoff.year if row.kickoff.month >= 8 else row.kickoff.year - 1)}/"
+            f"{str((row.kickoff.year if row.kickoff.month >= 8 else row.kickoff.year - 1) + 1)[-2:]}"
+            for row in history
+        })
+        for season in seasons:
+            report = rolling_goal_rate_backtest(
+                history,
+                advanced_history,
+                competition_id=competition,
+                min_training_matches=int(os.getenv("UB200_BACKTEST_MIN_TRAIN", "30")),
+                target_season=season,
+            )
+            reports.append(report.to_dict())
 
     total_predictions = sum(int(row["challenger_predictions"]) for row in reports)
     total_compared = sum(int(row["compared_fixtures"]) for row in reports)
     output = {
         "database": str(database),
         "as_of_utc": as_of.isoformat(),
-        "method": "strict_rolling_origin_same_fixture_goal_rate_ablation",
+        "method": "strict_rolling_origin_same_fixture_goal_rate_ablation_by_european_season",
+        "season_convention": "1 August to 31 July; target seasons are evaluated separately while all strictly earlier seasons remain eligible for training.",
         "reports": reports,
+        "by_competition_and_season": reports,
         "weighted_summary": _weighted_summary(reports),
+        "season_summaries": {
+            season: _weighted_summary([
+                row for row in reports if row.get("season") == season
+            ])
+            for season in sorted({str(row["season"]) for row in reports if row.get("season")})
+        },
         "total_challenger_predictions": total_predictions,
         "total_compared_fixtures": total_compared,
         "total_baseline_abstentions": sum(
