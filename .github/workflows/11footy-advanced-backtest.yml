@@ -7,6 +7,11 @@ on:
         description: "11footy CC BY-NC 4.0 release; non-commercial research only"
         required: true
         default: "11footy-2026-11-10"
+      acknowledge_non_commercial_use:
+        description: "I confirm this run is strictly non-commercial research"
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -29,6 +34,12 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -e .
+      - name: Enforce non-commercial licence acknowledgement
+        if: ${{ inputs.acknowledge_non_commercial_use != true }}
+        run: |
+          echo "::error::11footy CC BY-NC 4.0 data is excluded from commercial use."
+          echo "::error::Explicitly acknowledge non-commercial research before downloading."
+          exit 1
       - name: Download licensed 11footy league archives
         env:
           RELEASE_TAG: ${{ inputs.release_tag || '11footy-2026-11-10' }}
