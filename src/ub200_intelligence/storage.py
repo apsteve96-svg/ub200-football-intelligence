@@ -502,8 +502,9 @@ class SQLiteStore:
         ids = list(dict.fromkeys(str(item) for item in team_ids if item))
         if not ids:
             return []
-        # Cross-provider identity bridge: only unique exact normalized names
-        # are eligible. Ambiguous names (e.g. two clubs called United) stay isolated.
+        # Cross-provider identity bridge: only a single exact normalized-name
+        # pair (one requested ID + one alternate ID) is eligible. Any collision
+        # or multiple aliases is deliberately left unresolved.
         from .identity import normalize_team_name
 
         canonical_ids = set(ids)
@@ -512,30 +513,30 @@ class SQLiteStore:
             team_rows = con.execute(
                 "SELECT team_id, team_name FROM teams"
             ).fetchall()
-            by_name: dict[str, set[str]] = {}
-            names_by_id: dict[str, str] = {}
-            for team_row in team_rows:
-                team_id = str(team_row["team_id"])
-                normalized = normalize_team_name(str(team_row["team_name"]))
-                if normalized:
-                    by_name.setdefault(normalized, set()).add(team_id)
-                    names_by_id[team_id] = normalized
-            for requested_id in ids:
-                normalized = names_by_id.get(requested_id)
-                if not normalized:
-                    continue
-                candidates = by_name.get(normalized, set())
-                if len(candidates) != 2 and not (len(candidates) == 1 and requested_id in candidates):
-                    # More than one alternate identity is ambiguous; never guess.
-                    if len(candidates) > 1:
-                        for candidate in candidates:
-                            if candidate != requested_id:
-                                alias_to_canonical.pop(candidate, None)
-                    continue
-                for candidate in candidates:
-                    if candidate != requested_id:
-                        canonical_ids.add(candidate)
-                        alias_to_canonical[candidate] = requested_id
+        by_name: dict[str, set[str]] = {}
+        names_by_id: dict[str, str] = {}
+        for team_row in team_rows:
+            team_id = str(team_row["team_id"])
+            normalized = normalize_team_name(str(team_row["team_name"]))
+            if normalized:
+                by_name.setdefault(normalized, set()).add(team_id)
+                names_by_id[team_id] = normalized
+        requested_by_name: dict[str, list[str]] = {}
+        for requested_id in ids:
+            normalized = names_by_id.get(requested_id)
+            if normalized:
+                requested_by_name.setdefault(normalized, []).append(requested_id)
+        for normalized, requested_matches in requested_by_name.items():
+            candidates = by_name.get(normalized, set())
+            if len(requested_matches) != 1 or len(candidates) != 2:
+                continue
+            requested_id = requested_matches[0]
+            alternates = candidates - {requested_id}
+            if len(alternates) != 1:
+                continue
+            alternate_id = next(iter(alternates))
+            canonical_ids.add(alternate_id)
+            alias_to_canonical[alternate_id] = requested_id
         ids = sorted(canonical_ids)
         placeholders = ",".join("?" for _ in ids)
         with self.connect() as con:
