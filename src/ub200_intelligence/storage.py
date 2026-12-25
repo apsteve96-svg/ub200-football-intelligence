@@ -544,7 +544,7 @@ class SQLiteStore:
                     value = stats.get(key)
                     if value is None:
                         continue
-                    found = re.findall(r"(?<!\\d)(\\d{1,3})(?:\\+\\d{1,2})?(?!\\d)", str(value))
+                    found = re.findall(r"(?<!\d)(\d{1,3})(?:\+\d{1,2})?(?!\d)", str(value))
                     parsed = tuple(int(item) for item in found if 1 <= int(item) <= 130)
                     if parsed:
                         return parsed
