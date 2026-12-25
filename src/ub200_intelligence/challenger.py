@@ -102,6 +102,7 @@ def fit_multifactor_challenger(
     home_team_id: str,
     away_team_id: str,
     before: datetime,
+    competition_id: str,
     limit: int = 10,
 ) -> ChallengerPrediction | None:
     """Fit on earlier advanced matches and predict one fixture; return None if sparse.
@@ -116,7 +117,7 @@ def fit_multifactor_challenger(
         raise ValueError("home and away teams must differ")
     cutoff = before.astimezone(timezone.utc)
     rows = sorted(
-        (row for row in history if row.kickoff.astimezone(timezone.utc) < cutoff),
+        (row for row in history if row.competition_id == competition_id\n         and row.kickoff.astimezone(timezone.utc) < cutoff),
         key=lambda row: row.kickoff,
     )
     home_training: list[tuple[tuple[float, ...], float]] = []
