@@ -1,6 +1,9 @@
 import json
+import sys
+from pathlib import Path
 
-from scripts.validate_11footy_backtest import validate_reports
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from validate_11footy_backtest import validate_reports
 
 
 def _write_inputs(root, baseline_rows):
