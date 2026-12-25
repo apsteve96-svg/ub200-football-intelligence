@@ -60,6 +60,7 @@ def backfill_walk_forward_predictions(
 
         training: list[HistoricalMatch] = []
         batch = []
+        pending_groups: list[tuple[datetime, list[HistoricalMatch]]] = []
         cursor = 0
         while cursor < len(ordered):
             group_kickoff = ordered[cursor][1]
@@ -67,6 +68,10 @@ def backfill_walk_forward_predictions(
             while cursor < len(ordered) and ordered[cursor][1] == group_kickoff:
                 group.append(ordered[cursor])
                 cursor += 1
+
+            while pending_groups and pending_groups[0][0] <= group_kickoff:
+                _available_at, available_history = pending_groups.pop(0)
+                training.extend(available_history)
 
             group_history: list[HistoricalMatch] = []
             for row, kickoff in group:
@@ -133,8 +138,11 @@ def backfill_walk_forward_predictions(
                     kickoff, home_id, away_id, home_score, away_score, competition,
                 ))
 
-            # No result from this kickoff group enters another fixture in the same group.
-            training.extend(group_history)
+            # A result is not assumed available until three hours after kickoff.
+            # This also withholds earlier-starting matches that may still be live.
+            pending_groups.append((
+                group_kickoff + timedelta(hours=3), group_history,
+            ))
 
         inserted += store.upsert_model_predictions_batch(batch)
     return inserted
