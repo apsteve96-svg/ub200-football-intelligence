@@ -65,3 +65,67 @@ def test_walk_forward_backfill_uses_only_pre_kickoff_history_and_is_idempotent(t
     assert backfill_walk_forward_predictions(
         store, ["PL"], model_version="goals-only-v2", before=cutoff,
     ) == 0
+
+
+def test_backfill_withholds_every_fixture_at_the_same_kickoff(tmp_path):
+    teams = ("Alpha", "Bravo", "Charlie", "Delta")
+    start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    history = []
+    index = 0
+    for _cycle in range(4):
+        for home_index in range(4):
+            for away_index in range(4):
+                if home_index == away_index:
+                    continue
+                history.append(Match(
+                    f"prior-{index}", "PL",
+                    teams[home_index], teams[away_index],
+                    start + timedelta(days=7 * index),
+                    status="finished",
+                    home_score=(index * 3 + home_index) % 4,
+                    away_score=(index * 5 + away_index) % 3,
+                    home_team_name=teams[home_index],
+                    away_team_name=teams[away_index],
+                ))
+                index += 1
+    shared_kickoff = start + timedelta(days=7 * 48)
+    target_a = Match(
+        "same-a", "PL", "Alpha", "Bravo", shared_kickoff,
+        status="finished", home_score=0, away_score=0,
+        home_team_name="Alpha", away_team_name="Bravo",
+    )
+    target_b = Match(
+        "same-b", "PL", "Charlie", "Delta", shared_kickoff,
+        status="finished", home_score=2, away_score=1,
+        home_team_name="Charlie", away_team_name="Delta",
+    )
+    before = shared_kickoff + timedelta(days=1)
+    second_predictions = []
+
+    for run_index, first_score in enumerate(((0, 0), (4, 0))):
+        store = SQLiteStore(tmp_path / f"same-kickoff-{run_index}.sqlite")
+        altered_a = Match(
+            target_a.match_id, target_a.competition_id,
+            target_a.home_team_id, target_a.away_team_id, target_a.kickoff,
+            status="finished", home_score=first_score[0], away_score=first_score[1],
+            home_team_name=target_a.home_team_name,
+            away_team_name=target_a.away_team_name,
+        )
+        store.upsert_matches([*history, altered_a, target_b])
+        assert backfill_walk_forward_predictions(
+            store, ["PL"], model_version="same-kickoff-v1", before=before,
+        ) > 0
+        with store.connect() as con:
+            row = con.execute(
+                """SELECT expected_home_goals,expected_away_goals,probabilities_json
+                   FROM model_predictions
+                   WHERE match_id='same-b' AND model_version='same-kickoff-v1'"""
+            ).fetchone()
+        assert row is not None
+        second_predictions.append((
+            row["expected_home_goals"],
+            row["expected_away_goals"],
+            row["probabilities_json"],
+        ))
+
+    assert second_predictions[0] == second_predictions[1]
