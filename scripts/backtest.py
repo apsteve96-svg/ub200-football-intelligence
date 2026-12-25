@@ -27,6 +27,7 @@ def main() -> int:
         return 2
     store = SQLiteStore(database)
     reports = []
+    factor_holdout_reports = []
     as_of = datetime.now(timezone.utc)
     for competition in FREE_TIER_COMPETITIONS:
         history = store.load_history(competition, before=as_of)
@@ -47,10 +48,31 @@ def main() -> int:
             advanced_matches=advanced_history,
         )
         reports.append(report.to_dict())
+        latest_kickoff = max(row.kickoff for row in history)
+        latest_year = (
+            latest_kickoff.year if latest_kickoff.month >= 8
+            else latest_kickoff.year - 1
+        )
+        latest_season = f"{latest_year}/{str(latest_year + 1)[-2:]}"
+        holdout = rolling_backtest(
+            history,
+            competition_id=competition,
+            min_training_matches=int(os.getenv("UB200_BACKTEST_MIN_TRAIN", "30")),
+            advanced_matches=advanced_history,
+            target_season=latest_season,
+        )
+        holdout_row = holdout.to_dict()
+        holdout_row["season"] = latest_season
+        factor_holdout_reports.append(holdout_row)
     output = {
         "database": str(database),
         "method": "rolling_origin_strictly_before_kickoff",
         "reports": reports,
+        "factor_holdout_method": (
+            "latest_european_season_only_scored; all strictly earlier matches remain "
+            "in the expanding training prefix; each target is predicted before kickoff"
+        ),
+        "factor_holdout_reports": factor_holdout_reports,
         "weighted_summary": weighted_backtest_summary_from_dicts(reports),
         "total_evaluated": sum(int(item["evaluated"]) for item in reports),
         "total_abstained": sum(int(item["abstained"]) for item in reports),
