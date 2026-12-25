@@ -19,7 +19,7 @@ from ub200_intelligence.storage import SQLiteStore
 SOURCE_COMPETITION_CODES = {"PL": "PL", "PD": "LL", "SA": "SA", "BL1": "BL", "FL1": "L1"}
 CLUB_NAME_TOKENS = {
     "1", "04", "05", "07", "29", "63", "1846", "1899", "1907", "1909",
-    "1910", "1913", "1901", "fc", "afc", "cf", "sc", "ac", "as", "ud",
+    "1910", "1913", "1901", "aj", "ogc", "es", "fc", "afc", "cf", "sc", "ac", "as", "ud",
     "cd", "rc", "rcd", "cfc", "bc", "osc", "sco", "sv", "vfb", "vfl",
     "tsg", "fsv", "ss", "ssc", "us", "acf", "calcio", "balompie",
     "futbol", "football", "club", "de",
@@ -27,7 +27,7 @@ CLUB_NAME_TOKENS = {
 TEAM_KEY_ALIASES = {
     "bayern munchen": "bayern munich",
     "koln": "cologne",
-    "hamburger sv": "hamburg sv",
+    "hamburger": "hamburg",
     "internazionale milano": "internazionale",
     "deportivo la coruna": "deportivo",
     "espanyol barcelona": "espanyol",
@@ -38,6 +38,7 @@ TEAM_KEY_ALIASES = {
     "olympique lyonnais": "lyon",
     "olympique marseille": "marseille",
     "stade reims": "reims",
+    "stade brestois": "brest",
 }
 
 
