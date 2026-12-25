@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
+from datetime import timezone
 from math import lgamma, log
 from typing import Iterable
 
