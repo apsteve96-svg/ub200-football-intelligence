@@ -825,7 +825,8 @@ class SQLiteStore:
         return len(rows)
 
     def load_calibration_history(
-        self, model_version: str, *, before: datetime, limit: int = 250
+        self, model_version: str, *, before: datetime, limit: int = 250,
+        competition_id: str | None = None,
     ) -> list[tuple[tuple[float, float, float], int]]:
         """Load only earlier finished fixtures with a prediction captured before kickoff."""
         import math
@@ -835,19 +836,22 @@ class SQLiteStore:
         if limit < 1:
             raise ValueError("limit must be positive")
         cutoff = before.astimezone(timezone.utc).isoformat()
-        with self.connect() as con:
-            rows = con.execute(
-                """SELECT mp.probabilities_json,m.home_score,m.away_score
+        query = """SELECT mp.probabilities_json,m.home_score,m.away_score
                    FROM model_predictions mp
                    JOIN matches m ON m.match_id=mp.match_id
                    WHERE mp.model_version=?
                      AND lower(m.status)='finished'
                      AND m.home_score IS NOT NULL AND m.away_score IS NOT NULL
                      AND m.kickoff < ?
-                     AND mp.generated_at < m.kickoff
-                   ORDER BY m.kickoff DESC LIMIT ?""",
-                (model_version, cutoff, limit),
-            ).fetchall()
+                     AND mp.generated_at < m.kickoff"""
+        params: list[object] = [model_version, cutoff]
+        if competition_id is not None:
+            query += " AND m.competition_id=?"
+            params.append(competition_id)
+        query += " ORDER BY m.kickoff DESC LIMIT ?"
+        params.append(limit)
+        with self.connect() as con:
+            rows = con.execute(query, params).fetchall()
         history = []
         for row in reversed(rows):
             try:
