@@ -296,10 +296,23 @@ def import_11footy(
     if not source_path.is_file():
         raise FileNotFoundError(source_path)
     store = SQLiteStore(target_path)
-    source = sqlite3.connect(f"file:{source_path.resolve()}?mode=ro", uri=True)
+    # The upstream archives are temporary workflow inputs. Add local lookup indexes
+    # to the decompressed copy so per-match statistics queries do not rescan large
+    # event/shot tables thousands of times. The original .xz release remains untouched.
+    source = sqlite3.connect(source_path)
     source.row_factory = sqlite3.Row
     try:
         tables = _tables(source)
+        for table in (
+            "match_team_statistics", "shots",
+            "player_match_event_counts", "match_events",
+        ):
+            if table in tables:
+                source.execute(
+                    f"CREATE INDEX IF NOT EXISTS ub200_{table}_match_id_idx "
+                    f"ON {table}(match_id)"
+                )
+        source.commit()
         required = {"format_version", "matches", "teams", "match_team_statistics"}
         missing = sorted(required - tables)
         if missing:
@@ -331,7 +344,12 @@ def import_11footy(
         stats_items: list[dict[str, Any]] = []
         with store.connect() as target:
             match_index = _target_match_index(target, competition_code)
-            for row in matches:
+            for row_number, row in enumerate(matches, start=1):
+                if row_number == 1 or row_number % 500 == 0 or row_number == len(matches):
+                    print(
+                        f"11footy {competition_code}: {row_number}/{len(matches)} matches scanned",
+                        flush=True,
+                    )
                 source_home = str(row["home_team_id"])
                 source_away = str(row["away_team_id"])
                 home_name = source_names.get(source_home)
