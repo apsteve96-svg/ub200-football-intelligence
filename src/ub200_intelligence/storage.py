@@ -499,7 +499,8 @@ class SQLiteStore:
 
         if before.tzinfo is None or before.utcoffset() is None:
             raise ValueError("before must be timezone-aware")
-        ids = list(dict.fromkeys(str(item) for item in team_ids if item))
+        requested_values = [team_ids] if isinstance(team_ids, str) else team_ids
+        ids = list(dict.fromkeys(str(item) for item in requested_values if item))
         if not ids:
             return []
         # Cross-provider identity bridge: only a single exact normalized-name
