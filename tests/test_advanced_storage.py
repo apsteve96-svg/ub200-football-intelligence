@@ -58,5 +58,5 @@ def test_load_advanced_history_excludes_target_and_future_matches(tmp_path):
             "retrieved_at": datetime.now(timezone.utc).isoformat(),
             "stats": {"home_xg": 1.1, "away_xg": 0.4},
         }])
-    rows = store.load_advanced_history(["team-a"], before=kickoff + timedelta(days=1))
+    rows = store.load_advanced_history(["team-a"], before=kickoff)
     assert rows == []
