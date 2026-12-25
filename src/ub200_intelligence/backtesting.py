@@ -97,7 +97,7 @@ def rolling_backtest(
             advanced_rows, team_id=fixture.away_team_id, before=fixture.kickoff,
             limit=10,
         )
-        if home_advanced_profile.xg_matches >= 5 and away_advanced_profile.xg_matches >= 5:
+        if home_advanced_profile.xg_coverage >= 5 and away_advanced_profile.xg_coverage >= 5:
             advanced_coverage_predictions += 1
         base_result = engine.analyze(
             fixture, train,
