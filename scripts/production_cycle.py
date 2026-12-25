@@ -29,7 +29,8 @@ from ub200_intelligence.providers.free_sources import ExternalProviderError, Spo
 from ub200_intelligence.providers.sportmonks_sync import sync_sportmonks
 from ub200_intelligence.providers.rss_news import RSSNewsCollector
 from ub200_intelligence.providers.public_datasets import (
-    OpenFootballJSONCollector, OpenMatchdayCSVCollector, persist_public_matches,
+    OpenFootballJSONCollector, OpenFootballWorldTXTCollector,
+    OpenMatchdayCSVCollector, persist_public_matches,
 )
 from ub200_intelligence.storage import SQLiteStore
 from ub200_intelligence.settlement import report_by_market, settle_pending
@@ -154,7 +155,15 @@ def main() -> int:
             result = persist_public_matches(store, public_rows)
             for key, value in result.items():
                 public_totals[key] += value
-            print(f"COLLECTE PUBLIQUE — OpenFootball: {result}")
+            print(f"COLLECTE PUBLIQUE — OpenFootball JSON: {result}")
+            world_rows, world_failures = OpenFootballWorldTXTCollector().collect()
+            world_result = persist_public_matches(store, world_rows)
+            for key, value in world_result.items():
+                public_totals[key] += value
+            print(
+                f"COLLECTE PUBLIQUE — OpenFootball World/Afrique: {world_result}; "
+                f"fichiers en échec={len(world_failures)}"
+            )
         except Exception as exc:
             print(f"COLLECTE PUBLIQUE — OpenFootball indisponible: {type(exc).__name__}: {exc}")
         try:
