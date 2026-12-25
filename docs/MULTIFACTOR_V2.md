@@ -63,3 +63,14 @@ For xG, the paired rolling-origin backtest must show positive improvement in bot
 Other features require their own ablation: baseline vs baseline-plus-one-feature-family on identical fixtures and the same strict kickoff cutoffs. Do not promote features based on coverage, in-sample fit, accuracy alone, a combined challenger score, or a single league. If evidence is missing, underpowered, or contradictory, keep the feature disabled.
 
 The advanced backtest workflow emits a factor-promotion decision, but never changes production flags automatically. Production remains conservative until the holdout decision is reviewed.
+
+
+## Independent factor ablations and production calibration (2026-12-25)
+
+The challenger now supports separate chronological evaluations for xG, shots, shots on target, big chances, corners, fouls, yellow cards and dangerous attacks, in addition to the original combined candidate. Team profiles are built from the latest prior matches per team, and same-kickoff fixtures are still held out together. The baseline prediction cache is shared across factor runs so the same fixture's baseline is not recomputed for every ablation.
+
+The production cycle now consumes rolling out-of-sample calibration evidence keyed by exact market and selection. A family-level report cannot unlock every line. The report uses 100 earlier observations for calibration fitting and evaluates later chronological blocks; a minimum of 200 OOS observations is required for publication eligibility. The engine continues to abstain when a selection lacks adequate coverage, is stale, or fails the ECE/Brier/Log Loss checks.
+
+No advanced factor is automatically enabled in the production predictor. xG remains unpromoted after its previous latest-season holdout showed a Bundesliga regression. Individual challenger factors require both all-history rolling evaluation and the latest-season holdout, sufficient paired fixture coverage across multiple competitions, positive MAE/RMSE/Poisson-NLL improvements, and no adequately covered league regression. A reviewer must inspect the reports before any flag change.
+
+The 11footy archive is licensed CC BY-NC 4.0; its results are suitable only for permitted non-commercial research unless a separate licence is obtained. It must not silently become a production data dependency.
