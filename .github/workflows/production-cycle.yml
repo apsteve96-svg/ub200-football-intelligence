@@ -9,8 +9,14 @@ on:
       - 'src/ub200_intelligence/providers/**'
       - 'src/ub200_intelligence/storage.py'
       - 'src/ub200_intelligence/backtesting.py'
+      - 'src/ub200_intelligence/backfill.py'
+      - 'src/ub200_intelligence/calibration.py'
+      - 'src/ub200_intelligence/markets.py'
+      - 'src/ub200_intelligence/identity.py'
+      - 'src/ub200_intelligence/advanced_features.py'
       - 'src/ub200_intelligence/engine.py'
       - 'src/ub200_intelligence/features.py'
+      - 'src/ub200_intelligence/domain.py'
       - 'src/ub200_intelligence/models/**'
       - 'scripts/backtest.py'
       - 'src/ub200_intelligence/settlement.py'
@@ -35,7 +41,7 @@ concurrency:
 jobs:
   ingest-and-analyze:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     env:
       FOOTBALL_DATA_API_KEY: ${{ secrets.FOOTBALL_DATA_API_KEY }}
       SPORTMONKS_API_KEY: ${{ secrets.SPORTMONKS_API_KEY }}
