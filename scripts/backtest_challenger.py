@@ -57,6 +57,9 @@ def main() -> int:
     factor_reports: dict[str, list[dict[str, Any]]] = {
         factor: [] for factor in factors
     }
+    factor_holdout_reports: dict[str, list[dict[str, Any]]] = {
+        factor: [] for factor in factors
+    }
     for competition in FREE_TIER_COMPETITIONS:
         history = store.load_history(competition, before=as_of)
         if not history:
@@ -76,30 +79,48 @@ def main() -> int:
             f"{str((row.kickoff.year if row.kickoff.month >= 8 else row.kickoff.year - 1) + 1)[-2:]}"
             for row in history
         })
+        latest_season = seasons[-1] if seasons else None
         print(
             f"CHALLENGER DATA — {competition}: historiques={len(history)} ; "
-            f"statistiques_avancées={len(competition_advanced)}"
+            f"statistiques_avancées={len(competition_advanced)} ; "
+            f"holdout={latest_season or 'indisponible'}"
         )
         for factor in factors:
-            for season in seasons:
-                report = rolling_goal_rate_backtest(
+            rolling_report = rolling_goal_rate_backtest(
+                history,
+                competition_advanced,
+                competition_id=competition,
+                min_training_matches=int(os.getenv("UB200_BACKTEST_MIN_TRAIN", "30")),
+                target_season=None,
+                factor=factor,
+            )
+            rolling_payload = rolling_report.to_dict()
+            rolling_payload["factor"] = factor
+            rolling_payload["season"] = "all"
+            factor_reports[factor].append(rolling_payload)
+            if latest_season is not None:
+                holdout_report = rolling_goal_rate_backtest(
                     history,
                     competition_advanced,
                     competition_id=competition,
                     min_training_matches=int(os.getenv("UB200_BACKTEST_MIN_TRAIN", "30")),
-                    target_season=season,
+                    target_season=latest_season,
                     factor=factor,
                 )
-                payload = report.to_dict()
-                payload["factor"] = factor
-                payload["season"] = season
-                factor_reports[factor].append(payload)
+                holdout_payload = holdout_report.to_dict()
+                holdout_payload["factor"] = factor
+                holdout_payload["season"] = latest_season
+                factor_holdout_reports[factor].append(holdout_payload)
 
     # Keep the historical combined-challenger fields stable for existing validators.
     reports = factor_reports["combined"]
     factor_summaries = {
         factor: _weighted_summary(rows)
         for factor, rows in factor_reports.items()
+    }
+    factor_holdout_summaries = {
+        factor: _weighted_summary(rows)
+        for factor, rows in factor_holdout_reports.items()
     }
     factor_totals = {
         factor: {
@@ -127,7 +148,9 @@ def main() -> int:
         "by_competition_and_season": reports,
         "weighted_summary": factor_summaries["combined"],
         "factor_reports": factor_reports,
+        "factor_holdout_reports": factor_holdout_reports,
         "factor_summaries": factor_summaries,
+        "factor_holdout_summaries": factor_holdout_summaries,
         "factor_totals": factor_totals,
         "total_challenger_predictions": total_predictions,
         "total_compared_fixtures": total_compared,
