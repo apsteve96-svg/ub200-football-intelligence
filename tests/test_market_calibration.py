@@ -46,10 +46,6 @@ def _passing_report():
 
 def test_engine_requires_calibration_for_each_exact_market_selection():
     engine = FootballAnalysisEngine()
-    rates = engine.expected_goals.predict(
-        home_at_home=engine.expected_goals.predict.__self__ if False else None,
-        away_away=None, league_home_goals=1.5, league_away_goals=1.1,
-    ) if False else None
     base = engine.analyze(
         _fixture(), _history(), league_home_goals=1.5, league_away_goals=1.1,
     )
