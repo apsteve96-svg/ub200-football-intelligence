@@ -17,6 +17,38 @@ from ub200_intelligence.identity import normalize_team_name
 from ub200_intelligence.storage import SQLiteStore
 
 SOURCE_COMPETITION_CODES = {"PL": "PL", "PD": "LL", "SA": "SA", "BL1": "BL", "FL1": "L1"}
+CLUB_NAME_TOKENS = {
+    "1", "04", "05", "07", "29", "63", "1846", "1899", "1907", "1909",
+    "1910", "1913", "1901", "fc", "afc", "cf", "sc", "ac", "as", "ud",
+    "cd", "rc", "rcd", "cfc", "bc", "osc", "sco", "sv", "vfb", "vfl",
+    "tsg", "fsv", "ss", "ssc", "us", "acf", "calcio", "balompie",
+    "futbol", "football", "club", "de",
+}
+TEAM_KEY_ALIASES = {
+    "bayern munchen": "bayern munich",
+    "koln": "cologne",
+    "hamburger sv": "hamburg sv",
+    "internazionale milano": "internazionale",
+    "deportivo la coruna": "deportivo",
+    "espanyol barcelona": "espanyol",
+    "rayo vallecano madrid": "rayo vallecano",
+    "real racing santander": "racing santander",
+    "racing lens": "lens",
+    "strasbourg alsace": "strasbourg",
+    "olympique lyonnais": "lyon",
+    "olympique marseille": "marseille",
+    "stade reims": "reims",
+}
+
+
+def _team_key(name: str) -> str:
+    """Normalize only known club wrappers; collisions remain ambiguous and abstain."""
+    tokens = [
+        token for token in normalize_team_name(name).split()
+        if token not in CLUB_NAME_TOKENS and not token.isdigit()
+    ]
+    key = " ".join(tokens)
+    return TEAM_KEY_ALIASES.get(key, key)
 
 
 def _tables(con: sqlite3.Connection) -> set[str]:
@@ -58,7 +90,7 @@ def _source_team_names(con: sqlite3.Connection) -> dict[str, str]:
 def _target_team_map(store: SQLiteStore) -> dict[str, str]:
     grouped: dict[str, set[str]] = {}
     for team_id, name in store.list_teams().items():
-        normalized = normalize_team_name(name)
+        normalized = _team_key(name)
         if normalized:
             grouped.setdefault(normalized, set()).add(str(team_id))
     # Ambiguous names are deliberately excluded; never fuzzy-merge clubs.
@@ -268,8 +300,8 @@ def import_11footy(
             if not home_name or not away_name:
                 counts["missing_source_team_name"] += 1
                 continue
-            home_target = target_names.get(normalize_team_name(home_name))
-            away_target = target_names.get(normalize_team_name(away_name))
+            home_target = target_names.get(_team_key(home_name))
+            away_target = target_names.get(_team_key(away_name))
             if not home_target:
                 unmapped_teams.add(home_name)
             if not away_target:
