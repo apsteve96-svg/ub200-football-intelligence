@@ -65,6 +65,7 @@ def test_rolling_backtest_returns_metrics_and_counts_abstentions():
     assert report.away_minus_1_5_brier_improvement_vs_baseline is not None
     assert report.baseline_log_loss_1x2 >= 0
     assert report.log_loss_improvement_vs_baseline is not None
+    assert report.brier_improvement_vs_baseline is not None
 
 
 def test_rolling_backtest_never_uses_other_competitions():
@@ -165,3 +166,6 @@ def test_weighted_backtest_summary_weights_each_league_by_evaluated_matches():
     assert over["model_log_loss"] == pytest.approx(first.log_loss_over_25 + 0.18)
     assert over["brier_improvement"] is not None
     assert over["log_loss_improvement"] is not None
+    one_x_two = summary["markets"]["1x2"]
+    assert one_x_two["brier_improvement"] is not None
+    assert one_x_two["log_loss_improvement"] is not None
