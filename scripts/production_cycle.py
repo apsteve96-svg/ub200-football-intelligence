@@ -19,7 +19,9 @@ from pathlib import Path
 from ub200_intelligence.engine import FootballAnalysisEngine
 from ub200_intelligence.calibration import fit_temperature, temperature_scale
 from ub200_intelligence.identity import audit_team_identities, normalize_team_name
-from ub200_intelligence.markets import derive_markets, model_shortlist, screen_value
+from ub200_intelligence.markets import (
+    derive_markets, enforce_market_readiness, model_shortlist, screen_value,
+)
 from ub200_intelligence.providers.football_data import (
     FREE_TIER_COMPETITIONS, FootballDataClient, ProviderError, StandingRow,
     free_tier_competition_codes,
@@ -619,6 +621,19 @@ def main() -> int:
                     engine.poisson.score_matrix(result.expected_goals_home, result.expected_goals_away),
                     one_x_two_probabilities=calibrated_probabilities,
                 )
+                market_rows = enforce_market_readiness(
+                    market_rows, result.market_ready
+                )
+                if not market_rows:
+                    blocked = "; ".join(
+                        f"{market}: {','.join(reasons) or 'calibration insuffisante'}"
+                        for market, reasons in (result.market_reasons or {}).items()
+                    )
+                    abstained += 1
+                    print(
+                        f"ABSTENTION — {fixture.match_id}: aucun marché autorisé; {blocked}"
+                    )
+                    continue
                 stored_markets = store.upsert_market_probabilities(
                     fixture.match_id,
                     model_version,
