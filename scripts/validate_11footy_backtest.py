@@ -102,7 +102,7 @@ def validate_reports(
     holdout_rows = baseline.get("factor_holdout_reports") or []
     holdout_xg = summarize_xg(holdout_rows)
     xg_initial_gate = bool(rolling_xg["passed"] and holdout_xg["passed"])
-        result = {
+    result = {
         "advanced_matches_imported": total_imported,
         "xg_field_values_imported": total_xg_values,
         "baseline_predictions_with_paired_xg_history": baseline_covered,
