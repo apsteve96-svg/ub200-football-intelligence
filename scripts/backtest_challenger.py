@@ -60,6 +60,7 @@ def main() -> int:
     factor_holdout_reports: dict[str, list[dict[str, Any]]] = {
         factor: [] for factor in factors
     }
+    data_diagnostics: dict[str, dict[str, Any]] = {}
     for competition in FREE_TIER_COMPETITIONS:
         history = store.load_history(competition, before=as_of)
         if not history:
@@ -81,6 +82,43 @@ def main() -> int:
         })
         latest_season = seasons[-1] if seasons else None
         baseline_cache = {}
+        baseline_keys = {
+            (
+                row.kickoff.astimezone(timezone.utc),
+                row.home_team_id, row.away_team_id,
+            )
+            for row in history
+        }
+        advanced_keys = {
+            (
+                row.kickoff.astimezone(timezone.utc),
+                row.home_team_id, row.away_team_id,
+            )
+            for row in competition_advanced
+        }
+        factor_fields = {
+            "xg": ("home_xg", "away_xg"),
+            "shots": ("home_shots", "away_shots"),
+            "shots_on_target": ("home_shots_on_target", "away_shots_on_target"),
+            "big_chances": ("home_big_chances", "away_big_chances"),
+            "corners": ("home_corners", "away_corners"),
+            "fouls": ("home_fouls", "away_fouls"),
+            "cards": ("home_yellow_cards", "away_yellow_cards"),
+            "dangerous_attacks": ("home_dangerous_attacks", "away_dangerous_attacks"),
+        }
+        data_diagnostics[competition] = {
+            "baseline_finished_matches": len(history),
+            "advanced_rows": len(competition_advanced),
+            "paired_exact_fixture_keys": len(baseline_keys & advanced_keys),
+            "field_pair_coverage": {
+                factor: sum(
+                    getattr(row, home_field) is not None
+                    and getattr(row, away_field) is not None
+                    for row in competition_advanced
+                )
+                for factor, (home_field, away_field) in factor_fields.items()
+            },
+        }
         print(
             f"CHALLENGER DATA — {competition}: historiques={len(history)} ; "
             f"statistiques_avancées={len(competition_advanced)} ; "
@@ -147,6 +185,7 @@ def main() -> int:
         "method": "strict_rolling_origin_same_fixture_individual_factor_ablation_by_european_season",
         "season_convention": "1 August to 31 July; each target season is evaluated separately while strictly earlier completed matches remain eligible for training.",
         "factors": list(factors),
+        "data_diagnostics": data_diagnostics,
         "reports": reports,
         "by_competition_and_season": reports,
         "weighted_summary": factor_summaries["combined"],
