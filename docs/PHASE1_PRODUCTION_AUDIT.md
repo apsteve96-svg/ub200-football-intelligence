@@ -12,10 +12,13 @@ Aucune modification de `main`, aucun merge et aucune publication de pronostics n
 
 ## État technique vérifié
 
-- La branche de travail est à `f490d691125c2e6495d6f71f54a48b1686523312`.
+- La branche de travail est à `f674fc04cf06386539b6719922cfe2d08dbeac1a`.
 - La branche `main` reste à `a735f2a5057b1b47fd8e255596f01e7809682137`.
-- La CI Python de la branche de travail a réussi : compilation, Ruff et pytest.
-- Le backtest avancé 11footy est encore en cours au moment de cet audit ; le challenger multifactoriel est l'étape active. Aucun résultat de holdout final n'est encore disponible.
+- La CI Python de la branche de travail a réussi au commit de code `f490d691125c2e6495d6f71f54a48b1686523312` : compilation, Ruff et pytest.
+- Le workflow de backtest avancé 11footy a réussi : [run 51810389659](https://github.com/apsteve96-svg/ub200-football-intelligence/actions/runs/51810389659). L'artefact contient les rapports complets.
+- Le challenger multifactoriel (xG + tirs + tirs cadrés + autres facteurs combinés) n'a comparé aucun match : 0 prédiction et 0 fixture appariée. Il est donc **non évalué**, pas battu ni validé.
+- xG passe le test rolling-origin (4 648 prédictions couvertes ; amélioration pondérée Brier +0,00286 et Log Loss +0,00387), mais échoue au garde-fou du holdout dernière saison : 383 prédictions couvertes, amélioration pondérée positive (Brier +0,00196 ; Log Loss +0,00275), mais une régression par compétition est présente en Bundesliga. Le statut final est `not_promoted`. xG reste désactivé en production.
+- Le backtest historique des cinq ligues (4 918 matchs) montre des améliorations agrégées par rapport aux baselines simples pour 1X2, Over 2.5, BTTS Oui, Home -1.5 et Away -1.5. Ce constat n'autorise pas toutes les lignes ni toutes les compétitions : le holdout récent contient aussi une régression Over 2.5 en Serie A. Les preuves de calibration et les règles d'abstention restent obligatoires par marché et ligne.
 - Le dernier contrôle réel de production sur `main` a échoué sur l'authentification API-Football. Dans le même contrôle, football-data.org a été validé ; FootballData.io, Sportmonks, le catalogue soccer de The Odds API et Gemini ont répondu. L'accès au catalogue Odds ne prouve pas la disponibilité des cotes pour chaque ligue, marché ou bookmaker.
 - La documentation historique signale des problèmes antérieurs de token Telegram. Un envoi réel ne doit pas être considéré comme validé tant que le smoke test ne confirme pas le bot, le canal et les droits d'administration.
 
@@ -54,8 +57,8 @@ La présence d'une probabilité dérivée n'est pas une preuve de calibration. L
 ## Facteurs statistiques
 
 - Production actuelle : historique des buts, forme pondérée et avantage du terrain.
-- xG/xGA : expérimental tant que le backtest apparié et le holdout de saison récente ne sont pas terminés et approuvés.
-- Tirs, tirs cadrés, grosses occasions, corners, fautes et cartons : importés pour analyse, mais non autorisés à modifier les probabilités sans ablation indépendante.
+- xG/xGA : rolling-origin positif mais holdout récent avec régression Bundesliga ; non promu.
+- Tirs, tirs cadrés, grosses occasions, corners, fautes et cartons : importés pour analyse, mais non autorisés à modifier les probabilités sans ablation indépendante. Le challenger combiné n'a apparié aucun match.
 - Les données 11footy sont sous licence CC BY-NC 4.0 : ne pas les intégrer à une exploitation commerciale sans autorisation/licence appropriée.
 
 ## Fournisseurs et exploitation
@@ -73,7 +76,7 @@ La présence d'une probabilité dérivée n'est pas une preuve de calibration. L
 Les workflows `production-cycle.yml` et `production-smoke.yml` sont déclenchés sur `main` (ou manuellement). Ils ne déploient pas automatiquement la branche de fonctionnalité. Les secrets GitHub ne peuvent pas être lus par l'audit ; leur présence et leur validité doivent être établies par des smoke tests sans afficher leurs valeurs.
 
 La mise en production exige donc :
-1. terminer et inspecter le backtest avancé/holdout ;
+1. corriger le zéro appariement du challenger et refaire ses ablations ;
 2. raccorder la calibration live et les preuves par marché ;
 3. valider le cycle complet en mode sans publication ;
 4. valider les fournisseurs et la collecte de cotes réelles ;
@@ -84,7 +87,7 @@ La mise en production exige donc :
 ## Critères de sortie
 
 La phase 1 sera considérée prête pour la production seulement lorsque :
-- CI complète verte ;
+- CI complète verte sur le commit candidat ;
 - aucun marché publié sans preuve hors échantillon spécifique ;
 - couverture, fraîcheur, identité et intégrité des données vérifiées ;
 - tests de règlement couvrant chaque sélection activée ;
