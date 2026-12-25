@@ -145,6 +145,13 @@ def test_load_calibration_history_uses_only_prior_pre_kickoff_raw_probabilities(
         home_score=1, away_score=0,
     )
     store.upsert_matches([*matches, other_competition, future])
+    # Simulate result ingestion shortly after each fixture, before the target cutoff.
+    with store.connect() as con:
+        for match in [*matches, other_competition]:
+            con.execute(
+                "UPDATE matches SET updated_at=? WHERE match_id=?",
+                ((match.kickoff + timedelta(hours=3)).isoformat(), match.match_id),
+            )
     for index, match in enumerate(matches):
         generated = match.kickoff - timedelta(hours=2)
         payload = {
