@@ -33,10 +33,7 @@ from ub200_intelligence.providers.odds_api import TheOddsAPIClient
 from ub200_intelligence.providers.free_sources import ExternalProviderError, SportmonksClient
 from ub200_intelligence.providers.sportmonks_sync import sync_sportmonks
 from ub200_intelligence.providers.rss_news import RSSNewsCollector
-from ub200_intelligence.providers.public_datasets import (
-    OpenFootballJSONCollector, OpenFootballWorldTXTCollector,
-    OpenMatchdayCSVCollector, persist_public_matches,
-)
+from ub200_intelligence.providers.public_collection import collect_open_datasets
 from ub200_intelligence.storage import SQLiteStore
 from ub200_intelligence.settlement import report_by_market, settle_pending
 from ub200_intelligence.publishing.telegram import TelegramPublisher
@@ -150,47 +147,18 @@ def main() -> int:
     date_to = today + timedelta(days=future_days)
     store = SQLiteStore(db_path)
     if os.getenv("UB200_ENABLE_PUBLIC_DATASETS", "true").strip().lower() in {"1", "true", "yes", "on"}:
-        public_totals = {"matches": 0, "advanced_stats": 0}
+        seasons = tuple(
+            item.strip() for item in os.getenv(
+                "UB200_PUBLIC_SEASONS", os.getenv("UB200_PUBLIC_SEASON", "2026-27")
+            ).split(",") if item.strip()
+        )
         try:
-            public_rows = OpenFootballJSONCollector().collect(
-                os.getenv("UB200_PUBLIC_SEASON", "2026-27")
-            )
-            result = persist_public_matches(store, public_rows)
-            for key, value in result.items():
-                public_totals[key] += value
-            print(f"COLLECTE PUBLIQUE — OpenFootball JSON: {result}")
-            world_rows, world_failures = OpenFootballWorldTXTCollector().collect()
-            world_result = persist_public_matches(store, world_rows)
-            for key, value in world_result.items():
-                public_totals[key] += value
-            print(
-                f"COLLECTE PUBLIQUE — OpenFootball World/Afrique: {world_result}; "
-                f"fichiers en échec={len(world_failures)}"
-            )
+            report = collect_open_datasets(store, seasons=seasons)
+            print("COLLECTEURS PUBLICS — " + json.dumps(report, ensure_ascii=False, sort_keys=True))
         except Exception as exc:
-            print(f"COLLECTE PUBLIQUE — OpenFootball indisponible: {type(exc).__name__}: {exc}")
-        try:
-            public_collector = OpenMatchdayCSVCollector(
-                season_code=os.getenv("UB200_OPENMATCHDAY_SEASON", "2627")
-            )
-            public_rows, public_failures = public_collector.collect(
-                all_leagues=os.getenv("UB200_PUBLIC_ALL_LEAGUES", "false").strip().lower()
-                in {"1", "true", "yes", "on"}
-            )
-            result = persist_public_matches(store, public_rows)
-            for key, value in result.items():
-                public_totals[key] += value
-            print(
-                f"COLLECTE PUBLIQUE — Open-Matchday: {result}; "
-                f"compétitions en échec={len(public_failures)}"
-            )
-            if public_failures:
-                print("COLLECTE PUBLIQUE — détails: " + json.dumps(public_failures, ensure_ascii=False))
-        except Exception as exc:
-            print(f"COLLECTE PUBLIQUE — Open-Matchday indisponible: {type(exc).__name__}: {exc}")
-        print("COLLECTE PUBLIQUE — total: " + json.dumps(public_totals, ensure_ascii=False))
+            print(f"COLLECTEURS PUBLICS — orchestration indisponible: {type(exc).__name__}: {exc}")
     else:
-        print("COLLECTE PUBLIQUE — désactivée par UB200_ENABLE_PUBLIC_DATASETS")
+        print("COLLECTEURS PUBLICS — désactivés par UB200_ENABLE_PUBLIC_DATASETS")
     client = FootballDataClient(min_interval_seconds=9.0)
     succeeded = 0
     collected_competitions: list[str] = []
