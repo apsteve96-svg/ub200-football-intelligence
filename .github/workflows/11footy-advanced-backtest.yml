@@ -113,7 +113,7 @@ jobs:
           UB200_BACKTEST_MIN_TRAIN: "30"
           UB200_CHALLENGER_REPORT_PATH: reports/11footy-challenger-backtest.json
         run: |
-          python scripts/backtest_challenger.py | tee reports/11footy-challenger-backtest.json
+          python scripts/backtest_challenger.py
       - name: Enforce usable paired-xG coverage
         run: |
           python scripts/validate_11footy_backtest.py \
