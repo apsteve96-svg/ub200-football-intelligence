@@ -50,6 +50,7 @@ def rolling_goal_rate_backtest(
     min_training_matches: int = 30,
     target_season: str | None = None,
     factor: str = "combined",
+    baseline_cache: dict[tuple[object, ...], tuple[float, float] | None] | None = None,
 ) -> GoalRateBacktestReport:
     """Compare baseline and challenger goal rates on the exact same fixtures.
 
@@ -136,6 +137,7 @@ def rolling_goal_rate_backtest(
     }
 
     engine = FootballAnalysisEngine()
+    baseline_cache = baseline_cache if baseline_cache is not None else {}
     train: list[HistoricalMatch] = []
     paired_errors_baseline: list[float] = []
     paired_errors_challenger: list[float] = []
@@ -166,34 +168,45 @@ def rolling_goal_rate_backtest(
                 baseline_abstentions += 1
                 continue
 
-            fixture = Match(
-                match_id=(
-                    f"challenger-backtest:{competition_id}:"
-                    f"{target.kickoff.isoformat()}:{target.home_team_id}:{target.away_team_id}"
-                ),
-                competition_id=competition_id,
-                home_team_id=target.home_team_id,
-                away_team_id=target.away_team_id,
-                kickoff=target.kickoff,
-                # Target result is withheld from the pre-match engine call.
-                status="scheduled",
+            cache_key = (
+                competition_id, target.kickoff.astimezone(timezone.utc).isoformat(),
+                target.home_team_id, target.away_team_id,
+                len(train), train[-1].kickoff.astimezone(timezone.utc).isoformat(),
             )
-            league_home = sum(row.home_goals for row in train) / len(train)
-            league_away = sum(row.away_goals for row in train) / len(train)
-            baseline = engine.analyze(
-                fixture, train,
-                league_home_goals=league_home,
-                league_away_goals=league_away,
-            )
-            if (
-                not baseline.ready
-                or baseline.expected_goals_home is None
-                or baseline.expected_goals_away is None
-            ):
+            if cache_key not in baseline_cache:
+                fixture = Match(
+                    match_id=(
+                        f"challenger-backtest:{competition_id}:"
+                        f"{target.kickoff.isoformat()}:{target.home_team_id}:{target.away_team_id}"
+                    ),
+                    competition_id=competition_id,
+                    home_team_id=target.home_team_id,
+                    away_team_id=target.away_team_id,
+                    kickoff=target.kickoff,
+                    # Target result is withheld from the pre-match engine call.
+                    status="scheduled",
+                )
+                league_home = sum(row.home_goals for row in train) / len(train)
+                league_away = sum(row.away_goals for row in train) / len(train)
+                baseline = engine.analyze(
+                    fixture, train,
+                    league_home_goals=league_home,
+                    league_away_goals=league_away,
+                )
+                baseline_cache[cache_key] = (
+                    (
+                        baseline.expected_goals_home,
+                        baseline.expected_goals_away,
+                    )
+                    if baseline.ready
+                    and baseline.expected_goals_home is not None
+                    and baseline.expected_goals_away is not None
+                    else None
+                )
+            base_rates = baseline_cache[cache_key]
+            if base_rates is None:
                 baseline_abstentions += 1
                 continue
-
-            base_rates = (baseline.expected_goals_home, baseline.expected_goals_away)
             challenger_rates = (
                 challenger.expected_goals_home,
                 challenger.expected_goals_away,
