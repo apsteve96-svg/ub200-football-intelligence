@@ -115,3 +115,22 @@ def test_ambiguous_fd_team_name_is_blocked(tmp_path):
     report = reconcile_openfootball_records(store, [source], season="2026-27")
     assert report["ambiguous_team"] == 1
     assert report["imported"] == 0
+
+
+def test_adjacent_utc_date_candidate_is_reported_not_duplicated(tmp_path):
+    store = SQLiteStore(tmp_path / "archive-date-mismatch.sqlite")
+    canonical_day = datetime(2026, 12, 1, 23, tzinfo=timezone.utc)
+    source_day = datetime(2026, 12, 2, 1, tzinfo=timezone.utc)
+    store.upsert_matches([
+        _match("fd:nearby", "PL", "fd:1", "fd:2", canonical_day),
+    ])
+    source = PublicMatch(
+        _match("openfootball:nearby", "openfootball:PL",
+               "public-team:arsenal", "public-team:chelsea",
+               source_day, home_name="Arsenal FC", away_name="Chelsea FC"),
+        "openfootball", "https://example.test/nearby", raw={},
+    )
+    report = reconcile_openfootball_records(store, [source], season="2026-27")
+    assert report["date_mismatch"] == 1
+    assert report["imported"] == 0
+    assert report["competitions"]["PL"]["date_mismatch"] == 1

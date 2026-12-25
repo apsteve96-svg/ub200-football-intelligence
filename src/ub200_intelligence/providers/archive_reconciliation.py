@@ -212,7 +212,7 @@ def reconcile_openfootball_records(
         summary = report["competitions"].setdefault(comp, {
             "seen": 0, "finished": 0, "imported": 0, "matched_existing": 0,
             "unmatched_team": 0, "ambiguous_team": 0, "ambiguous_fixture": 0,
-            "score_conflict": 0, "not_finished": 0,
+            "score_conflict": 0, "date_mismatch": 0, "not_finished": 0,
         })
         summary["seen"] += 1
         if record.match.home_score is not None and record.match.away_score is not None:
