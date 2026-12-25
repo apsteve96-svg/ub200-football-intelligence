@@ -129,6 +129,86 @@ def validate_reports(
     }
     if challenger_path is not None:
         challenger = json.loads(Path(challenger_path).read_text(encoding="utf-8"))
+        factor_reports = challenger.get("factor_reports") or {}
+
+        def summarize_goal_factor(rows):
+            eligible = [
+                row for row in rows
+                if int(row.get("compared_fixtures", 0)) > 0
+            ]
+            total = sum(int(row["compared_fixtures"]) for row in eligible)
+            metric_results = {}
+            for metric in ("mae", "rmse", "poisson_nll"):
+                pairs = [
+                    (float(row[f"{metric}_improvement"]), int(row["compared_fixtures"]))
+                    for row in eligible if row.get(f"{metric}_improvement") is not None
+                ]
+                weight = sum(count for _value, count in pairs)
+                metric_results[metric] = (
+                    sum(value * count for value, count in pairs) / weight
+                    if weight else None
+                )
+            covered = [
+                row for row in eligible if int(row["compared_fixtures"]) >= 50
+            ]
+            no_regression = bool(covered) and all(
+                all(
+                    row.get(f"{metric}_improvement") is not None
+                    and float(row[f"{metric}_improvement"]) >= 0.0
+                    for metric in ("mae", "rmse", "poisson_nll")
+                )
+                for row in covered
+            )
+            passed = (
+                total >= 200
+                and len(covered) >= 3
+                and no_regression
+                and all(value is not None and value > 0 for value in metric_results.values())
+            )
+            return {
+                "passed": passed,
+                "compared_fixtures": total,
+                "competitions_with_50_plus_paired_fixtures": len(covered),
+                "weighted_improvements": metric_results,
+                "no_regression_in_covered_competitions": no_regression,
+            }
+
+        def latest_season_rows(rows):
+            by_competition = {}
+            for row in rows:
+                competition = str(row.get("competition_id", ""))
+                season = str(row.get("season", ""))
+                try:
+                    start_year = int(season.split("/", 1)[0])
+                except (ValueError, IndexError):
+                    continue
+                current = by_competition.get(competition)
+                if current is None or start_year > current[0]:
+                    by_competition[competition] = (start_year, season)
+            return [
+                row for row in rows
+                if str(row.get("season", "")) == by_competition.get(
+                    str(row.get("competition_id", "")), (-1, None)
+                )[1]
+            ]
+
+        individual_factor_decisions = {}
+        for factor, rows in factor_reports.items():
+            rolling = summarize_goal_factor(rows)
+            holdout = summarize_goal_factor(latest_season_rows(rows))
+            passed = bool(rolling["passed"] and holdout["passed"])
+            individual_factor_decisions[factor] = {
+                "status": "rolling_and_latest_season_holdout_passed_ready_for_review"
+                if passed else "not_promoted",
+                "rolling_origin": rolling,
+                "latest_season_holdout": holdout,
+                "production_enabled": False,
+                "reason": (
+                    "Facteur évalué isolément ; aucune activation automatique. "
+                    "Une revue humaine et un contrôle de licence des données restent requis."
+                ),
+            }
+
         challenger_rows = challenger.get("reports") or []
         predictions = int(challenger.get("total_challenger_predictions", 0))
         compared = int(challenger.get("total_compared_fixtures", 0))
@@ -146,6 +226,7 @@ def validate_reports(
             "compared_fixtures": compared,
             "production_enabled": False,
         }
+        result["individual_challenger_factors"] = individual_factor_decisions
     return result
 
 
