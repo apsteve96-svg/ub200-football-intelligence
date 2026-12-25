@@ -197,22 +197,54 @@ def test_rolling_challenger_backtest_accepts_11footy_namespace():
     assert report.challenger_predictions > 0
     assert report.compared_fixtures > 0
 
-def test_rolling_predictions_are_invariant_to_same_kickoff_sibling_result():
-    from ub200_intelligence.challenger import rolling_challenger_predictions
+
+def _same_kickoff_leakage_fixture_set():
+    from dataclasses import replace
 
     rows = _rows()
-    target = rows[120]
+    first = rows[100]
     sibling = AdvancedMatch(
-        kickoff=target.kickoff,
-        home_team_id=target.away_team_id,
-        away_team_id=target.home_team_id,
-        home_goals=12,
+        kickoff=first.kickoff,
+        home_team_id=first.away_team_id,
+        away_team_id=first.home_team_id,
+        home_goals=2,
+        away_goals=1,
+        competition_id="league-a",
+        home_xg=1.4,
+        away_xg=0.9,
+        home_shots=14,
+        away_shots=9,
+        home_shots_on_target=5,
+        away_shots_on_target=3,
+        home_big_chances=2,
+        away_big_chances=1,
+        home_corners=6,
+        away_corners=4,
+    )
+    target = AdvancedMatch(
+        kickoff=first.kickoff + timedelta(minutes=1),
+        home_team_id="team-8",
+        away_team_id="team-9",
+        home_goals=1,
         away_goals=0,
         competition_id="league-a",
-        home_xg=12.0,
-        away_xg=0.0,
+        home_xg=1.2,
+        away_xg=0.8,
+        home_shots=12,
+        away_shots=8,
+        home_shots_on_target=4,
+        away_shots_on_target=3,
+        home_big_chances=2,
+        away_big_chances=1,
+        home_corners=5,
+        away_corners=3,
+    )
+    changed_first = replace(
+        first,
+        home_xg=8.0,
+        away_xg=0.1,
         home_shots=40,
-        away_shots=0,
+        away_shots=1,
         home_shots_on_target=30,
         away_shots_on_target=0,
         home_big_chances=12,
@@ -220,54 +252,48 @@ def test_rolling_predictions_are_invariant_to_same_kickoff_sibling_result():
         home_corners=25,
         away_corners=0,
     )
-    baseline = rolling_challenger_predictions(
-        rows, competition_id="league-a",
+    changed_rows = list(rows)
+    changed_rows[100] = changed_first
+    return rows + [sibling, target], changed_rows + [sibling, target], target
+
+
+def test_single_fit_training_features_exclude_same_kickoff_sibling():
+    baseline_rows, changed_rows, target = _same_kickoff_leakage_fixture_set()
+    baseline = fit_multifactor_challenger(
+        baseline_rows,
+        home_team_id=target.home_team_id,
+        away_team_id=target.away_team_id,
+        before=target.kickoff,
+        competition_id="league-a",
     )
-    with_sibling = rolling_challenger_predictions(
-        rows + [sibling], competition_id="league-a",
+    changed = fit_multifactor_challenger(
+        changed_rows,
+        home_team_id=target.home_team_id,
+        away_team_id=target.away_team_id,
+        before=target.kickoff,
+        competition_id="league-a",
+    )
+    assert baseline is not None
+    assert baseline == changed
+
+
+def test_rolling_training_features_exclude_same_kickoff_sibling():
+    from ub200_intelligence.challenger import rolling_challenger_predictions
+
+    baseline_rows, changed_rows, target = _same_kickoff_leakage_fixture_set()
+    baseline = rolling_challenger_predictions(
+        baseline_rows, competition_id="league-a",
+    )
+    changed = rolling_challenger_predictions(
+        changed_rows, competition_id="league-a",
     )
     key = (target.kickoff, target.home_team_id, target.away_team_id)
     baseline_prediction = next(
         row.prediction for row in baseline
         if (row.match.kickoff, row.match.home_team_id, row.match.away_team_id) == key
     )
-    sibling_prediction = next(
-        row.prediction for row in with_sibling
+    changed_prediction = next(
+        row.prediction for row in changed
         if (row.match.kickoff, row.match.home_team_id, row.match.away_team_id) == key
     )
-    assert baseline_prediction == sibling_prediction
-
-def test_single_fit_ignores_same_kickoff_sibling_outcome():
-    rows = _rows()
-    target = rows[120]
-    sibling = AdvancedMatch(
-        kickoff=target.kickoff,
-        home_team_id=target.away_team_id,
-        away_team_id=target.home_team_id,
-        home_goals=12,
-        away_goals=0,
-        competition_id="league-a",
-        home_xg=12.0,
-        away_xg=0.0,
-        home_shots=40,
-        away_shots=0,
-        home_shots_on_target=30,
-        away_shots_on_target=0,
-        home_big_chances=12,
-        away_big_chances=0,
-        home_corners=25,
-        away_corners=0,
-    )
-    cutoff = target.kickoff
-    baseline = fit_multifactor_challenger(
-        rows, home_team_id=target.home_team_id,
-        away_team_id=target.away_team_id, before=cutoff,
-        competition_id="league-a",
-    )
-    with_sibling = fit_multifactor_challenger(
-        rows + [sibling], home_team_id=target.home_team_id,
-        away_team_id=target.away_team_id, before=cutoff,
-        competition_id="league-a",
-    )
-    assert baseline is not None
-    assert baseline == with_sibling
+    assert baseline_prediction == changed_prediction
