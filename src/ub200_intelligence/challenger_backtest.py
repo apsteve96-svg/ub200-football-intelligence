@@ -1,0 +1,167 @@
+"""Same-fixture rolling-origin evaluation of the experimental xG challenger."""
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass
+from math import lgamma, log
+from typing import Iterable
+
+from .advanced_features import AdvancedMatch
+from .challenger import rolling_challenger_predictions
+from .domain import Match
+from .engine import FootballAnalysisEngine
+from .features import HistoricalMatch
+
+
+@dataclass(frozen=True, slots=True)
+class GoalRateBacktestReport:
+    competition_id: str
+    challenger_predictions: int
+    compared_fixtures: int
+    baseline_abstentions_on_challenger_cohort: int
+    baseline_mae: float | None
+    challenger_mae: float | None
+    mae_improvement: float | None
+    baseline_rmse: float | None
+    challenger_rmse: float | None
+    rmse_improvement: float | None
+    baseline_poisson_nll: float | None
+    challenger_poisson_nll: float | None
+    poisson_nll_improvement: float | None
+
+    def to_dict(self) -> dict[str, object]:
+        return asdict(self)
+
+
+def _poisson_nll(rate: float, observed: int) -> float:
+    safe_rate = max(1e-9, rate)
+    return safe_rate - observed * log(safe_rate) + lgamma(observed + 1)
+
+
+def rolling_goal_rate_backtest(
+    matches: Iterable[HistoricalMatch],
+    advanced_matches: Iterable[AdvancedMatch],
+    *,
+    competition_id: str,
+    min_training_matches: int = 30,
+) -> GoalRateBacktestReport:
+    """Compare baseline and challenger goal rates on the exact same fixtures.
+
+    The challenger only emits predictions from strictly earlier advanced matches.
+    Baseline predictions use the same target fixture and historical score prefix.
+    Targets at identical kickoff timestamps never train one another.
+    """
+    if min_training_matches < 1:
+        raise ValueError("min_training_matches must be positive")
+    targets = sorted(
+        (row for row in matches if row.competition_id == competition_id),
+        key=lambda row: row.kickoff,
+    )
+    advanced_rows = list(advanced_matches)
+    challenger_rows = rolling_challenger_predictions(
+        advanced_rows, competition_id=competition_id,
+    )
+    candidate_by_key = {
+        (
+            row.match.kickoff,
+            row.match.home_team_id,
+            row.match.away_team_id,
+        ): row.prediction
+        for row in challenger_rows
+    }
+
+    engine = FootballAnalysisEngine()
+    train: list[HistoricalMatch] = []
+    paired_errors_baseline: list[float] = []
+    paired_errors_challenger: list[float] = []
+    baseline_squared: list[float] = []
+    challenger_squared: list[float] = []
+    baseline_nll: list[float] = []
+    challenger_nll: list[float] = []
+    baseline_abstentions = 0
+    challenger_cohort = 0
+    cursor = 0
+
+    while cursor < len(targets):
+        kickoff = targets[cursor].kickoff
+        end = cursor + 1
+        while end < len(targets) and targets[end].kickoff == kickoff:
+            end += 1
+        group = targets[cursor:end]
+
+        for target in group:
+            key = (target.kickoff, target.home_team_id, target.away_team_id)
+            challenger = candidate_by_key.get(key)
+            if challenger is None:
+                continue
+            challenger_cohort += 1
+            if len(train) < min_training_matches:
+                baseline_abstentions += 1
+                continue
+
+            fixture = Match(
+                match_id=(
+                    f"challenger-backtest:{competition_id}:"
+                    f"{target.kickoff.isoformat()}:{target.home_team_id}:{target.away_team_id}"
+                ),
+                competition_id=competition_id,
+                home_team_id=target.home_team_id,
+                away_team_id=target.away_team_id,
+                kickoff=target.kickoff,
+                status="finished",
+                home_score=target.home_goals,
+                away_score=target.away_goals,
+            )
+            league_home = sum(row.home_goals for row in train) / len(train)
+            league_away = sum(row.away_goals for row in train) / len(train)
+            baseline = engine.analyze(
+                fixture, train,
+                league_home_goals=league_home,
+                league_away_goals=league_away,
+            )
+            if (
+                not baseline.ready
+                or baseline.expected_goals_home is None
+                or baseline.expected_goals_away is None
+            ):
+                baseline_abstentions += 1
+                continue
+
+            base_rates = (baseline.expected_goals_home, baseline.expected_goals_away)
+            challenger_rates = (
+                challenger.expected_goals_home,
+                challenger.expected_goals_away,
+            )
+            observed = (target.home_goals, target.away_goals)
+            for base_rate, challenger_rate, goals in zip(
+                base_rates, challenger_rates, observed,
+            ):
+                paired_errors_baseline.append(abs(base_rate - goals))
+                paired_errors_challenger.append(abs(challenger_rate - goals))
+                baseline_squared.append((base_rate - goals) ** 2)
+                challenger_squared.append((challenger_rate - goals) ** 2)
+                baseline_nll.append(_poisson_nll(base_rate, goals))
+                challenger_nll.append(_poisson_nll(challenger_rate, goals))
+
+        # Strict chronological boundary: only now do same-time matches enter history.
+        train.extend(group)
+        cursor = end
+
+    compared = len(paired_errors_baseline) // 2
+    if not compared:
+        return GoalRateBacktestReport(
+            competition_id, challenger_cohort, 0, baseline_abstentions,
+            None, None, None, None, None, None, None, None, None,
+        )
+
+    base_mae = sum(paired_errors_baseline) / len(paired_errors_baseline)
+    challenger_mae = sum(paired_errors_challenger) / len(paired_errors_challenger)
+    base_rmse = (sum(baseline_squared) / len(baseline_squared)) ** 0.5
+    challenger_rmse = (sum(challenger_squared) / len(challenger_squared)) ** 0.5
+    base_nll = sum(baseline_nll) / len(baseline_nll)
+    challenger_nll = sum(challenger_nll) / len(challenger_nll)
+    return GoalRateBacktestReport(
+        competition_id, challenger_cohort, compared, baseline_abstentions,
+        base_mae, challenger_mae, base_mae - challenger_mae,
+        base_rmse, challenger_rmse, base_rmse - challenger_rmse,
+        base_nll, challenger_nll, base_nll - challenger_nll,
+    )
