@@ -1,7 +1,7 @@
 """SQLite persistence for normalized core records."""
 import json
 import sqlite3
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 from typing import Iterable
