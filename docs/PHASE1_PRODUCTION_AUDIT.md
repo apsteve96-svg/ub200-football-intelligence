@@ -157,3 +157,6 @@ Le résultat est conservateur par conception : aucun gain moyen ne compense une 
 ## Tests du backfill et du mode dry-run
 
 La suite Python a également validé le backfill walk-forward, y compris un test de non-fuite entre deux rencontres ayant exactement le même coup d'envoi, ainsi que l'idempotence de la reconstruction : [Python checks run 51814878263](https://github.com/apsteve96-svg/ub200-football-intelligence/actions/runs/51814878263). Le garde-fou de publication est testé séparément. Le cycle candidat peut donc être lancé manuellement avec `dry_run=true` pour contrôler les fournisseurs et les secrets sans publication externe.
+
+
+La chronologie a été durcie : une rencontre précédente n'entre dans l'entraînement historique qu'après une fenêtre conservatrice de trois heures suivant son coup d'envoi. Les rencontres au même horaire, ou espacées de moins de trois heures, ne peuvent donc pas se transmettre leurs scores mutuellement. Les résultats doivent aussi être enregistrés dans la base avant la date de référence du rapport de calibration.
