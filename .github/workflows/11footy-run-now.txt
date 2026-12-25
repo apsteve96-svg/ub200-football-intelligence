@@ -1,1 +1,0 @@
-Second run: apply strict club-name canonicalization and kickoff-precision reconciliation. Remove push trigger after results are verified.
