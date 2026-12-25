@@ -5,9 +5,18 @@ import json
 import os
 from pathlib import Path
 
-from ub200_intelligence.backtesting import rolling_backtest
+from ub200_intelligence.backtesting import rolling_backtest, weighted_backtest_summary
 from ub200_intelligence.providers.football_data import FREE_TIER_COMPETITIONS
 from ub200_intelligence.storage import SQLiteStore
+
+
+def weighted_backtest_summary_from_dicts(reports: list[dict[str, object]]) -> dict[str, object]:
+    """Rehydrate report rows to compute the exact weighted summary."""
+    from ub200_intelligence.backtesting import BacktestReport
+
+    return weighted_backtest_summary(
+        BacktestReport(**report) for report in reports
+    )
 
 
 def main() -> int:
@@ -43,6 +52,7 @@ def main() -> int:
         "database": str(database),
         "method": "rolling_origin_strictly_before_kickoff",
         "reports": reports,
+        "weighted_summary": weighted_backtest_summary_from_dicts(reports),
         "total_evaluated": sum(int(item["evaluated"]) for item in reports),
         "total_abstained": sum(int(item["abstained"]) for item in reports),
         "roi": None,
