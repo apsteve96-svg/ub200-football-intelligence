@@ -224,7 +224,7 @@ def main() -> int:
     if report_path:
         target = Path(report_path)
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(report_text + "\\n", encoding="utf-8")
+        target.write_text(report_text + "\n", encoding="utf-8")
     print(report_text)
     return 0
 
