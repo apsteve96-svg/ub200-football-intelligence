@@ -215,6 +215,10 @@ def test_weighted_backtest_summary_weights_each_league_by_evaluated_matches():
     assert calibration["max_class_error_temperature_scaled"] == pytest.approx(0.275)
     assert calibration["evaluated_matches"] == 480
     assert calibration["low_sample_competitions"] == []
+    low_sample = weighted_backtest_summary([
+        replace(first, evaluated=3)
+    ])["calibration"]["low_sample_competitions"]
+    assert low_sample == [{"competition_id": "league-a", "evaluated": 3}]
 
 
 
