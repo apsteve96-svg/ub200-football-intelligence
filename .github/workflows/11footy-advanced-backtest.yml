@@ -85,6 +85,12 @@ jobs:
           UB200_DB_PATH: data/backtest/pronos_11footy.db
         run: |
           python scripts/backtest.py | tee reports/11footy-historical-backtest.json
+      - name: Run same-fixture multifactor challenger ablation
+        env:
+          UB200_DB_PATH: data/backtest/pronos_11footy.db
+          UB200_BACKTEST_MIN_TRAIN: "30"
+        run: |
+          python scripts/backtest_challenger.py | tee reports/11footy-challenger-backtest.json
       - name: Enforce usable paired-xG coverage
         run: |
           python scripts/validate_11footy_backtest.py \
