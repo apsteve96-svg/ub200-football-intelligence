@@ -34,6 +34,9 @@ def test_recent_profile_preserves_missing_advanced_stats():
     assert result.goals_before_15 == 1
     assert result.goals_after_60 == 1
     assert result.shots_per_match is None
+    assert result.shots_coverage == 0
+    assert result.corners_coverage == 1
+    assert result.fouls_coverage == 0
 
 
 def test_h2h_is_perspective_correct_and_venue_aware():
@@ -69,3 +72,30 @@ def test_xg_coverage_counts_only_matches_with_both_sides_observed():
     assert result.xga_per_match == pytest.approx(0.8)
     assert result.xg_coverage == 0
 
+
+
+
+def test_advanced_metric_coverage_is_counted_independently_without_zero_imputation():
+    rows = [
+        row(3, home_shots=12, away_shots=5, home_shots_on_target=4,
+            away_shots_on_target=None, home_big_chances=3, away_big_chances=1,
+            home_corners=7, away_corners=2, home_fouls=9, away_fouls=12),
+        row(2, home_shots=10, away_shots=None, home_shots_on_target=None,
+            away_shots_on_target=2, home_big_chances=None, away_big_chances=0,
+            home_corners=5, away_corners=None, home_fouls=None, away_fouls=11),
+    ]
+    result = recent_team_profile(rows, team_id="A", before=NOW)
+    assert result.shots_coverage == 2
+    assert result.shots_per_match == pytest.approx(11.0)
+    assert result.shots_on_target_coverage == 1
+    assert result.shots_on_target_per_match == pytest.approx(4.0)
+    assert result.big_chances_coverage == 1
+    assert result.big_chances_per_match == pytest.approx(3.0)
+    assert result.corners_coverage == 1
+    assert result.corners_for_per_match == pytest.approx(6.0)
+    assert result.corners_against_per_match == pytest.approx(2.0)
+    assert result.fouls_coverage == 1
+    assert result.fouls_per_match == pytest.approx(9.0)
+    assert result.yellow_cards_coverage == 0
+    assert result.red_cards_coverage == 0
+    assert result.dangerous_attacks_coverage == 0
