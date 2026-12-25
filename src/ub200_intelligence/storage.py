@@ -982,8 +982,10 @@ class SQLiteStore:
                 (probability, outcome)
                 for probability, outcome, _kickoff, _validated in observations[-250:]
             ])
-            latest_validation = max(item[3] for item in observations[calibration_training_minimum:])
             latest_prediction = max(item[2] for item in observations[calibration_training_minimum:])
+            # Match completion time is not stored. Use a conservative three-hour
+            # post-kickoff availability proxy; the target fixture must still be later.
+            latest_validation = latest_prediction + timedelta(hours=3)
             return {
                 "sample_size": len(scored_calibrated),
                 "ece": ece, "raw_ece": raw_ece,
@@ -1061,8 +1063,10 @@ class SQLiteStore:
                 "brier": brier, "raw_brier": raw_brier,
                 "log_loss": log_loss, "raw_log_loss": raw_log_loss,
                 "temperature": final_temperature,
-                "validated_at": max(
-                    item[3] for item in multiclass_rows[calibration_training_minimum:]
+                "validated_at": (
+                    max(
+                        item[2] for item in multiclass_rows[calibration_training_minimum:]
+                    ) + timedelta(hours=3)
                 ).isoformat(),
                 "last_validation_kickoff": max(
                     item[2] for item in multiclass_rows[calibration_training_minimum:]
