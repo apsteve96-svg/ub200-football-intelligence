@@ -156,3 +156,14 @@ Ne jamais remplacer un refus par une sélection moins fiable pour remplir une gr
 The production engine uses the goals-history model only. Experimental xG blending and external season-stat blending are disabled by default through explicit engine flags; the production cycle does not pass advanced statistics into the live predictor. Shots, shots on target, big chances, corners, fouls, cards, dangerous attacks and goal timing remain outside production probabilities.
 
 No advanced factor is promoted from coverage or a combined model score alone. Each feature family must win a paired, chronological, same-fixture ablation on Brier and Log Loss, with adequate coverage across multiple competitions and no material league regressions, followed by a later untouched chronological holdout. The workflow records promotion eligibility but never switches a production factor on automatically. The current xG candidate has not yet met a verified promotion decision in this change; it remains disabled.
+
+
+## Addendum — 25 December 2026: per-selection calibration integration
+
+The production candidate branch now builds chronological out-of-sample calibration reports from persisted pre-match model forecasts and later completed results. Reports are competition-scoped and keyed to the exact market selection, not merely to a broad market family. The production cycle passes these reports into the engine and applies the binary temperature to supported non-1X2 selections before readiness filtering.
+
+The readiness gate requires at least 100 prior outcomes for temperature fitting and at least 200 later OOS validation observations, ECE no greater than 0.08, no material degradation in Brier/Log Loss/ECE, a validation timestamp before kickoff, and freshness within 30 days. Therefore the code path is integrated, but a newly versioned model may abstain from most markets until sufficient same-version history has accumulated. This is intentional; old-version forecasts are not reused to inflate evidence.
+
+The branch also adds isolated challenger runs for xG, shots, shots on target, big chances, corners, fouls, cards and dangerous attacks, plus a combined challenger comparison. These runs are research-only. The 11footy source is CC BY-NC 4.0 and must not be used as a production/commercial data feed without a separate licence.
+
+Latest verified CI for the candidate branch: Python checks passed on commit `4cd7198d73d9993610e9a6895c6234392af12d59`; the next run for the data diagnostics commit is in progress. Latest multi-factor backtest is also in progress. This does not establish a successful live production cycle. `main` remains unchanged; no deployment or Telegram publication is claimed.
