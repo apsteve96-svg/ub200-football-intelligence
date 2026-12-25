@@ -7,6 +7,7 @@ pre-kickoff odds.
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
+from datetime import timezone
 from math import log
 from typing import Iterable
 
@@ -209,7 +210,7 @@ def rolling_backtest(
     )
 
     def season_label(kickoff) -> str:
-        utc_kickoff = kickoff.astimezone()
+        utc_kickoff = kickoff.astimezone(timezone.utc)
         year = utc_kickoff.year if utc_kickoff.month >= 8 else utc_kickoff.year - 1
         return f"{year}/{str(year + 1)[-2:]}"
 
