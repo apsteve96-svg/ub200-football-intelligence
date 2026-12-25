@@ -28,6 +28,12 @@ class BacktestReport:
     log_loss_1x2: float | None
     brier_over_25: float | None
     log_loss_over_25: float | None
+    brier_btts_yes: float | None
+    log_loss_btts_yes: float | None
+    brier_home_minus_1_5: float | None
+    log_loss_home_minus_1_5: float | None
+    brier_away_minus_1_5: float | None
+    log_loss_away_minus_1_5: float | None
     mean_predicted_confidence: float | None
     baseline_accuracy_1x2: float | None
     baseline_brier_1x2: float | None
@@ -68,6 +74,9 @@ def rolling_backtest(
     )
     evaluated = abstained = correct = 0
     brier_1x2 = logloss_1x2 = brier_over = logloss_over = confidence = 0.0
+    brier_btts = logloss_btts = 0.0
+    brier_home_ah = logloss_home_ah = 0.0
+    brier_away_ah = logloss_away_ah = 0.0
     baseline_brier = baseline_logloss = 0.0
     base_model_brier = base_model_logloss = 0.0
     advanced_coverage_predictions = 0
@@ -229,6 +238,49 @@ def rolling_backtest(
             1e-15,
             over_probability if over_actual else 1.0 - over_probability,
         ))
+
+        # Additional binary markets are evaluated on the same strictly
+        # pre-kickoff score matrix and the same fixture cohort.
+        btts_probability = sum(
+            probability
+            for home, row in enumerate(matrix)
+            for away, probability in enumerate(row)
+            if home > 0 and away > 0
+        )
+        btts_actual = float(target.home_goals > 0 and target.away_goals > 0)
+        brier_btts += (btts_probability - btts_actual) ** 2
+        logloss_btts -= log(max(
+            1e-15,
+            btts_probability if btts_actual else 1.0 - btts_probability,
+        ))
+
+        home_minus_1_5_probability = sum(
+            probability
+            for home, row in enumerate(matrix)
+            for away, probability in enumerate(row)
+            if home - 1.5 > away
+        )
+        home_minus_1_5_actual = float(target.home_goals - target.away_goals >= 2)
+        brier_home_ah += (home_minus_1_5_probability - home_minus_1_5_actual) ** 2
+        logloss_home_ah -= log(max(
+            1e-15,
+            home_minus_1_5_probability
+            if home_minus_1_5_actual else 1.0 - home_minus_1_5_probability,
+        ))
+
+        away_minus_1_5_probability = sum(
+            probability
+            for home, row in enumerate(matrix)
+            for away, probability in enumerate(row)
+            if away - 1.5 > home
+        )
+        away_minus_1_5_actual = float(target.away_goals - target.home_goals >= 2)
+        brier_away_ah += (away_minus_1_5_probability - away_minus_1_5_actual) ** 2
+        logloss_away_ah -= log(max(
+            1e-15,
+            away_minus_1_5_probability
+            if away_minus_1_5_actual else 1.0 - away_minus_1_5_probability,
+        ))
         evaluated += 1
         calibration_history.append((probs, actual_index))
         if len(calibration_history) > 250:
@@ -246,6 +298,12 @@ def rolling_backtest(
             log_loss_1x2=None,
             brier_over_25=None,
             log_loss_over_25=None,
+            brier_btts_yes=None,
+            log_loss_btts_yes=None,
+            brier_home_minus_1_5=None,
+            log_loss_home_minus_1_5=None,
+            brier_away_minus_1_5=None,
+            log_loss_away_minus_1_5=None,
             mean_predicted_confidence=None,
             baseline_accuracy_1x2=None,
             baseline_brier_1x2=None,
@@ -293,6 +351,12 @@ def rolling_backtest(
         log_loss_1x2=logloss_1x2 / evaluated,
         brier_over_25=brier_over / evaluated,
         log_loss_over_25=logloss_over / evaluated,
+        brier_btts_yes=brier_btts / evaluated,
+        log_loss_btts_yes=logloss_btts / evaluated,
+        brier_home_minus_1_5=brier_home_ah / evaluated,
+        log_loss_home_minus_1_5=logloss_home_ah / evaluated,
+        brier_away_minus_1_5=brier_away_ah / evaluated,
+        log_loss_away_minus_1_5=logloss_away_ah / evaluated,
         mean_predicted_confidence=confidence / evaluated,
         baseline_accuracy_1x2=baseline_correct / evaluated,
         baseline_brier_1x2=baseline_brier / evaluated,
