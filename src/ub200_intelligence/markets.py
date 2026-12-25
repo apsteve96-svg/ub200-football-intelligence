@@ -154,6 +154,37 @@ def model_shortlist(
     return eligible[:1]
 
 
+def calibrate_market_selections(
+    selections: Iterable[MarketSelection],
+    calibration_evidence: dict[str, dict[str, object]] | None,
+) -> list[MarketSelection]:
+    """Apply each selection's pre-match OOS binary temperature, if validated."""
+    from .calibration import binary_temperature_scale
+
+    evidence = calibration_evidence or {}
+    calibrated = []
+    for item in selections:
+        if item.market == "1X2":
+            calibrated.append(item)
+            continue
+        report = evidence.get(f"{item.market}|{item.selection}")
+        if not isinstance(report, dict) or "temperature" not in report:
+            calibrated.append(item)
+            continue
+        try:
+            temperature = float(report["temperature"])
+            probability = binary_temperature_scale(item.probability, temperature)
+        except (TypeError, ValueError, OverflowError):
+            calibrated.append(item)
+            continue
+        calibrated.append(MarketSelection(
+            item.market, item.selection, probability,
+            (1.0 / probability if probability > 0 else float("inf")),
+            item.offered_odds, item.expected_value,
+        ))
+    return calibrated
+
+
 def enforce_market_readiness(
     selections: Iterable[MarketSelection],
     market_ready: dict[str, bool] | None,
@@ -165,10 +196,19 @@ def enforce_market_readiness(
         "double_chance": "1X2",
         "BTTS": "BTTS",
         "total_goals": "total_goals",
+        "home_team_goals": "home_team_goals",
+        "away_team_goals": "away_team_goals",
         "asian_handicap": "asian_handicap",
+        "combo": "combo",
     }
-    return [
-        item for item in selections
-        if family_gate.get(item.market) is not None
-        and readiness.get(family_gate[item.market], False) is True
-    ]
+    accepted = []
+    for item in selections:
+        exact_key = f"{item.market}|{item.selection}"
+        family_key = family_gate.get(item.market)
+        if exact_key in readiness:
+            allowed = readiness.get(exact_key) is True
+        else:
+            allowed = family_key is not None and readiness.get(family_key) is True
+        if allowed:
+            accepted.append(item)
+    return accepted
