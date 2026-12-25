@@ -118,6 +118,11 @@ markets; no calibration should be enabled until a separate chronological compari
 shows a repeatable improvement against both the raw score-matrix probabilities and
 the leakage-safe prior-frequency baseline.
 
+The JSON backtest output also contains a `weighted_summary` across competitions.
+Each metric is weighted by the number of evaluated fixtures in the league report, rather
+than taking an unweighted mean of league averages. Per-competition results remain
+available in `reports` so a strong league cannot conceal a weak one.
+
 ## Verified chronological calibration report
 
 Final integrated verification: GitHub Actions run
