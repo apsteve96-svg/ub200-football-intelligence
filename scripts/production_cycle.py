@@ -49,6 +49,13 @@ COMPETITIONS = tuple(
 )
 
 
+def publication_is_disabled() -> bool:
+    """Honor an explicit dry-run guard across every configured publisher."""
+    return os.getenv("UB200_DISABLE_PUBLICATION", "false").strip().lower() in {
+        "1", "true", "yes", "on",
+    }
+
+
 def publish_daily_selection(
     store: SQLiteStore,
     selection_date: str,
@@ -732,7 +739,11 @@ def main() -> int:
             "SÉCURITÉ — aucune compétition fraîchement collectée ; analyses et nouvelles sélections suspendues."
         )
 
-    if collection_complete:
+    if publication_is_disabled():
+        print(
+            "PUBLICATION — dry-run explicite : aucun message Telegram ou social ne sera envoyé."
+        )
+    elif collection_complete:
         eligible_dates = [
             day for day, items in daily_candidates.items()
             if items and today.isoformat() <= day <= (today + timedelta(days=1)).isoformat()
