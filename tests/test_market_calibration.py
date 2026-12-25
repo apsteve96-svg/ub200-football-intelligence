@@ -74,6 +74,16 @@ def test_engine_requires_calibration_for_each_exact_market_selection():
     ]
 
 
+def test_rolling_evidence_does_not_fall_back_to_family_level_gates():
+    result = FootballAnalysisEngine().analyze(
+        _fixture(), _history(), league_home_goals=1.5, league_away_goals=1.1,
+        calibration_evidence={"1X2": _passing_report()},
+    )
+    assert result.market_ready["1X2|1"] is True
+    assert result.market_ready["double_chance|1X"] is False
+    assert result.market_ready["BTTS|Oui"] is False
+
+
 def test_exact_market_gate_and_temperature_are_applied_before_shortlisting():
     rows = derive_markets(
         DixonColesModel().score_matrix(1.7, 0.9),
