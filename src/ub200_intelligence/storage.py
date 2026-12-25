@@ -1107,7 +1107,7 @@ class SQLiteStore:
                 "temperature": final_temperature,
                 "validated_at": (
                     max(
-                        item[2] for item in multiclass_rows[calibration_training_minimum:]
+                        item[2] for item in scored_multiclass_rows
                     ) + timedelta(hours=3)
                 ).isoformat(),
                 "last_validation_kickoff": max(
