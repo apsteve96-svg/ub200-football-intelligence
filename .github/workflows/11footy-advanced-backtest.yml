@@ -85,6 +85,11 @@ jobs:
           UB200_DB_PATH: data/backtest/pronos_11footy.db
         run: |
           python scripts/backtest.py | tee reports/11footy-historical-backtest.json
+      - name: Enforce usable paired-xG coverage
+        run: |
+          python scripts/validate_11footy_backtest.py \
+            --import-dir reports \
+            --backtest reports/11footy-historical-backtest.json
       - name: Upload backtest and coverage reports
         uses: actions/upload-artifact@v4
         with:
