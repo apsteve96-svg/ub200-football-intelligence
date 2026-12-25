@@ -6,6 +6,7 @@ invent odds, team news, corners, cards or player props.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from math import isfinite
 from typing import Iterable
 
 
@@ -23,7 +24,11 @@ def _sum(matrix: list[list[float]], predicate) -> float:
     return sum(p for h, row in enumerate(matrix) for a, p in enumerate(row) if predicate(h, a))
 
 
-def derive_markets(matrix: list[list[float]]) -> list[MarketSelection]:
+def derive_markets(
+    matrix: list[list[float]],
+    *,
+    one_x_two_probabilities: tuple[float, float, float] | None = None,
+) -> list[MarketSelection]:
     """Derive 1X2, double chance, totals, BTTS, team totals and combinations."""
     if not matrix or any(not row for row in matrix):
         raise ValueError("score matrix must be non-empty")
@@ -41,6 +46,15 @@ def derive_markets(matrix: list[list[float]]) -> list[MarketSelection]:
     home = _sum(matrix, lambda h, a: h > a)
     draw = _sum(matrix, lambda h, a: h == a)
     away = _sum(matrix, lambda h, a: h < a)
+    if one_x_two_probabilities is not None:
+        calibrated = tuple(float(value) for value in one_x_two_probabilities)
+        if (
+            len(calibrated) != 3
+            or any(not isfinite(value) or not 0.0 <= value <= 1.0 for value in calibrated)
+            or abs(sum(calibrated) - 1.0) > 1e-8
+        ):
+            raise ValueError("calibrated 1X2 probabilities must be a valid probability triple")
+        home, draw, away = calibrated
     btts_yes = _sum(matrix, lambda h, a: h > 0 and a > 0)
     over = {line: _sum(matrix, lambda h, a, n=line: h + a > n) for line in (0, 1, 2, 3, 4)}
     home_over = {line: _sum(matrix, lambda h, a, n=line: h > n) for line in (0, 1, 2)}
