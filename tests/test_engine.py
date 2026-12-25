@@ -40,24 +40,32 @@ def test_engine_abstains_when_history_is_insufficient():
 
 
 
-def test_engine_blends_fresh_api_football_venue_statistics():
+def test_external_venue_statistics_are_experimental_and_disabled_by_default():
     engine = FootballAnalysisEngine()
     baseline = engine.analyze(
         fixture(), history(), league_home_goals=1.5, league_away_goals=1.1
     )
-    enriched = engine.analyze(
+    stats = {
+        "A": {"home_goals_for": 2.8, "home_goals_against": 0.4},
+        "B": {"away_goals_for": 0.4, "away_goals_against": 2.5},
+    }
+    default_result = engine.analyze(
         fixture(), history(), league_home_goals=1.5, league_away_goals=1.1,
-        external_team_stats={
-            "A": {"home_goals_for": 2.8, "home_goals_against": 0.4},
-            "B": {"away_goals_for": 0.4, "away_goals_against": 2.5},
-        },
+        external_team_stats=stats,
     )
-    assert enriched.ready is True
-    assert enriched.expected_goals_home != baseline.expected_goals_home
-    assert enriched.expected_goals_away != baseline.expected_goals_away
+    experimental = FootballAnalysisEngine(
+        enable_experimental_external_stats=True
+    ).analyze(
+        fixture(), history(), league_home_goals=1.5, league_away_goals=1.1,
+        external_team_stats=stats,
+    )
+    assert default_result.expected_goals_home == baseline.expected_goals_home
+    assert default_result.expected_goals_away == baseline.expected_goals_away
+    assert experimental.expected_goals_home != baseline.expected_goals_home
+    assert experimental.expected_goals_away != baseline.expected_goals_away
 
 
-def test_engine_uses_advanced_xg_only_with_minimum_coverage():
+def test_advanced_xg_is_experimental_and_disabled_by_default():
     from datetime import datetime, timedelta, timezone
     from ub200_intelligence.advanced_features import AdvancedMatch
 
@@ -76,12 +84,17 @@ def test_engine_uses_advanced_xg_only_with_minimum_coverage():
     baseline = FootballAnalysisEngine().analyze(
         fixture(), history(), league_home_goals=1.5, league_away_goals=1.1
     )
-    enriched = FootballAnalysisEngine().analyze(
+    default_result = FootballAnalysisEngine().analyze(
         fixture(), history(), league_home_goals=1.5, league_away_goals=1.1,
         advanced_matches=advanced,
     )
-    assert enriched.ready is True
-    assert enriched.expected_goals_home != baseline.expected_goals_home
+    candidate = FootballAnalysisEngine(enable_experimental_xg=True).analyze(
+        fixture(), history(), league_home_goals=1.5, league_away_goals=1.1,
+        advanced_matches=advanced,
+    )
+    assert default_result.ready is True
+    assert default_result.expected_goals_home == baseline.expected_goals_home
+    assert candidate.expected_goals_home != baseline.expected_goals_home
 
 
 def _passing_calibration_evidence():
