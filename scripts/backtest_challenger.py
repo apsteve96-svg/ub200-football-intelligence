@@ -80,6 +80,7 @@ def main() -> int:
             for row in history
         })
         latest_season = seasons[-1] if seasons else None
+        baseline_cache = {}
         print(
             f"CHALLENGER DATA — {competition}: historiques={len(history)} ; "
             f"statistiques_avancées={len(competition_advanced)} ; "
@@ -93,6 +94,7 @@ def main() -> int:
                 min_training_matches=int(os.getenv("UB200_BACKTEST_MIN_TRAIN", "30")),
                 target_season=None,
                 factor=factor,
+                baseline_cache=baseline_cache,
             )
             rolling_payload = rolling_report.to_dict()
             rolling_payload["factor"] = factor
@@ -106,6 +108,7 @@ def main() -> int:
                     min_training_matches=int(os.getenv("UB200_BACKTEST_MIN_TRAIN", "30")),
                     target_season=latest_season,
                     factor=factor,
+                    baseline_cache=baseline_cache,
                 )
                 holdout_payload = holdout_report.to_dict()
                 holdout_payload["factor"] = factor
