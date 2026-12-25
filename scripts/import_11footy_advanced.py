@@ -248,6 +248,41 @@ def _find_existing_match(
             matches.append(str(row["match_id"]))
     return matches[0] if len(matches) == 1 else None
 
+def _target_match_index(target: sqlite3.Connection, competition: str) -> dict[tuple[str, str], list[tuple[datetime, str]]]:
+    """Load the target competition's fixture identities once, avoiding per-row scans."""
+    index: dict[tuple[str, str], list[tuple[datetime, str]]] = {}
+    rows = target.execute(
+        """SELECT match_id,home_team_id,away_team_id,kickoff
+           FROM matches WHERE competition_id=?""",
+        (competition,),
+    ).fetchall()
+    for row in rows:
+        kickoff = _utc(row["kickoff"])
+        if kickoff is None:
+            continue
+        key = (str(row["home_team_id"]), str(row["away_team_id"]))
+        index.setdefault(key, []).append((kickoff, str(row["match_id"])))
+    return index
+
+
+def _find_indexed_match(
+    index: dict[tuple[str, str], list[tuple[datetime, str]]],
+    home_id: str,
+    away_id: str,
+    kickoff: datetime,
+    kickoff_precision: str,
+) -> str | None:
+    candidates = index.get((home_id, away_id), [])
+    matches = [
+        match_id for existing, match_id in candidates
+        if (
+            existing.date() == kickoff.date()
+            if kickoff_precision == "date"
+            else abs((existing - kickoff).total_seconds()) <= 12 * 3600
+        )
+    ]
+    return matches[0] if len(matches) == 1 else None
+
 
 def import_11footy(
     source_path: str | Path,
@@ -295,6 +330,7 @@ def import_11footy(
 
         stats_items: list[dict[str, Any]] = []
         with store.connect() as target:
+            match_index = _target_match_index(target, competition_code)
             for row in matches:
                 source_home = str(row["home_team_id"])
                 source_away = str(row["away_team_id"])
@@ -317,9 +353,9 @@ def import_11footy(
                     counts["invalid_kickoff"] += 1
                     continue
 
-                existing_id = _find_existing_match(
-                    target, competition_code, home_target, away_target, kickoff,
-                    str(row["kickoff_precision"] or "minute"),
+                kickoff_precision = str(row["kickoff_precision"] or "minute")
+                existing_id = _find_indexed_match(
+                    match_index, home_target, away_target, kickoff, kickoff_precision,
                 )
                 match_id = existing_id or f"11footy:{competition_code}:{row['match_id']}"
                 if existing_id is None:
@@ -335,6 +371,9 @@ def import_11footy(
                         ),
                     )
                     counts["advanced_only_match_rows"] += 1
+                    match_index.setdefault((home_target, away_target), []).append(
+                        (kickoff, match_id)
+                    )
 
                 stats = _match_stats(
                     source, int(row["match_id"]), source_home, source_away,
