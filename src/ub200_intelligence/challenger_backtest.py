@@ -16,6 +16,7 @@ from .features import HistoricalMatch
 @dataclass(frozen=True, slots=True)
 class GoalRateBacktestReport:
     competition_id: str
+    season: str | None
     challenger_predictions: int
     advanced_score_mismatches: int
     baseline_duplicate_fixtures: int
@@ -47,6 +48,7 @@ def rolling_goal_rate_backtest(
     *,
     competition_id: str,
     min_training_matches: int = 30,
+    target_season: str | None = None,
 ) -> GoalRateBacktestReport:
     """Compare baseline and challenger goal rates on the exact same fixtures.
 
@@ -62,6 +64,16 @@ def rolling_goal_rate_backtest(
         (row for row in matches if row.competition_id == competition_id),
         key=lambda row: row.kickoff,
     )
+    # European league season convention: season changes on 1 August.
+    # All prior seasons remain in the training prefix; only target scoring is filtered.
+    def season_label(kickoff) -> str:
+        year = kickoff.year if kickoff.month >= 8 else kickoff.year - 1
+        return f"{year}/{str(year + 1)[-2:]}"
+    evaluation_targets = {
+        (row.kickoff, row.home_team_id, row.away_team_id)
+        for row in targets
+        if target_season is None or season_label(row.kickoff) == target_season
+    }
     def fixture_key(row: HistoricalMatch | AdvancedMatch) -> tuple[object, str, str]:
         return (
             row.kickoff.astimezone(timezone.utc),
@@ -143,6 +155,8 @@ def rolling_goal_rate_backtest(
 
         for target in group:
             key = (target.kickoff, target.home_team_id, target.away_team_id)
+            if key not in evaluation_targets:
+                continue
             challenger = candidate_by_key.get(key)
             if challenger is None:
                 continue
@@ -202,7 +216,7 @@ def rolling_goal_rate_backtest(
     compared = len(paired_errors_baseline) // 2
     if not compared:
         return GoalRateBacktestReport(
-            competition_id, challenger_cohort, advanced_score_mismatches,
+            competition_id, target_season, challenger_cohort, advanced_score_mismatches,
             baseline_duplicate_fixtures, advanced_duplicate_fixtures,
             0, baseline_abstentions,
             None, None, None, None, None, None, None, None, None,
@@ -215,7 +229,7 @@ def rolling_goal_rate_backtest(
     base_nll = sum(baseline_nll) / len(baseline_nll)
     challenger_nll = sum(challenger_nll) / len(challenger_nll)
     return GoalRateBacktestReport(
-        competition_id, challenger_cohort, advanced_score_mismatches,
+        competition_id, target_season, challenger_cohort, advanced_score_mismatches,
         baseline_duplicate_fixtures, advanced_duplicate_fixtures,
         compared, baseline_abstentions,
         base_mae, challenger_mae, base_mae - challenger_mae,
