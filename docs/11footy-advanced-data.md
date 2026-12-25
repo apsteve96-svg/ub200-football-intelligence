@@ -83,16 +83,17 @@ test. Any weight selection or calibration fit must use a chronologically earlier
 development window, with a later untouched holdout for the final comparison. No ROI
 claim is valid without timestamped pre-kickoff odds and realistic execution assumptions.
 
-The 1X2 production path uses scalar temperature scaling fitted only on the latest
+The 1X2 production path uses scalar temperature scaling fitted separately for each
+competition, matching the per-competition rolling-origin backtest. It uses only the latest
 100–250 **previously generated, pre-kickoff predictions whose matches are now finished**.
 The fit is refreshed at each production cycle; the current target match and all future
 results are excluded. Raw 1X2 probabilities are preserved alongside calibrated values in
 the prediction payload so later calibration cycles never train on already-calibrated
 probabilities. The calibrated 1X2 values also update the corresponding double-chance
 probabilities. Other score-matrix markets (totals, BTTS, handicaps and combinations)
-remain uncalibrated and are not silently altered. If fewer than 100 eligible prior
-predictions exist, the temperature stays at 1.0 and raw probabilities pass through.
-The rolling-origin backtest compares raw and prequentially calibrated 1X2 forecasts.
+remain uncalibrated and must not be interpreted as empirically calibrated probabilities.
+If a competition has fewer than 100 eligible prior predictions, its temperature stays at
+1.0 and raw probabilities pass through.
 
 ## Verified chronological calibration report
 
