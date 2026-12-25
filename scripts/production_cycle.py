@@ -575,14 +575,12 @@ def main() -> int:
                     for item in [*competition_history, *team_history]
                 }
                 history = list(combined_history.values())
-                advanced_history = store.load_advanced_history(
-                    [fixture.home_team_id, fixture.away_team_id], before=fixture.kickoff
-                )
+                # Advanced statistics remain available for research/backtests,
+                # but no unproven factor is passed into the production predictor.
                 result = engine.analyze(
                     fixture, history,
                     league_home_goals=league_home,
                     league_away_goals=league_away,
-                    advanced_matches=advanced_history,
                 )
                 if not result.ready:
                     abstained += 1
