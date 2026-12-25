@@ -308,3 +308,38 @@ def test_latest_market_odds_compares_latest_quote_per_provider(tmp_path):
     )
     # Use the latest quote per provider, then choose the best current price.
     assert result["fd:multi"][("1X2", "1")] == 2.35
+
+
+def test_load_advanced_history_normalizes_public_match_stats_and_pre_match_cutoff(tmp_path):
+    from ub200_intelligence.storage import SQLiteStore
+
+    store = SQLiteStore(tmp_path / "advanced-history.db")
+    kickoff = datetime(2026, 12, 1, 20, tzinfo=timezone.utc)
+    match = Match(
+        "openmatchday:abc", "openmatchday:ENG_1_premier-league",
+        "public-team:arsenal", "public-team:chelsea", kickoff,
+        status="finished", home_score=2, away_score=1,
+        home_team_name="Arsenal", away_team_name="Chelsea",
+    )
+    store.upsert_matches([match])
+    store.upsert_advanced_stats([{
+        "match_id": match.match_id,
+        "provider": "openmatchday",
+        "competition_id": match.competition_id,
+        "kickoff": kickoff.isoformat(),
+        "retrieved_at": datetime.now(timezone.utc).isoformat(),
+        "stats": {
+            "home_xg": 1.7, "away_xg": 0.8, "home_shots": 15,
+            "away_shots": 7, "home_target": 6, "away_target": 2,
+            "home_corners": 8, "away_corners": 3, "home_yellow": 2,
+        },
+    }])
+    history = store.load_advanced_history(
+        match.competition_id, before=kickoff + timedelta(days=1)
+    )
+    assert len(history) == 1
+    assert history[0].home_xg == 1.7
+    assert history[0].away_shots_on_target == 2
+    assert history[0].home_corners == 8
+    assert history[0].home_yellow_cards == 2
+    assert store.load_advanced_history(match.competition_id, before=kickoff) == []
