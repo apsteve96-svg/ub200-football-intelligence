@@ -11,6 +11,8 @@ from math import log
 from typing import Iterable
 
 from .advanced_features import AdvancedMatch, recent_team_profile
+from .calibration import fit_temperature as _fit_temperature
+from .calibration import temperature_scale as _temperature_scale
 from .domain import Match
 from .engine import FootballAnalysisEngine
 from .features import HistoricalMatch
@@ -46,39 +48,6 @@ class BacktestReport:
 
     def to_dict(self) -> dict[str, object]:
         return asdict(self)
-
-
-def _temperature_scale(
-    probabilities: tuple[float, float, float], temperature: float
-) -> tuple[float, float, float]:
-    """Apply scalar temperature scaling while preserving a valid probability simplex."""
-    if temperature <= 0:
-        raise ValueError("temperature must be positive")
-    values = [max(1e-15, value) ** (1.0 / temperature) for value in probabilities]
-    total = sum(values)
-    return tuple(value / total for value in values)
-
-
-def _fit_temperature(
-    history: list[tuple[tuple[float, float, float], int]],
-) -> float:
-    """Fit temperature on past prequential predictions only; prefer T=1 on ties."""
-    if not history:
-        return 1.0
-    candidates = [step / 100.0 for step in range(60, 181, 5)]
-    best_temperature = 1.0
-    best_loss = float("inf")
-    for temperature in candidates:
-        loss = sum(
-            -log(max(1e-15, _temperature_scale(probabilities, temperature)[actual]))
-            for probabilities, actual in history
-        ) / len(history)
-        if (loss, abs(temperature - 1.0)) < (
-            best_loss, abs(best_temperature - 1.0)
-        ):
-            best_loss = loss
-            best_temperature = temperature
-    return best_temperature
 
 
 def rolling_backtest(
