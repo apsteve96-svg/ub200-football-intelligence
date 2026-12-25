@@ -72,6 +72,77 @@ class BacktestReport:
         return asdict(self)
 
 
+def weighted_backtest_summary(reports: Iterable[BacktestReport]) -> dict[str, object]:
+    """Return evaluated-match-weighted market metrics across league reports."""
+    rows = [report for report in reports if report.evaluated > 0]
+    total = sum(report.evaluated for report in rows)
+    if not total:
+        return {"evaluated": 0, "markets": {}}
+
+    markets = {
+        "1x2": {
+            "model_brier": "brier_1x2",
+            "model_log_loss": "log_loss_1x2",
+            "baseline_brier": "baseline_brier_1x2",
+            "baseline_log_loss": "baseline_log_loss_1x2",
+            "brier_improvement": None,
+            "log_loss_improvement": "log_loss_improvement_vs_baseline",
+        },
+        "over_2_5": {
+            "model_brier": "brier_over_25",
+            "model_log_loss": "log_loss_over_25",
+            "baseline_brier": "baseline_brier_over_25",
+            "baseline_log_loss": "baseline_log_loss_over_25",
+            "brier_improvement": "over_25_brier_improvement_vs_baseline",
+            "log_loss_improvement": "over_25_log_loss_improvement_vs_baseline",
+        },
+        "btts_yes": {
+            "model_brier": "brier_btts_yes",
+            "model_log_loss": "log_loss_btts_yes",
+            "baseline_brier": "baseline_brier_btts_yes",
+            "baseline_log_loss": "baseline_log_loss_btts_yes",
+            "brier_improvement": "btts_brier_improvement_vs_baseline",
+            "log_loss_improvement": "btts_log_loss_improvement_vs_baseline",
+        },
+        "home_minus_1_5": {
+            "model_brier": "brier_home_minus_1_5",
+            "model_log_loss": "log_loss_home_minus_1_5",
+            "baseline_brier": "baseline_brier_home_minus_1_5",
+            "baseline_log_loss": "baseline_log_loss_home_minus_1_5",
+            "brier_improvement": "home_minus_1_5_brier_improvement_vs_baseline",
+            "log_loss_improvement": "home_minus_1_5_log_loss_improvement_vs_baseline",
+        },
+        "away_minus_1_5": {
+            "model_brier": "brier_away_minus_1_5",
+            "model_log_loss": "log_loss_away_minus_1_5",
+            "baseline_brier": "baseline_brier_away_minus_1_5",
+            "baseline_log_loss": "baseline_log_loss_away_minus_1_5",
+            "brier_improvement": "away_minus_1_5_brier_improvement_vs_baseline",
+            "log_loss_improvement": "away_minus_1_5_log_loss_improvement_vs_baseline",
+        },
+    }
+
+    summary: dict[str, object] = {}
+    for market, fields in markets.items():
+        values: dict[str, float | None] = {}
+        for output_name, field_name in fields.items():
+            if field_name is None:
+                values[output_name] = None
+                continue
+            available = [
+                (float(getattr(report, field_name)), report.evaluated)
+                for report in rows
+                if getattr(report, field_name) is not None
+            ]
+            weight = sum(count for _, count in available)
+            values[output_name] = (
+                sum(value * count for value, count in available) / weight
+                if weight else None
+            )
+        summary[market] = values
+    return {"evaluated": total, "markets": summary}
+
+
 def rolling_backtest(
     matches: Iterable[HistoricalMatch],
     *,
