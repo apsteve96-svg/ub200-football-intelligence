@@ -111,6 +111,7 @@ jobs:
         env:
           UB200_DB_PATH: data/backtest/pronos_11footy.db
           UB200_BACKTEST_MIN_TRAIN: "30"
+          UB200_CHALLENGER_REPORT_PATH: reports/11footy-challenger-backtest.json
         run: |
           python scripts/backtest_challenger.py | tee reports/11footy-challenger-backtest.json
       - name: Enforce usable paired-xG coverage
