@@ -55,6 +55,7 @@ class BacktestReport:
     baseline_brier_1x2: float | None
     baseline_log_loss_1x2: float | None
     log_loss_improvement_vs_baseline: float | None
+    brier_improvement_vs_baseline: float | None
     base_model_brier_1x2: float | None
     base_model_log_loss_1x2: float | None
     advanced_log_loss_improvement: float | None
@@ -85,7 +86,7 @@ def weighted_backtest_summary(reports: Iterable[BacktestReport]) -> dict[str, ob
             "model_log_loss": "log_loss_1x2",
             "baseline_brier": "baseline_brier_1x2",
             "baseline_log_loss": "baseline_log_loss_1x2",
-            "brier_improvement": None,
+            "brier_improvement": "brier_improvement_vs_baseline",
             "log_loss_improvement": "log_loss_improvement_vs_baseline",
         },
         "over_2_5": {
@@ -448,6 +449,7 @@ def rolling_backtest(
             baseline_brier_1x2=None,
             baseline_log_loss_1x2=None,
             log_loss_improvement_vs_baseline=None,
+            brier_improvement_vs_baseline=None,
             base_model_brier_1x2=None,
             base_model_log_loss_1x2=None,
             advanced_log_loss_improvement=None,
@@ -533,6 +535,7 @@ def rolling_backtest(
         baseline_brier_1x2=baseline_brier / evaluated,
         baseline_log_loss_1x2=baseline_logloss / evaluated,
         log_loss_improvement_vs_baseline=(baseline_logloss - logloss_1x2) / evaluated,
+        brier_improvement_vs_baseline=(baseline_brier - brier_1x2) / evaluated,
         base_model_brier_1x2=base_model_brier / evaluated,
         base_model_log_loss_1x2=base_model_logloss / evaluated,
         advanced_log_loss_improvement=(base_model_logloss - logloss_1x2) / evaluated,
