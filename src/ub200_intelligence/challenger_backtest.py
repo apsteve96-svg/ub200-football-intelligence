@@ -49,6 +49,7 @@ def rolling_goal_rate_backtest(
     competition_id: str,
     min_training_matches: int = 30,
     target_season: str | None = None,
+    factor: str = "combined",
 ) -> GoalRateBacktestReport:
     """Compare baseline and challenger goal rates on the exact same fixtures.
 
@@ -123,7 +124,7 @@ def rolling_goal_rate_backtest(
     baseline_duplicate_fixtures = len(baseline_duplicate_keys)
     advanced_duplicate_fixtures = len(advanced_duplicate_keys)
     challenger_rows = rolling_challenger_predictions(
-        advanced_rows, competition_id=competition_id,
+        advanced_rows, competition_id=competition_id, factor=factor,
     )
     candidate_by_key = {
         (
