@@ -875,7 +875,7 @@ class SQLiteStore:
                 if kickoff.tzinfo is None:
                     kickoff = kickoff.replace(tzinfo=timezone.utc)
                 kickoff = kickoff.astimezone(timezone.utc)
-                if kickoff >= cutoff:
+                if kickoff + timedelta(hours=3) > cutoff:
                     continue
                 generated = datetime.fromisoformat(str(row["generated_at"]))
                 if generated.tzinfo is None or generated.astimezone(timezone.utc) >= kickoff:
@@ -987,17 +987,21 @@ class SQLiteStore:
                 return None
             scored_raw: list[tuple[float, int]] = []
             scored_calibrated: list[tuple[float, int]] = []
-            # Fit once per ten-row chronological block. The block temperature
-            # only sees outcomes strictly before the block, preserving OOS integrity
-            # while avoiding thousands of repeated grid searches in production.
+            scored_rows = []
+            # Every ten-row block is calibrated only with earlier forecasts whose
+            # results would have been available at the block's first kickoff.
             for block_start in range(
                 calibration_training_minimum, len(observations), 10
             ):
+                block_kickoff = observations[block_start][2]
                 prefix = [
                     (probability, outcome)
-                    for probability, outcome, _kickoff, _validated in
-                    observations[max(0, block_start - 250):block_start]
-                ]
+                    for probability, outcome, kickoff, _validated
+                    in observations[:block_start]
+                    if kickoff + timedelta(hours=3) <= block_kickoff
+                ][-250:]
+                if len(prefix) < calibration_training_minimum:
+                    continue
                 temperature = fit_binary_temperature(prefix)
                 for index in range(block_start, min(block_start + 10, len(observations))):
                     probability, outcome, _kickoff, _validated = observations[index]
@@ -1005,18 +1009,19 @@ class SQLiteStore:
                     scored_calibrated.append((
                         binary_temperature_scale(probability, temperature), outcome,
                     ))
+                    scored_rows.append(observations[index])
+            if not scored_rows:
+                return None
             raw_brier, raw_log_loss, raw_ece = binary_metrics(scored_raw)
             brier, log_loss, ece = binary_metrics(scored_calibrated)
             temperature = fit_binary_temperature([
                 (probability, outcome)
                 for probability, outcome, _kickoff, _validated in observations[-250:]
             ])
-            latest_prediction = max(item[2] for item in observations[calibration_training_minimum:])
-            # Match completion time is not stored. Use a conservative three-hour
-            # post-kickoff availability proxy; the target fixture must still be later.
+            latest_prediction = max(item[2] for item in scored_rows)
             latest_validation = latest_prediction + timedelta(hours=3)
             return {
-                "sample_size": len(scored_calibrated),
+                "sample_size": len(scored_rows),
                 "ece": ece, "raw_ece": raw_ece,
                 "brier": brier, "raw_brier": raw_brier,
                 "log_loss": log_loss, "raw_log_loss": raw_log_loss,
@@ -1036,14 +1041,19 @@ class SQLiteStore:
         if len(multiclass_rows) > calibration_training_minimum:
             raw_scores: list[tuple[tuple[float, float, float], int]] = []
             calibrated_scores: list[tuple[tuple[float, float, float], int]] = []
+            scored_multiclass_rows = []
             for block_start in range(
                 calibration_training_minimum, len(multiclass_rows), 10
             ):
+                block_kickoff = multiclass_rows[block_start][2]
                 prefix = [
                     (probabilities, actual)
-                    for probabilities, actual, _kickoff, _validated
-                    in multiclass_rows[max(0, block_start - 250):block_start]
-                ]
+                    for probabilities, actual, kickoff, _validated
+                    in multiclass_rows[:block_start]
+                    if kickoff + timedelta(hours=3) <= block_kickoff
+                ][-250:]
+                if len(prefix) < calibration_training_minimum:
+                    continue
                 temperature = fit_temperature(prefix)
                 for index in range(block_start, min(block_start + 10, len(multiclass_rows))):
                     probabilities, actual, _kickoff, _validated = multiclass_rows[index]
@@ -1051,6 +1061,7 @@ class SQLiteStore:
                     calibrated_scores.append((
                         temperature_scale(probabilities, temperature), actual,
                     ))
+                    scored_multiclass_rows.append(multiclass_rows[index])
 
             def multiclass_metrics(
                 observations: list[tuple[tuple[float, float, float], int]],
@@ -1080,6 +1091,8 @@ class SQLiteStore:
                 )
                 return brier, log_loss, ece
 
+            if not scored_multiclass_rows:
+                return result
             raw_brier, raw_log_loss, raw_ece = multiclass_metrics(raw_scores)
             brier, log_loss, ece = multiclass_metrics(calibrated_scores)
             final_temperature = fit_temperature([
@@ -1087,7 +1100,7 @@ class SQLiteStore:
                 for probabilities, actual, _kickoff, _validated in multiclass_rows[-250:]
             ])
             result["1X2"] = {
-                "sample_size": len(calibrated_scores),
+                "sample_size": len(scored_multiclass_rows),
                 "ece": ece, "raw_ece": raw_ece,
                 "brier": brier, "raw_brier": raw_brier,
                 "log_loss": log_loss, "raw_log_loss": raw_log_loss,
@@ -1098,7 +1111,7 @@ class SQLiteStore:
                     ) + timedelta(hours=3)
                 ).isoformat(),
                 "last_validation_kickoff": max(
-                    item[2] for item in multiclass_rows[calibration_training_minimum:]
+                    item[2] for item in scored_multiclass_rows
                 ).isoformat(),
                 "competition_id": competition_id,
                 "calibration_scope": "rolling_competition_pre_match_oos",
