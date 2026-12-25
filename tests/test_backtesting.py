@@ -182,6 +182,40 @@ def test_weighted_backtest_summary_weights_each_league_by_evaluated_matches():
     assert one_x_two["brier_improvement"] is not None
     assert one_x_two["log_loss_improvement"] is not None
 
+    # Calibration quality is exposed as a match-weighted aggregate, while
+    # tiny competition samples remain explicitly visible rather than being
+    # mistaken for the global result.
+    first = replace(
+        first,
+        evaluated=120,
+        expected_calibration_error_1x2=0.30,
+        calibrated_expected_calibration_error_1x2=0.25,
+        classwise_ece_1x2=0.27,
+        calibrated_classwise_ece_1x2=0.22,
+        max_class_calibration_error_1x2=0.40,
+        calibrated_max_class_calibration_error_1x2=0.35,
+    )
+    second = replace(
+        first,
+        competition_id="league-b",
+        evaluated=360,
+        expected_calibration_error_1x2=0.10,
+        calibrated_expected_calibration_error_1x2=0.15,
+        classwise_ece_1x2=0.12,
+        calibrated_classwise_ece_1x2=0.18,
+        max_class_calibration_error_1x2=0.20,
+        calibrated_max_class_calibration_error_1x2=0.25,
+    )
+    calibration = weighted_backtest_summary([first, second])["calibration"]
+    assert calibration["top_label_ece_raw"] == pytest.approx(0.15)
+    assert calibration["top_label_ece_temperature_scaled"] == pytest.approx(0.175)
+    assert calibration["classwise_ece_raw"] == pytest.approx(0.1575)
+    assert calibration["classwise_ece_temperature_scaled"] == pytest.approx(0.19)
+    assert calibration["max_class_error_raw"] == pytest.approx(0.25)
+    assert calibration["max_class_error_temperature_scaled"] == pytest.approx(0.275)
+    assert calibration["evaluated_matches"] == 480
+    assert calibration["low_sample_competitions"] == []
+
 
 
 def test_1x2_calibration_reports_classwise_reliability_bins():
