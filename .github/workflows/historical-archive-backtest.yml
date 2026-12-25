@@ -24,6 +24,15 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -e .
+      - name: Verify archive file and integrity
+        run: |
+          test -f data/import/pronos_historical_matches.csv || {
+            echo "::error::Missing data/import/pronos_historical_matches.csv. Add the exported archive before running this workflow."
+            exit 1
+          }
+          echo "67a89fa950dfd6a5f7ec2f68bc75dcf228e2d969c32817de64ea3fde9706e8bd  data/import/pronos_historical_matches.csv" | sha256sum --check
+          test "$(wc -c < data/import/pronos_historical_matches.csv)" -eq 497670
+          test "$(($(wc -l < data/import/pronos_historical_matches.csv) - 1))" -eq 5753
       - name: Validate archive
         run: python scripts/import_historical_archive.py --csv data/import/pronos_historical_matches.csv --dry-run
       - name: Import archive
