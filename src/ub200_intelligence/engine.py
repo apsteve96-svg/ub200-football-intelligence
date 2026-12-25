@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 
-from .domain import Match
+from .advanced_features import AdvancedMatch, recent_team_profile\nfrom .domain import Match
 from .features import HistoricalMatch, team_rates
 from .models.expected_goals import ExpectedGoalsModel
 from .models.poisson import DixonColesModel, MatchProbabilities
@@ -117,6 +117,36 @@ class FootballAnalysisEngine:
             league_home_goals=league_home_goals,
             league_away_goals=league_away_goals,
         )
+        # Historical xG is a conservative challenger input, not a substitute
+        # for goal history. Require at least five actual xG observations per side.
+        advanced_matches = advanced_matches or []
+        home_profile = recent_team_profile(
+            advanced_matches, team_id=fixture.home_team_id, before=fixture.kickoff, limit=10
+        )
+        away_profile = recent_team_profile(
+            advanced_matches, team_id=fixture.away_team_id, before=fixture.kickoff, limit=10
+        )
+        xg_weight = 0.15
+        if home_profile.xg_coverage >= 5 and home_profile.xg_per_match is not None:
+            rates = replace(
+                rates,
+                home=(1.0 - xg_weight) * rates.home + xg_weight * home_profile.xg_per_match,
+            )
+        if away_profile.xg_coverage >= 5 and away_profile.xga_per_match is not None:
+            rates = replace(
+                rates,
+                home=(1.0 - xg_weight) * rates.home + xg_weight * away_profile.xga_per_match,
+            )
+        if away_profile.xg_coverage >= 5 and away_profile.xg_per_match is not None:
+            rates = replace(
+                rates,
+                away=(1.0 - xg_weight) * rates.away + xg_weight * away_profile.xg_per_match,
+            )
+        if home_profile.xg_coverage >= 5 and home_profile.xga_per_match is not None:
+            rates = replace(
+                rates,
+                away=(1.0 - xg_weight) * rates.away + xg_weight * home_profile.xga_per_match,
+            )
         probabilities = self.poisson.predict(rates.home, rates.away)
         return AnalysisResult(
             match_id=fixture.match_id,
