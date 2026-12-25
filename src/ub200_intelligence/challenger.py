@@ -260,7 +260,7 @@ def rolling_challenger_predictions(
                     prediction=ChallengerPrediction(
                         expected_goals_home=_predict(coefficients[0], home_features),
                         expected_goals_away=_predict(coefficients[1], away_features),
-                        training_rows=len(home_training),
+                        training_rows=training_rows,
                         home_feature_coverage=min(
                             home_profile.xg_coverage, away_profile.xg_coverage,
                             home_profile.shots_coverage,
