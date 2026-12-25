@@ -489,6 +489,73 @@ class SQLiteStore:
             )
         return len(rows)
 
+    def load_advanced_history(self, competition_id: str, *, before: datetime) -> list[object]:
+        """Load source-specific advanced match records without mixing provider IDs.
+
+        Returns AdvancedMatch contracts for the challenger/profile pipeline. Only
+        finished matches strictly before the target kickoff are included.
+        """
+        from .advanced_features import AdvancedMatch
+
+        if before.tzinfo is None or before.utcoffset() is None:
+            raise ValueError("before must be timezone-aware")
+        with self.connect() as con:
+            rows = con.execute(
+                """SELECT m.kickoff,m.home_team_id,m.away_team_id,m.home_score,m.away_score,
+                          m.competition_id,a.stats_json
+                   FROM matches m JOIN advanced_stats a ON a.match_id=m.match_id
+                   WHERE m.competition_id=? AND lower(m.status)='finished'
+                     AND m.home_score IS NOT NULL AND m.away_score IS NOT NULL
+                   ORDER BY m.kickoff""",
+                (competition_id,),
+            ).fetchall()
+        result = []
+        cutoff = before.astimezone(timezone.utc)
+        for row in rows:
+            kickoff = datetime.fromisoformat(row["kickoff"])
+            if kickoff.astimezone(timezone.utc) >= cutoff:
+                continue
+            try:
+                stats = json.loads(row["stats_json"] or "{}")
+            except (TypeError, ValueError, json.JSONDecodeError):
+                stats = {}
+
+            def number(key: str, cast=float):
+                value = stats.get(key)
+                if value is None:
+                    return None
+                try:
+                    parsed = cast(value)
+                    return parsed if parsed >= 0 else None
+                except (TypeError, ValueError, OverflowError):
+                    return None
+
+            result.append(AdvancedMatch(
+                kickoff=kickoff,
+                home_team_id=row["home_team_id"],
+                away_team_id=row["away_team_id"],
+                home_goals=int(row["home_score"]),
+                away_goals=int(row["away_score"]),
+                competition_id=row["competition_id"],
+                home_xg=number("home_xg"),
+                away_xg=number("away_xg"),
+                home_shots=number("home_shots", int),
+                away_shots=number("away_shots", int),
+                home_shots_on_target=number("home_target", int),
+                away_shots_on_target=number("away_target", int),
+                home_big_chances=number("home_big_chances", int),
+                away_big_chances=number("away_big_chances", int),
+                home_corners=number("home_corners", int),
+                away_corners=number("away_corners", int),
+                home_fouls=number("home_fouls", int),
+                away_fouls=number("away_fouls", int),
+                home_yellow_cards=number("home_yellow", int),
+                away_yellow_cards=number("away_yellow", int),
+                home_red_cards=number("home_red", int),
+                away_red_cards=number("away_red", int),
+            ))
+        return result
+
     def load_history(self, competition_id: str, *, before: datetime) -> list[HistoricalMatch]:
         if before.tzinfo is None or before.utcoffset() is None:
             raise ValueError("before must be timezone-aware")
