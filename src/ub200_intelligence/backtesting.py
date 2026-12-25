@@ -264,6 +264,12 @@ def rolling_backtest(
     engine = FootballAnalysisEngine(
         min_history=min_history, min_venue_history=min_venue_history
     )
+    # Candidate path is enabled only for the paired walk-forward ablation.
+    # The default engine remains the production baseline.
+    candidate_engine = FootballAnalysisEngine(
+        min_history=min_history, min_venue_history=min_venue_history,
+        enable_experimental_xg=True,
+    )
     train: list[HistoricalMatch] = []
     advanced_rows = sorted(advanced_matches, key=lambda item: item.kickoff)
     advanced_cursor = 0
@@ -322,7 +328,7 @@ def rolling_backtest(
             league_home_goals=league_home,
             league_away_goals=league_away,
         )
-        result = engine.analyze(
+        result = candidate_engine.analyze(
             fixture, train,
             league_home_goals=league_home,
             league_away_goals=league_away,
