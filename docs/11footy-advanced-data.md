@@ -222,3 +222,10 @@ The challenger backtest also checks fixture identity before training:
 - If the advanced archive contains the same identity more than once, all copies are excluded so repeated provider rows cannot overweight one fixture.
 - The JSON report exposes `baseline_duplicate_fixtures` and `advanced_duplicate_fixtures` counts, separately from `advanced_score_mismatches`.
 - These exclusions are conservative: ambiguous rows are not guessed, averaged, or counted as independent matches.
+
+
+### Comparison by competition and season
+
+The challenger backtest now emits one row per competition and European season (`YYYY/YY`) in `by_competition_and_season`, with separate season-wide weighted summaries. The season boundary is 1 August through 31 July because the current UB200 match table stores kickoff timestamps but does not retain a trusted source season identifier. This convention is appropriate for the five European leagues used by the 11footy workflow; do not reuse it unchanged for calendar-year leagues.
+
+Each season is scored independently, but the chronological training prefix is not reset at the season boundary: earlier completed seasons remain eligible training data, and only matches strictly before each target kickoff are used. Thus a 2024/25 evaluation can learn from eligible 2023/24 matches without using later 2024/25 outcomes. The report includes MAE, RMSE and Poisson NLL for both models, the improvement (positive means challenger is better), compared fixtures, challenger predictions and baseline abstentions for each competition-season pair. Season summaries are weighted by paired fixtures rather than averaging league means equally. Small samples must be treated as descriptive, not decisive.
