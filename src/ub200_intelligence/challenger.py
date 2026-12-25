@@ -76,6 +76,15 @@ def _solve(matrix: list[list[float]], vector: list[float]) -> list[float]:
     return [rows[i][-1] for i in range(n)]
 
 
+def _fit_sufficient(
+    gram: list[list[float]], target: list[float],
+) -> tuple[float, ...]:
+    regularized = [row[:] for row in gram]
+    for index in range(1, len(target)):
+        regularized[index][index] += _RIDGE
+    return tuple(_solve(regularized, target))
+
+
 def _fit(rows: list[tuple[tuple[float, ...], float]]) -> tuple[float, ...]:
     width = len(rows[0][0])
     gram = [[0.0] * width for _ in range(width)]
@@ -85,11 +94,17 @@ def _fit(rows: list[tuple[tuple[float, ...], float]]) -> tuple[float, ...]:
             target[i] += left * outcome
             for j, right in enumerate(features):
                 gram[i][j] += left * right
-    # Do not penalize the intercept.
-    for index in range(1, width):
-        gram[index][index] += _RIDGE
-    return tuple(_solve(gram, target))
+    return _fit_sufficient(gram, target)
 
+
+def _accumulate(
+    gram: list[list[float]], target: list[float],
+    features: tuple[float, ...], outcome: float,
+) -> None:
+    for i, left in enumerate(features):
+        target[i] += left * outcome
+        for j, right in enumerate(features):
+            gram[i][j] += left * right
 
 def _predict(coefficients: tuple[float, ...], features: tuple[float, ...]) -> float:
     value = sum(weight * feature for weight, feature in zip(coefficients, features))
@@ -157,7 +172,7 @@ def fit_multifactor_challenger(
     return ChallengerPrediction(
         expected_goals_home=_predict(home_coefficients, home_features),
         expected_goals_away=_predict(away_coefficients, away_features),
-        training_rows=len(home_training),
+        training_rows=training_rows,
         home_feature_coverage=min(
             home_profile.xg_coverage, away_profile.xg_coverage,
             home_profile.shots_coverage, home_profile.shots_on_target_coverage,
@@ -198,8 +213,12 @@ def rolling_challenger_predictions(
         key=lambda row: row.kickoff.astimezone(timezone.utc),
     )
     prior: list[AdvancedMatch] = []
-    home_training: list[tuple[tuple[float, ...], float]] = []
-    away_training: list[tuple[tuple[float, ...], float]] = []
+    width = len(_SCALES) + 1
+    home_gram = [[0.0] * width for _ in range(width)]
+    away_gram = [[0.0] * width for _ in range(width)]
+    home_target = [0.0] * width
+    away_target = [0.0] * width
+    training_rows = 0
     predictions: list[RollingChallengerRow] = []
     cursor = 0
 
@@ -215,8 +234,11 @@ def rolling_challenger_predictions(
 
         # Predict every fixture at this timestamp using only strictly earlier data.
         coefficients = None
-        if len(home_training) >= _MIN_TRAINING_ROWS:
-            coefficients = (_fit(home_training), _fit(away_training))
+        if training_rows >= _MIN_TRAINING_ROWS:
+            coefficients = (
+                _fit_sufficient(home_gram, home_target),
+                _fit_sufficient(away_gram, away_target),
+            )
         current_features: list[
             tuple[AdvancedMatch, tuple[float, ...] | None, tuple[float, ...] | None]
         ] = []
@@ -259,8 +281,9 @@ def rolling_challenger_predictions(
         # Add the current timestamp's matches only after all predictions are made.
         for target, home_features, away_features in current_features:
             if home_features is not None and away_features is not None:
-                home_training.append((home_features, float(target.home_goals)))
-                away_training.append((away_features, float(target.away_goals)))
+                _accumulate(home_gram, home_target, home_features, float(target.home_goals))
+                _accumulate(away_gram, away_target, away_features, float(target.away_goals))
+                training_rows += 1
         prior.extend(group)
         cursor = end
 
