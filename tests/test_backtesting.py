@@ -181,3 +181,26 @@ def test_weighted_backtest_summary_weights_each_league_by_evaluated_matches():
     one_x_two = summary["markets"]["1x2"]
     assert one_x_two["brier_improvement"] is not None
     assert one_x_two["log_loss_improvement"] is not None
+
+
+
+def test_1x2_calibration_reports_classwise_reliability_bins():
+    report = rolling_backtest(
+        _history(180), competition_id="league-a", min_training_matches=30
+    )
+    assert report.evaluated > 100
+    assert report.classwise_ece_1x2 is not None
+    assert report.calibrated_classwise_ece_1x2 is not None
+    assert report.max_class_calibration_error_1x2 is not None
+    assert report.calibrated_max_class_calibration_error_1x2 is not None
+    for mode in ("raw", "temperature_scaled"):
+        classes = report.reliability_bins_1x2[mode]
+        assert set(classes) == {"home_win", "draw", "away_win"}
+        for bins in classes.values():
+            assert sum(item["count"] for item in bins) == report.evaluated
+            assert all(
+                0.0 <= item["mean_predicted_probability"] <= 1.0
+                and 0.0 <= item["observed_frequency"] <= 1.0
+                for item in bins
+            )
+    assert report.temperature_applied_predictions > 0
