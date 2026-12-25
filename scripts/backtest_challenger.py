@@ -50,7 +50,13 @@ def main() -> int:
 
     store = SQLiteStore(database)
     as_of = datetime.now(timezone.utc)
-    reports: list[dict[str, Any]] = []
+    factors = (
+        "combined", "xg", "shots", "shots_on_target", "big_chances",
+        "corners", "fouls", "cards", "dangerous_attacks",
+    )
+    factor_reports: dict[str, list[dict[str, Any]]] = {
+        factor: [] for factor in factors
+    }
     for competition in FREE_TIER_COMPETITIONS:
         history = store.load_history(competition, before=as_of)
         if not history:
@@ -61,39 +67,68 @@ def main() -> int:
             for team_id in (match.home_team_id, match.away_team_id)
         })
         advanced_history = store.load_advanced_history(team_ids, before=as_of)
-        # The archive has kickoff timestamps but no trusted season field in the
-        # UB200 match schema. Derive the European season boundary consistently.
+        competition_advanced = [
+            row for row in advanced_history
+            if row.competition_id in {competition, f"11footy:{competition}"}
+        ]
         seasons = sorted({
             f"{(row.kickoff.year if row.kickoff.month >= 8 else row.kickoff.year - 1)}/"
             f"{str((row.kickoff.year if row.kickoff.month >= 8 else row.kickoff.year - 1) + 1)[-2:]}"
             for row in history
         })
-        for season in seasons:
-            report = rolling_goal_rate_backtest(
-                history,
-                advanced_history,
-                competition_id=competition,
-                min_training_matches=int(os.getenv("UB200_BACKTEST_MIN_TRAIN", "30")),
-                target_season=season,
-            )
-            reports.append(report.to_dict())
+        print(
+            f"CHALLENGER DATA — {competition}: historiques={len(history)} ; "
+            f"statistiques_avancées={len(competition_advanced)}"
+        )
+        for factor in factors:
+            for season in seasons:
+                report = rolling_goal_rate_backtest(
+                    history,
+                    competition_advanced,
+                    competition_id=competition,
+                    min_training_matches=int(os.getenv("UB200_BACKTEST_MIN_TRAIN", "30")),
+                    target_season=season,
+                    factor=factor,
+                )
+                payload = report.to_dict()
+                payload["factor"] = factor
+                payload["season"] = season
+                factor_reports[factor].append(payload)
 
+    # Keep the historical combined-challenger fields stable for existing validators.
+    reports = factor_reports["combined"]
+    factor_summaries = {
+        factor: _weighted_summary(rows)
+        for factor, rows in factor_reports.items()
+    }
+    factor_totals = {
+        factor: {
+            "challenger_predictions": sum(
+                int(row["challenger_predictions"]) for row in rows
+            ),
+            "compared_fixtures": sum(
+                int(row["compared_fixtures"]) for row in rows
+            ),
+            "baseline_abstentions": sum(
+                int(row["baseline_abstentions_on_challenger_cohort"]) for row in rows
+            ),
+        }
+        for factor, rows in factor_reports.items()
+    }
     total_predictions = sum(int(row["challenger_predictions"]) for row in reports)
     total_compared = sum(int(row["compared_fixtures"]) for row in reports)
     output = {
         "database": str(database),
         "as_of_utc": as_of.isoformat(),
-        "method": "strict_rolling_origin_same_fixture_goal_rate_ablation_by_european_season",
-        "season_convention": "1 August to 31 July; target seasons are evaluated separately while all strictly earlier seasons remain eligible for training.",
+        "method": "strict_rolling_origin_same_fixture_individual_factor_ablation_by_european_season",
+        "season_convention": "1 August to 31 July; each target season is evaluated separately while strictly earlier completed matches remain eligible for training.",
+        "factors": list(factors),
         "reports": reports,
         "by_competition_and_season": reports,
-        "weighted_summary": _weighted_summary(reports),
-        "season_summaries": {
-            season: _weighted_summary([
-                row for row in reports if row.get("season") == season
-            ])
-            for season in sorted({str(row["season"]) for row in reports if row.get("season")})
-        },
+        "weighted_summary": factor_summaries["combined"],
+        "factor_reports": factor_reports,
+        "factor_summaries": factor_summaries,
+        "factor_totals": factor_totals,
         "total_challenger_predictions": total_predictions,
         "total_compared_fixtures": total_compared,
         "total_baseline_abstentions": sum(
@@ -114,9 +149,9 @@ def main() -> int:
             "n'est utilisée dans cette évaluation."
         ),
         "promotion_rule": (
-            "Ne pas intégrer le challenger en production sur la seule base de ce rapport. "
-            "Exiger une amélioration cohérente sur MAE, RMSE et Poisson NLL, une couverture "
-            "suffisante par compétition, puis confirmer sur un holdout chronologique ultérieur."
+            "Aucun facteur ne doit être activé automatiquement. Chaque facteur isolé "
+            "doit améliorer MAE, RMSE et Poisson NLL sur un holdout chronologique, "
+            "avec couverture suffisante dans plusieurs compétitions et sans régression."
         ),
     }
     print(json.dumps(output, ensure_ascii=False, indent=2))
