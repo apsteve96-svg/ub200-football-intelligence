@@ -434,7 +434,7 @@ def main() -> int:
         market_calibration_by_competition = {
             competition: store.load_market_calibration_evidence(
                 model_version, competition_id=competition, before=now,
-                limit=1500, calibration_training_minimum=100,
+                limit=500, calibration_training_minimum=100,
             )
             for competition in collected_competitions
         }
