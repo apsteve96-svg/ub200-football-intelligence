@@ -12,12 +12,16 @@ on:
       - "src/ub200_intelligence/challenger.py"
       - "src/ub200_intelligence/challenger_backtest.py"
       - "src/ub200_intelligence/backtesting.py"
+      - "src/ub200_intelligence/storage.py"
+      - "src/ub200_intelligence/markets.py"
       - "src/ub200_intelligence/engine.py"
+      - "scripts/production_cycle.py"
       - "tests/test_engine.py"
       - "tests/test_factor_promotion.py"
       - "scripts/backtest.py"
       - "tests/test_backtesting.py"
       - "tests/test_challenger.py"
+      - "tests/test_market_calibration.py"
       - "docs/11footy-advanced-data.md"
   workflow_dispatch:
     inputs:
