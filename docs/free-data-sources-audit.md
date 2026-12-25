@@ -75,3 +75,30 @@ Les URL RSS sont des candidats à surveiller, pas des garanties de disponibilit�
 4. Renforcer le collecteur RSS existant (santé/cache/erreurs/corroboration) et étendre progressivement les flux vérifiés.
 5. Ajouter un tableau de bord de couverture par compétition/champ/âge de donnée.
 6. Connecter les statistiques normalisées au modèle challenger et mesurer leur apport avant toute promotion en production.
+
+
+## Implémentation réelle — première tranche (25 décembre 2026)
+
+Code ajouté sur la branche de travail, sans suppression de fournisseur existant :
+
+- `src/ub200_intelligence/providers/public_datasets.py` : téléchargements HTTP de fichiers publics JSON/CSV, reprises prudentes, validation, normalisation et conservation des champs manquants.
+- `scripts/ingest_public_datasets.py` : commande autonome pour alimenter SQLite; `--all-leagues` permet de parcourir l'index Open-Matchday complet.
+- `scripts/production_cycle.py` : collecte publique additive au début du cycle, activée par défaut et isolée par source; les erreurs d'un collecteur sont journalisées sans bloquer l'autre ni les fournisseurs existants.
+- `tests/test_public_datasets.py` : tests de parsing, de nullabilité et de persistance.
+- Workflow CI : compilation du nouveau script et tests automatiques.
+
+### Isolation volontaire avant rapprochement
+
+Les lignes sont persistées avec des compétitions `openfootball:<code>` et `openmatchday:<folder>`, et des identifiants d'équipe `public-team:<slug>`. Elles ne sont donc pas encore fusionnées dans les historiques de production `PL`, `BL1`, etc. Cette précaution empêche le double comptage de rencontres présentes chez plusieurs fournisseurs. La prochaine étape est le rapprochement fiable par date, équipes, compétition et score, puis l'injection des statistiques dans les profils du modèle challenger.
+
+### Limites connues de cette tranche
+
+- OpenFootball JSON actuel : 7 codes de compétitions de première division configurés (PL, BL1, PD, FL1, SA, DED, PPL); le dépôt `openfootball/world` contient des fichiers Football.TXT africains qui nécessitent un parseur distinct à ajouter.
+- Open-Matchday : 15 compétitions prioritaires par défaut; `--all-leagues` ou `UB200_PUBLIC_ALL_LEAGUES=true` active la découverte de l'index complet. La couverture statistique varie selon la compétition; les cellules vides restent nulles.
+- Open-Matchday autorise l'usage personnel/non commercial avec attribution, mais rappelle que les conditions des fournisseurs amont restent applicables. La collecte n'utilise que les CSV publiés du dépôt; elle n'appelle pas les API sportives amont.
+- La CI valide le code et les parseurs sur des données synthétiques. Elle ne prouve pas à elle seule que chaque fichier distant est disponible à chaque exécution.
+- Les données téléchargées ne sont pas encore utilisées dans les probabilités du modèle de production; elles sont stockées dans la couche source isolée en attente du rapprochement et des backtests.
+
+### Validation CI
+
+Sur le commit `99fc6965ab9b7a015d529e92fbf7db98258d72e5`, le workflow GitHub Actions `Python checks` a réussi : compilation des scripts, Ruff et **116 tests passés**. Cela valide les contrats et tests logiciels, pas encore la performance prédictive ni la disponibilité permanente des fournisseurs.
