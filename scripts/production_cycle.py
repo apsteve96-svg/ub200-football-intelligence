@@ -661,7 +661,7 @@ def main() -> int:
                 store.upsert_daily_selections(
                     selection_date,
                     match_id,
-                    "dixon-coles-multimarket-v1",
+                    model_version,
                     now.isoformat(),
                     [selection],
                 )
