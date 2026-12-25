@@ -306,7 +306,8 @@ def main() -> int:
     if os.getenv("UB200_ENABLE_PUBLIC_DATASETS", "true").strip().lower() in {"1", "true", "yes", "on"}:
         seasons = tuple(
             item.strip() for item in os.getenv(
-                "UB200_PUBLIC_SEASONS", os.getenv("UB200_PUBLIC_SEASON", "2026-27")
+                "UB200_PUBLIC_SEASONS",
+                os.getenv("UB200_PUBLIC_SEASON", ",".join(DEFAULT_ARCHIVE_SEASONS)),
             ).split(",") if item.strip()
         )
         try:
