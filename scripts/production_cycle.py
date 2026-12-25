@@ -40,7 +40,6 @@ from ub200_intelligence.providers.public_datasets import (
 from ub200_intelligence.storage import SQLiteStore
 from ub200_intelligence.settlement import report_by_market, settle_pending
 from ub200_intelligence.publishing.telegram import TelegramPublisher
-from ub200_intelligence.publishing.metricool import MetricoolPublisher
 
 
 COMPETITIONS = tuple(
@@ -122,24 +121,13 @@ def publish_daily_selection(
         )
         return
     if result.status == "failed":
-        print(f"PUBLICATION — Telegram refusé; tentative du relais Metricool: {result.error}")
-        metricool = MetricoolPublisher().schedule(selection_date, message)
         store.finish_publication(
-            publication_id,
-            status=metricool.status,
-            message_id=(f"metricool:{metricool.post_id}" if metricool.post_id else None),
-            error=metricool.error or result.error,
+            publication_id, status="failed", message_id=None, error=result.error,
         )
-        if metricool.status == "scheduled":
-            print(
-                f"PUBLICATION — programmation Metricool confirmée pour {selection_date}; "
-                f"post_id={metricool.post_id or 'non fourni'}; réseau=Facebook"
-            )
-        else:
-            print(
-                f"PUBLICATION — Telegram refusé et Metricool {metricool.status}: "
-                f"{metricool.error}"
-            )
+        print(
+            f"PUBLICATION — Telegram refusé : {result.error}; "
+            "aucun relais externe n'est configuré."
+        )
         return
     # An ambiguous Telegram timeout is never replayed through another network:
     # the original message may already have been accepted.
@@ -147,8 +135,8 @@ def publish_daily_selection(
         publication_id, status="unknown", message_id=None, error=result.error,
     )
     print(
-        "PUBLICATION — résultat Telegram incertain; aucun relais Metricool "
-        "pour éviter une double publication."
+        "PUBLICATION — résultat Telegram incertain; aucune seconde tentative "
+        "automatique afin d’éviter une double publication."
     )
 
 
