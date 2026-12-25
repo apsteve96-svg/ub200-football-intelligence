@@ -1,11 +1,6 @@
 name: 11footy advanced statistics backtest
 
 on:
-  push:
-    branches:
-      - feat/multifactor-prediction-v2
-    paths:
-      - .github/workflows/11footy-advanced-backtest.yml
   workflow_dispatch:
     inputs:
       release_tag:
