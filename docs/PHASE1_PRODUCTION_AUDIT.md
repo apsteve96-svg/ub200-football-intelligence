@@ -1,6 +1,6 @@
 # Phase 1 — audit de mise en production réelle
 
-Dernière vérification : 25 décembre 2026  
+Dernière vérification : 25 décembre 2026 — revue complémentaire après dry-run candidat  
 Branche auditée : `feat/multifactor-prediction-v2`  
 Branche de production actuelle : `main`
 
@@ -183,3 +183,20 @@ Le dernier backtest factoriel validé n'a autorisé aucun facteur avancé. xG, t
 - Aucun merge vers `main`, aucun envoi Telegram et aucune publication sociale ne sont autorisés par ce correctif.
 
 **État :** correction du déclenchement et du délai du workflow effectuée ; validation CI en cours ; production réelle toujours non déclarée.
+
+
+## Revue complémentaire calibration et dry-run — 25 décembre 2026
+
+Le cycle candidat [51856063482](https://github.com/apsteve96-svg/ub200-football-intelligence/actions/runs/51856063482) a terminé avec succès sur `feat/multifactor-prediction-v2` : collecte/analyse, backtest rolling-origin et sauvegarde de la base. L'environnement confirme explicitement `UB200_DISABLE_PUBLICATION=true`. Aucun message Telegram ou social n'a été envoyé. L'artefact SQLite `ub200-database-51856063482` a été sauvegardé pour audit.
+
+Le backtest a évalué 2 093 rencontres et enregistré 1 468 abstentions. Le ROI n'est pas calculé, car le rapport ne dispose pas d'archives de cotes pré-match horodatées suffisamment fiables. Ces chiffres décrivent un dry-run technique, pas une preuve de rentabilité ni une autorisation de publier.
+
+### Interprétation du signal ECE 1X2
+
+Le maximum ECE brut de 0,518 observé dans le détail du rapport appartient à la compétition CL, où seulement 3 rencontres ont été évaluées et 105 ont été refusées. Il ne s'agit pas d'une ECE globale. Un échantillon de trois matchs est trop faible pour tirer une conclusion fiable sur la calibration de cette compétition.
+
+Pour éviter cette confusion, `weighted_backtest_summary()` expose désormais séparément les ECE top-label brut et recalibré, les ECE classwise, les erreurs maximales par classe, pondérés par le nombre de matchs évalués, ainsi que la liste des compétitions avec moins de 100 évaluations. Cette agrégation est descriptive : elle ne remplace pas les seuils stricts de validation par compétition et par sélection.
+
+Les métriques de calibration observées dans le dry-run justifient de maintenir les garde-fous : la recalibration binaire ne réduit pas systématiquement le Brier et le Log Loss, notamment sur Over 2.5 et BTTS Oui. Les sélections doivent continuer à être bloquées lorsque la recalibration détériore les métriques au-delà des tolérances définies.
+
+Le changement de rapport doit passer la CI complète puis un nouveau dry-run avant que les métriques agrégées corrigées puissent être considérées comme vérifiées. Aucun facteur avancé n'est promu ; le modèle de production reste goals-only. `main` n'a pas été modifiée et le PR n'a pas été fusionné.
