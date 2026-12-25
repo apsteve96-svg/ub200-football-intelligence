@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+from datetime import datetime, timezone
 from pathlib import Path
 
 from ub200_intelligence.backtesting import rolling_backtest, weighted_backtest_summary
@@ -26,11 +27,9 @@ def main() -> int:
         return 2
     store = SQLiteStore(database)
     reports = []
+    as_of = datetime.now(timezone.utc)
     for competition in FREE_TIER_COMPETITIONS:
-        history = store.load_history(
-            competition,
-            before=__import__("datetime").datetime.now(__import__("datetime").timezone.utc),
-        )
+        history = store.load_history(competition, before=as_of)
         if not history:
             continue
         team_ids = sorted({
@@ -39,7 +38,7 @@ def main() -> int:
         })
         advanced_history = store.load_advanced_history(
             team_ids,
-            before=__import__("datetime").datetime.now(__import__("datetime").timezone.utc),
+            before=as_of,
         )
         report = rolling_backtest(
             history,
