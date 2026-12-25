@@ -413,14 +413,20 @@ def main() -> int:
 
         now = datetime.now(timezone.utc)
         model_version = "dixon-coles-multimarket-v1"
-        calibration_history = store.load_calibration_history(
-            model_version, before=now, limit=250
-        )
-        calibration_temperature = fit_temperature(calibration_history)
-        print(
-            f"CALIBRATION 1X2 — {len(calibration_history)} résultats antérieurs admissibles; "
-            f"température={calibration_temperature:.2f}"
-        )
+        calibration_by_competition: dict[str, float] = {}
+        for calibration_competition in collected_competitions:
+            calibration_history = store.load_calibration_history(
+                model_version, before=now, limit=250,
+                competition_id=calibration_competition,
+            )
+            calibration_by_competition[calibration_competition] = fit_temperature(
+                calibration_history
+            )
+            print(
+                f"CALIBRATION 1X2 — {calibration_competition}: "
+                f"{len(calibration_history)} résultats antérieurs admissibles; "
+                f"température={calibration_by_competition[calibration_competition]:.2f}"
+            )
         engine = FootballAnalysisEngine(min_history=10, min_venue_history=5)
         ready = abstained = 0
         daily_candidates: dict[str, list[tuple[str, object]]] = {}
@@ -434,6 +440,7 @@ def main() -> int:
                 print(f"COTES — collecte demandée mais indisponible : {exc}")
     
         for competition in collected_competitions:
+            calibration_temperature = calibration_by_competition.get(competition, 1.0)
             fixtures = store.upcoming_fixtures(competition, after=now, limit=100)
             print(f"FENÊTRE — {competition}: {len(fixtures)} rencontres à analyser")
             for fixture in fixtures:
