@@ -109,6 +109,12 @@ def test_rolling_backtest_reports_direct_advanced_vs_base_model_comparison():
             away_team_id=row.away_team_id, home_goals=row.home_goals,
             away_goals=row.away_goals, competition_id=row.competition_id,
             home_xg=2.4, away_xg=0.5,
+            home_shots=13, away_shots=8,
+            home_shots_on_target=5, away_shots_on_target=3,
+            home_big_chances=3, away_big_chances=1,
+            home_corners=6, away_corners=4,
+            home_fouls=9, away_fouls=12,
+            home_yellow_cards=1, away_yellow_cards=2,
         )
         for row in history
     ]
@@ -121,6 +127,12 @@ def test_rolling_backtest_reports_direct_advanced_vs_base_model_comparison():
     assert report.advanced_log_loss_improvement is not None
     assert report.advanced_brier_improvement is not None
     assert report.advanced_coverage_predictions > 0
+    assert report.shots_coverage_predictions > 0
+    assert report.shots_on_target_coverage_predictions > 0
+    assert report.big_chances_coverage_predictions > 0
+    assert report.corners_coverage_predictions > 0
+    assert report.fouls_coverage_predictions > 0
+    assert report.cards_coverage_predictions > 0
     assert report.advanced_coverage_rate is not None
     assert 0 <= report.advanced_coverage_predictions <= report.evaluated
     assert 0.0 <= report.advanced_coverage_rate <= 1.0
