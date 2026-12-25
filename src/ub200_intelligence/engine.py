@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from math import isfinite
 
 from .advanced_features import AdvancedMatch, recent_team_profile
@@ -246,8 +246,27 @@ class FootballAnalysisEngine:
                     log_loss = float(item["log_loss"])
                     raw_log_loss = float(item["raw_log_loss"])
                     values = (ece, raw_ece, brier, raw_brier, log_loss, raw_log_loss)
-                    if not all(isfinite(value) and value >= 0 for value in values):
+                    if (
+                        not all(isfinite(value) and value >= 0 for value in values)
+                        or any(value > 1.0 for value in (ece, raw_ece, brier, raw_brier))
+                    ):
                         failures.append("metriques_calibration_invalides")
+                    if item.get("competition_id") != fixture.competition_id:
+                        failures.append("championnat_calibration_incompatible")
+                    kickoff = fixture.kickoff.astimezone(timezone.utc)
+                    season_start = kickoff.year if kickoff.month >= 8 else kickoff.year - 1
+                    expected_season = f"{season_start}/{str(season_start + 1)[-2:]}"
+                    if item.get("season") != expected_season:
+                        failures.append("saison_calibration_incompatible")
+                    validated_at = datetime.fromisoformat(str(item["validated_at"]))
+                    if validated_at.tzinfo is None or validated_at.utcoffset() is None:
+                        failures.append("date_calibration_sans_fuseau")
+                    else:
+                        validation_time = validated_at.astimezone(timezone.utc)
+                        if validation_time > kickoff:
+                            failures.append("calibration_posterieure_au_match")
+                        if (kickoff - validation_time) > timedelta(days=30):
+                            failures.append("rapport_calibration_perime")
                     if sample < self.min_market_calibration_matches:
                         failures.append("echantillon_calibration_insuffisant")
                     if ece > self.max_market_ece:
