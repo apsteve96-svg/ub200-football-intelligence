@@ -16,6 +16,7 @@ from datetime import date, timedelta, datetime, timezone
 from zoneinfo import ZoneInfo
 from pathlib import Path
 
+from ub200_intelligence.backfill import backfill_walk_forward_predictions
 from ub200_intelligence.engine import FootballAnalysisEngine
 from ub200_intelligence.calibration import fit_temperature, temperature_scale
 from ub200_intelligence.identity import audit_team_identities, normalize_team_name
@@ -426,6 +427,14 @@ def main() -> int:
 
         now = datetime.now(timezone.utc)
         model_version = "dixon-coles-multimarket-v2-goals-only"
+        backfilled_predictions = backfill_walk_forward_predictions(
+            store, collected_competitions,
+            model_version=model_version, before=now,
+        )
+        print(
+            f"BACKFILL WALK-FORWARD — {backfilled_predictions} prévisions historiques "
+            "reconstruites sans fuite temporelle pour la calibration."
+        )
         calibration_by_competition: dict[str, float] = {}
         for calibration_competition in collected_competitions:
             calibration_history = store.load_calibration_history(
