@@ -34,6 +34,8 @@ class FootballAnalysisEngine:
     def __init__(self, *, min_history: int = 10, min_venue_history: int = 5,
                  half_life_days: float = 180.0, shrinkage_matches: float = 5.0,
                  rho: float = -0.06, external_stats_weight: float = 0.25,
+                 enable_experimental_xg: bool = False,
+                 enable_experimental_external_stats: bool = False,
                  max_history_age_days: int = 365,
                  min_market_calibration_matches: int = 200,
                  max_market_ece: float = 0.08):
@@ -45,6 +47,10 @@ class FootballAnalysisEngine:
         if not 0.0 <= external_stats_weight <= 0.5:
             raise ValueError("external_stats_weight must be between 0 and 0.5")
         self.external_stats_weight = external_stats_weight
+        # Experimental inputs are disabled in production unless a controlled
+        # walk-forward evaluation explicitly opts into the candidate path.
+        self.enable_experimental_xg = enable_experimental_xg
+        self.enable_experimental_external_stats = enable_experimental_external_stats
         if max_history_age_days < 1 or min_market_calibration_matches < 1:
             raise ValueError("abstention thresholds must be positive")
         if not 0.0 < max_market_ece < 1.0:
@@ -132,12 +138,13 @@ class FootballAnalysisEngine:
                 )
             return replace(rate, **updates) if updates else rate
 
-        home_venue = blend_venue(
-            home_venue, external_team_stats.get(fixture.home_team_id), "home"
-        )
-        away_venue = blend_venue(
-            away_venue, external_team_stats.get(fixture.away_team_id), "away"
-        )
+        if self.enable_experimental_external_stats:
+            home_venue = blend_venue(
+                home_venue, external_team_stats.get(fixture.home_team_id), "home"
+            )
+            away_venue = blend_venue(
+                away_venue, external_team_stats.get(fixture.away_team_id), "away"
+            )
 
         if home_all.matches < self.min_history:
             reasons.append("historique_global_domicile_insuffisant")
@@ -178,36 +185,39 @@ class FootballAnalysisEngine:
             league_home_goals=league_home_goals,
             league_away_goals=league_away_goals,
         )
-        # Historical xG is a conservative challenger input, not a substitute
-        # for goal history. Require at least five actual xG observations per side.
-        advanced_matches = advanced_matches or []
-        home_profile = recent_team_profile(
-            advanced_matches, team_id=fixture.home_team_id, before=fixture.kickoff, limit=10
-        )
-        away_profile = recent_team_profile(
-            advanced_matches, team_id=fixture.away_team_id, before=fixture.kickoff, limit=10
-        )
-        xg_weight = 0.15
-        home_xg_signal = [
-            value for value in (home_profile.xg_per_match, away_profile.xga_per_match)
-            if value is not None
-        ] if home_profile.xg_coverage >= 5 and away_profile.xg_coverage >= 5 else []
-        away_xg_signal = [
-            value for value in (away_profile.xg_per_match, home_profile.xga_per_match)
-            if value is not None
-        ] if away_profile.xg_coverage >= 5 and home_profile.xg_coverage >= 5 else []
-        if home_xg_signal:
-            rates = replace(
-                rates,
-                home=(1.0 - xg_weight) * rates.home
-                + xg_weight * (sum(home_xg_signal) / len(home_xg_signal)),
+        # xG is an experimental candidate. Production defaults to the
+        # goal-history baseline; only the dedicated walk-forward ablation opts in.
+        if self.enable_experimental_xg:
+            advanced_matches = advanced_matches or []
+            home_profile = recent_team_profile(
+                advanced_matches, team_id=fixture.home_team_id,
+                before=fixture.kickoff, limit=10,
             )
-        if away_xg_signal:
-            rates = replace(
-                rates,
-                away=(1.0 - xg_weight) * rates.away
-                + xg_weight * (sum(away_xg_signal) / len(away_xg_signal)),
+            away_profile = recent_team_profile(
+                advanced_matches, team_id=fixture.away_team_id,
+                before=fixture.kickoff, limit=10,
             )
+            xg_weight = 0.15
+            home_xg_signal = [
+                value for value in (home_profile.xg_per_match, away_profile.xga_per_match)
+                if value is not None
+            ] if home_profile.xg_coverage >= 5 and away_profile.xg_coverage >= 5 else []
+            away_xg_signal = [
+                value for value in (away_profile.xg_per_match, home_profile.xga_per_match)
+                if value is not None
+            ] if away_profile.xg_coverage >= 5 and home_profile.xg_coverage >= 5 else []
+            if home_xg_signal:
+                rates = replace(
+                    rates,
+                    home=(1.0 - xg_weight) * rates.home
+                    + xg_weight * (sum(home_xg_signal) / len(home_xg_signal)),
+                )
+            if away_xg_signal:
+                rates = replace(
+                    rates,
+                    away=(1.0 - xg_weight) * rates.away
+                    + xg_weight * (sum(away_xg_signal) / len(away_xg_signal)),
+                )
         try:
             probabilities = self.poisson.predict(rates.home, rates.away)
         except (ValueError, ArithmeticError, OverflowError):
