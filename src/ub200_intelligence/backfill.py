@@ -63,13 +63,18 @@ def backfill_walk_forward_predictions(
         pending_groups: list[tuple[datetime, list[HistoricalMatch]]] = []
         cursor = 0
         while cursor < len(ordered):
-            group_kickoff = ordered[cursor][1]
+            # Group every fixture on the same UTC date. Public archives may
+            # publish only a date (or a synthetic noon time); withholding the
+            # entire day prevents same-day result leakage across different kickoffs.
+            group_day = ordered[cursor][1].date()
             group = []
-            while cursor < len(ordered) and ordered[cursor][1] == group_kickoff:
+            while cursor < len(ordered) and ordered[cursor][1].date() == group_day:
                 group.append(ordered[cursor])
                 cursor += 1
+            group_start = group[0][1]
+            group_end = max(kickoff for _row, kickoff in group)
 
-            while pending_groups and pending_groups[0][0] <= group_kickoff:
+            while pending_groups and pending_groups[0][0] <= group_start:
                 _available_at, available_history = pending_groups.pop(0)
                 training.extend(available_history)
 
@@ -141,7 +146,7 @@ def backfill_walk_forward_predictions(
             # A result is not assumed available until three hours after kickoff.
             # This also withholds earlier-starting matches that may still be live.
             pending_groups.append((
-                group_kickoff + timedelta(hours=3), group_history,
+                group_end + timedelta(hours=3), group_history,
             ))
 
         inserted += store.upsert_model_predictions_batch(batch)

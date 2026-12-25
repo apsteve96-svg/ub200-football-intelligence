@@ -67,7 +67,7 @@ def test_walk_forward_backfill_uses_only_pre_kickoff_history_and_is_idempotent(t
     ) == 0
 
 
-def test_backfill_withholds_every_fixture_at_the_same_kickoff(tmp_path):
+def test_backfill_withholds_every_fixture_on_the_same_utc_day(tmp_path):
     teams = ("Alpha", "Bravo", "Charlie", "Delta")
     start = datetime(2026, 1, 1, tzinfo=timezone.utc)
     history = []
@@ -88,20 +88,20 @@ def test_backfill_withholds_every_fixture_at_the_same_kickoff(tmp_path):
                     away_team_name=teams[away_index],
                 ))
                 index += 1
-    shared_kickoff = start + timedelta(days=7 * 48)
+    shared_kickoff = start + timedelta(days=7 * 48, hours=14)
     target_a = Match(
         "same-a", "PL", "Alpha", "Bravo", shared_kickoff,
         status="finished", home_score=0, away_score=0,
         home_team_name="Alpha", away_team_name="Bravo",
     )
     target_b = Match(
-        "same-b", "PL", "Charlie", "Delta", shared_kickoff,
+        "same-b", "PL", "Charlie", "Delta", shared_kickoff + timedelta(hours=6),
         status="finished", home_score=2, away_score=1,
         home_team_name="Charlie", away_team_name="Delta",
     )
     target_c = Match(
         "same-c", "PL", "Alpha", "Charlie",
-        shared_kickoff + timedelta(hours=1),
+        shared_kickoff + timedelta(hours=8),
         status="finished", home_score=1, away_score=2,
         home_team_name="Alpha", away_team_name="Charlie",
     )
@@ -110,7 +110,7 @@ def test_backfill_withholds_every_fixture_at_the_same_kickoff(tmp_path):
     third_predictions = []
 
     for run_index, first_score in enumerate(((0, 0), (4, 0))):
-        store = SQLiteStore(tmp_path / f"same-kickoff-{run_index}.sqlite")
+        store = SQLiteStore(tmp_path / f"same-day-{run_index}.sqlite")
         altered_a = Match(
             target_a.match_id, target_a.competition_id,
             target_a.home_team_id, target_a.away_team_id, target_a.kickoff,

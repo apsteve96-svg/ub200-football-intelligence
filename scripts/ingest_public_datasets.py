@@ -18,7 +18,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--seasons",
-        default=os.getenv("UB200_PUBLIC_SEASONS", os.getenv("UB200_PUBLIC_SEASON", "2026-27")),
+        default=os.getenv("UB200_PUBLIC_SEASONS", ",".join(__import__("ub200_intelligence.providers.public_collection", fromlist=["DEFAULT_ARCHIVE_SEASONS"]).DEFAULT_ARCHIVE_SEASONS)),
         help="comma-separated seasons, e.g. 2019-20,2020-21,2021-22",
     )
     parser.add_argument("--skip-openfootball-json", action="store_true")

@@ -163,3 +163,37 @@ Le rapport indique ces sources comme `blocked_by_license_policy`, sans les tél�
 La commande dédiée accepte plusieurs saisons :
 `python scripts/ingest_public_datasets.py --seasons 2019-20,2020-21,2021-22`.
 Le cycle de production utilise `UB200_PUBLIC_SEASONS` (ou la saison courante par défaut). Les données historiques restent isolées; elles ne sont pas injectées dans le modèle ni dans les calibrations tant que le rapprochement des équipes, compétitions et fixtures n'est pas validé chronologiquement. Aucun seuil OOS n'est abaissé.
+
+
+## Réconciliation des archives historiques — 25 décembre 2026
+
+Le registre OpenFootball est étendu aux compétitions UB200 pour lesquelles un fichier JSON existe :
+PL (`en.1.json`), ELC (`en.2.json`), BL1 (`de.1.json`), SA (`it.1.json`),
+PD (`es.1.json`), FL1 (`fr.1.json`), DED (`nl.1.json`), PPL (`pt.1.json`) et
+BSA (`br.1.json`). L'absence d'un fichier est rapportée comme indisponible, pas comme une saison vide.
+
+Le collecteur rapporte par saison et compétition le nombre de lignes reçues, résultats terminés,
+rencontres non notées et fichiers indisponibles. Les manifestes sont mis en cache sept jours dans
+`provider_payloads`, puis les lignes sont rechargées depuis SQLite pour la réconciliation.
+
+### Règles de rapprochement
+- Seuls les identifiants canoniques `fd:` déjà connus sont candidats.
+- Le nom normalisé doit correspondre exactement et de façon unique; aucun fuzzy matching.
+- La compétition cible est déterminée par le mapping explicite ci-dessus.
+- La date UTC, le domicile et l'extérieur doivent correspondre. Les scores existants doivent être identiques.
+- Un match canonique existant sans score peut être complété; un score contradictoire est rejeté.
+- Les archives sans équipe connue, les collisions, les fixtures ambigus et les scores divergents sont consignés dans `legacy_archive_records`.
+- Les nouveaux matchs utilisent des IDs `archive:openfootball:` stables, mais les IDs sources sont conservés dans l'audit.
+
+Les archives OpenFootball World restent dans leur espace de noms africain; elles ne sont pas réaffectées à PL/ELC/BL1/etc. sans mapping de compétition vérifié.
+
+### Walk-forward
+Le backfill regroupe maintenant tous les matchs d'une même date UTC, même si leurs heures diffèrent.
+Les résultats d'une journée ne peuvent donc jamais servir à prédire un autre match de cette journée.
+Ils ne deviennent disponibles pour l'entraînement qu'après trois heures suivant le dernier coup d'envoi
+de cette journée. Les prédictions reconstruites restent étiquetées `walk_forward_reconstruction`,
+pas comme des pronostics réellement publiés à l'époque.
+
+La collecte par défaut couvre les saisons 2015-16 à 2026-27; le paramètre
+`UB200_PUBLIC_SEASONS` ou `--seasons` permet de réduire ou étendre la fenêtre.
+Les seuils de calibration de 100 observations d'entraînement et 200 observations OOS ne changent pas.

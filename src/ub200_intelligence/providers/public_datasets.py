@@ -27,7 +27,7 @@ OPENMATCHDAY_INDEX = f"{OPENMATCHDAY_BASE}/LEAGUE_INDEX.md"
 OPENFOOTBALL_COMPETITIONS = {
     "PL": "en.1.json", "BL1": "de.1.json", "PD": "es.1.json",
     "FL1": "fr.1.json", "SA": "it.1.json", "DED": "nl.1.json",
-    "PPL": "pt.1.json",
+    "PPL": "pt.1.json", "ELC": "en.2.json", "BSA": "br.1.json",
 }
 DEFAULT_OPENMATCHDAY_LEAGUES = (
     "ENG_1_premier-league", "ESP_1_la-liga", "GER_1_bundesliga",
@@ -144,23 +144,49 @@ class OpenFootballJSONCollector:
     def __init__(self, *, downloader: PublicFileDownloader | None = None):
         self.downloader = downloader or PublicFileDownloader()
 
-    def collect(self, season: str, competitions: dict[str, str] | None = None) -> list[PublicMatch]:
+    def collect_with_coverage(
+        self, season: str, competitions: dict[str, str] | None = None
+    ) -> tuple[list[PublicMatch], dict[str, dict[str, Any]]]:
+        """Collect one season and report every requested competition file."""
         output: list[PublicMatch] = []
+        coverage: dict[str, dict[str, Any]] = {}
         for code, filename in (competitions or OPENFOOTBALL_COMPETITIONS).items():
             url = f"{OPENFOOTBALL_BASE}/{quote(season)}/{quote(filename)}"
             try:
                 payload = json.loads(self.downloader.text(url))
-            except PublicDatasetError:
+            except PublicDatasetError as exc:
+                coverage[code] = {
+                    "file": filename, "status": "unavailable",
+                    "received": 0, "finished": 0, "detail": str(exc),
+                }
                 continue
             except json.JSONDecodeError as exc:
-                raise PublicDatasetError(f"invalid JSON from {url}") from exc
-            for row in payload.get("matches", []):
+                coverage[code] = {
+                    "file": filename, "status": "invalid_json",
+                    "received": 0, "finished": 0,
+                    "detail": f"{type(exc).__name__}: {exc}",
+                }
+                continue
+            rows = payload.get("matches", []) if isinstance(payload, dict) else []
+            if not isinstance(rows, list):
+                coverage[code] = {
+                    "file": filename, "status": "invalid_schema",
+                    "received": 0, "finished": 0,
+                    "detail": "matches must be a JSON array",
+                }
+                continue
+            received = 0
+            finished = 0
+            for row in rows:
                 if not isinstance(row, dict):
                     continue
                 home, away, day = row.get("team1"), row.get("team2"), row.get("date")
                 if not home or not away or not day:
                     continue
-                kickoff = _parse_datetime(str(day), row.get("time"), timezone.utc)
+                try:
+                    kickoff = _parse_datetime(str(day), row.get("time"), timezone.utc)
+                except PublicDatasetError:
+                    continue
                 score = row.get("score") or {}
                 ft = score.get("ft") if isinstance(score, dict) else None
                 hg = _int(ft[0]) if isinstance(ft, list) and len(ft) == 2 else None
@@ -174,7 +200,21 @@ class OpenFootballJSONCollector:
                     home_score=hg, away_score=ag,
                 )
                 output.append(PublicMatch(match, "openfootball", url, raw=row))
-        return output
+                received += 1
+                finished += int(hg is not None and ag is not None)
+            coverage[code] = {
+                "file": filename,
+                "status": "available" if received else "empty",
+                "received": received,
+                "finished": finished,
+                "scheduled_or_unscored": received - finished,
+            }
+        return output, coverage
+
+    def collect(self, season: str, competitions: dict[str, str] | None = None) -> list[PublicMatch]:
+        """Backward-compatible convenience method; use collect_with_coverage for audits."""
+        rows, _coverage = self.collect_with_coverage(season, competitions)
+        return rows
 
 
 def _make_match(*, provider: str, competition: str, kickoff: datetime,

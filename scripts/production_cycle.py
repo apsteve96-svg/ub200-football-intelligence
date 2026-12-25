@@ -146,19 +146,6 @@ def main() -> int:
     date_from = today - timedelta(days=history_days)
     date_to = today + timedelta(days=future_days)
     store = SQLiteStore(db_path)
-    if os.getenv("UB200_ENABLE_PUBLIC_DATASETS", "true").strip().lower() in {"1", "true", "yes", "on"}:
-        seasons = tuple(
-            item.strip() for item in os.getenv(
-                "UB200_PUBLIC_SEASONS", os.getenv("UB200_PUBLIC_SEASON", "2026-27")
-            ).split(",") if item.strip()
-        )
-        try:
-            report = collect_open_datasets(store, seasons=seasons)
-            print("COLLECTEURS PUBLICS — " + json.dumps(report, ensure_ascii=False, sort_keys=True))
-        except Exception as exc:
-            print(f"COLLECTEURS PUBLICS — orchestration indisponible: {type(exc).__name__}: {exc}")
-    else:
-        print("COLLECTEURS PUBLICS — désactivés par UB200_ENABLE_PUBLIC_DATASETS")
     client = FootballDataClient(min_interval_seconds=9.0)
     succeeded = 0
     collected_competitions: list[str] = []
@@ -313,6 +300,20 @@ def main() -> int:
             f"({saved_standings} enregistrées; source={source})"
         )
     print(f"CLASSEMENTS — {standings_total} lignes au total")
+
+    if os.getenv("UB200_ENABLE_PUBLIC_DATASETS", "true").strip().lower() in {"1", "true", "yes", "on"}:
+        seasons = tuple(
+            item.strip() for item in os.getenv(
+                "UB200_PUBLIC_SEASONS", os.getenv("UB200_PUBLIC_SEASON", "2026-27")
+            ).split(",") if item.strip()
+        )
+        try:
+            report = collect_open_datasets(store, seasons=seasons)
+            print("COLLECTEURS PUBLICS — " + json.dumps(report, ensure_ascii=False, sort_keys=True))
+        except Exception as exc:
+            print(f"COLLECTEURS PUBLICS — orchestration indisponible: {type(exc).__name__}: {exc}")
+    else:
+        print("COLLECTEURS PUBLICS — désactivés par UB200_ENABLE_PUBLIC_DATASETS")
 
     collector = RSSNewsCollector()
     articles = collector.collect()
