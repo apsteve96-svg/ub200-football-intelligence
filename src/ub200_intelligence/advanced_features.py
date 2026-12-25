@@ -152,6 +152,7 @@ def recent_team_profile(
     gf = ga = wins = draws = losses = clean = btts = over25 = 0
     xg: list[float] = []
     xga: list[float] = []
+    paired_xg_coverage = 0
     shots: list[int] = []
     sot: list[int] = []
     chances: list[int] = []
@@ -182,8 +183,14 @@ def recent_team_profile(
             if value is not None:
                 target.append(value)
 
-        add_if_present(xg, f"{prefix}_xg")
-        add_if_present(xga, f"{opponent}_xg")
+        own_xg = getattr(match, f"{prefix}_xg")
+        opponent_xg = getattr(match, f"{opponent}_xg")
+        if own_xg is not None:
+            xg.append(own_xg)
+        if opponent_xg is not None:
+            xga.append(opponent_xg)
+        if own_xg is not None and opponent_xg is not None:
+            paired_xg_coverage += 1
         add_if_present(shots, f"{prefix}_shots")
         add_if_present(sot, f"{prefix}_shots_on_target")
         add_if_present(chances, f"{prefix}_big_chances")
@@ -213,7 +220,9 @@ def recent_team_profile(
         goals_for_per_match=gf / divisor, goals_against_per_match=ga / divisor,
         clean_sheets=clean, btts_matches=btts, over_25_matches=over25,
         xg_per_match=_average(xg), xga_per_match=_average(xga),
-        xg_coverage=min(len(xg), len(xga)),
+        # Count only matches with both teams' xG observed; independent partial
+        # counts can otherwise overstate the number of fully covered matches.
+        xg_coverage=paired_xg_coverage,
         shots_per_match=_average(shots), shots_on_target_per_match=_average(sot),
         big_chances_per_match=_average(chances),
         corners_for_per_match=_average(corners_for),
