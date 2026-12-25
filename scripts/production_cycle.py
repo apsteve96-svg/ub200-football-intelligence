@@ -62,6 +62,9 @@ def publish_daily_selection(
     candidates: list[tuple[str, object]],
     match_labels: dict[str, str],
 ) -> None:
+    if publication_is_disabled():
+        print("PUBLICATION — bloquée par UB200_DISABLE_PUBLICATION.")
+        return
     if not candidates:
         print(f"PUBLICATION — aucune sélection qualifiée pour {selection_date}")
         return
