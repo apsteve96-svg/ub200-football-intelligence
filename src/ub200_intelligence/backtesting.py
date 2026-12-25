@@ -74,6 +74,11 @@ class BacktestReport:
     calibrated_expected_calibration_error_1x2: float | None
     temperature_applied_predictions: int
     mean_calibration_temperature: float | None
+    classwise_ece_1x2: float | None
+    calibrated_classwise_ece_1x2: float | None
+    max_class_calibration_error_1x2: float | None
+    calibrated_max_class_calibration_error_1x2: float | None
+    reliability_bins_1x2: dict[str, list[dict[str, float | int]]]
 
     def to_dict(self) -> dict[str, object]:
         return asdict(self)
@@ -191,6 +196,12 @@ def rolling_backtest(
     calibrated_calibration_count = [0] * 10
     calibrated_calibration_confidence = [0.0] * 10
     calibrated_calibration_correct = [0] * 10
+    class_bin_count = [[0] * 10 for _ in range(3)]
+    class_bin_probability = [[0.0] * 10 for _ in range(3)]
+    class_bin_outcome = [[0] * 10 for _ in range(3)]
+    calibrated_class_bin_count = [[0] * 10 for _ in range(3)]
+    calibrated_class_bin_probability = [[0.0] * 10 for _ in range(3)]
+    calibrated_class_bin_outcome = [[0] * 10 for _ in range(3)]
     calibration_history: list[tuple[tuple[float, float, float], int]] = []
     calibration_temperature = 1.0
     calibration_temperature_sum = 0.0
@@ -326,6 +337,19 @@ def rolling_backtest(
         calibration_count[confidence_bin] += 1
         calibration_confidence[confidence_bin] += probs[predicted_index]
         calibration_correct[confidence_bin] += prediction_correct
+        for class_index in range(3):
+            raw_bin = min(9, int(probs[class_index] * 10))
+            class_bin_count[class_index][raw_bin] += 1
+            class_bin_probability[class_index][raw_bin] += probs[class_index]
+            class_bin_outcome[class_index][raw_bin] += actual[class_index]
+            calibrated_bin = min(9, int(calibrated_probs[class_index] * 10))
+            calibrated_class_bin_count[class_index][calibrated_bin] += 1
+            calibrated_class_bin_probability[class_index][calibrated_bin] += (
+                calibrated_probs[class_index]
+            )
+            calibrated_class_bin_outcome[class_index][calibrated_bin] += (
+                actual[class_index]
+            )
 
         matrix = engine.poisson.score_matrix(
             result.expected_goals_home, result.expected_goals_away
@@ -503,6 +527,11 @@ def rolling_backtest(
             calibrated_expected_calibration_error_1x2=None,
             temperature_applied_predictions=0,
             mean_calibration_temperature=None,
+            classwise_ece_1x2=None,
+            calibrated_classwise_ece_1x2=None,
+            max_class_calibration_error_1x2=None,
+            calibrated_max_class_calibration_error_1x2=None,
+            reliability_bins_1x2={"raw": [], "temperature_scaled": []},
         )
     if advanced_coverage_predictions > evaluated:
         raise AssertionError("advanced coverage cannot exceed evaluated predictions")
@@ -523,6 +552,40 @@ def rolling_backtest(
             / calibrated_calibration_count[index]
         )
         for index in range(10) if calibrated_calibration_count[index]
+    )
+    def class_calibration(counts, probability_sums, outcome_sums):
+        class_errors = []
+        reliability = {}
+        labels = ("home_win", "draw", "away_win")
+        for class_index, label in enumerate(labels):
+            bins = []
+            error = 0.0
+            for bin_index, count in enumerate(counts[class_index]):
+                if not count:
+                    continue
+                mean_probability = probability_sums[class_index][bin_index] / count
+                observed_frequency = outcome_sums[class_index][bin_index] / count
+                error += (count / evaluated) * abs(
+                    mean_probability - observed_frequency
+                )
+                bins.append({
+                    "lower": bin_index / 10,
+                    "upper": (bin_index + 1) / 10,
+                    "count": count,
+                    "mean_predicted_probability": mean_probability,
+                    "observed_frequency": observed_frequency,
+                })
+            class_errors.append(error)
+            reliability[label] = bins
+        return class_errors, reliability
+
+    raw_class_errors, raw_reliability = class_calibration(
+        class_bin_count, class_bin_probability, class_bin_outcome
+    )
+    calibrated_class_errors, calibrated_reliability = class_calibration(
+        calibrated_class_bin_count,
+        calibrated_class_bin_probability,
+        calibrated_class_bin_outcome,
     )
     return BacktestReport(
         competition_id=competition_id,
@@ -595,4 +658,12 @@ def rolling_backtest(
         calibrated_expected_calibration_error_1x2=calibrated_ece,
         temperature_applied_predictions=temperature_applied_predictions,
         mean_calibration_temperature=calibration_temperature_sum / evaluated,
+        classwise_ece_1x2=sum(raw_class_errors) / 3,
+        calibrated_classwise_ece_1x2=sum(calibrated_class_errors) / 3,
+        max_class_calibration_error_1x2=max(raw_class_errors),
+        calibrated_max_class_calibration_error_1x2=max(calibrated_class_errors),
+        reliability_bins_1x2={
+            "raw": raw_reliability,
+            "temperature_scaled": calibrated_reliability,
+        },
     )
