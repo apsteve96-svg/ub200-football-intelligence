@@ -24,19 +24,44 @@ OPENFOOTBALL_TO_UB200_COMPETITIONS = {
 
 
 def _team_index(store: Any) -> tuple[dict[str, str], set[str], dict[str, str]]:
-    """Only unique exact names attached to football-data.org IDs can be resolved."""
+    """Resolve exact names to unique fd IDs first, then stable public-team IDs.
+
+    A duplicate fd identity is always blocked. A public-team ID is a deterministic,
+    name-derived identity already persisted by the public collectors; it is used only
+    when no fd identity exists for that exact normalized name.
+    """
     with store.connect() as con:
         rows = con.execute(
-            "SELECT team_id,team_name FROM teams WHERE team_id LIKE 'fd:%'"
+            """SELECT team_id,team_name FROM teams
+               WHERE team_id LIKE 'fd:%' OR team_id LIKE 'public-team:%'"""
         ).fetchall()
-    grouped: dict[str, set[str]] = defaultdict(set)
+    grouped: dict[str, dict[str, set[str]]] = defaultdict(
+        lambda: defaultdict(set)
+    )
     for row in rows:
         key = normalize_team_name(str(row["team_name"]))
-        if key:
-            grouped[key].add(str(row["team_id"]))
-    resolved = {name: next(iter(ids)) for name, ids in grouped.items() if len(ids) == 1}
-    ambiguous = {name for name, ids in grouped.items() if len(ids) > 1}
-    canonical_names = {str(row["team_id"]): str(row["team_name"]) for row in rows}
+        team_id = str(row["team_id"])
+        namespace = team_id.partition(":")[0]
+        if key and namespace in {"fd", "public-team"}:
+            grouped[key][namespace].add(team_id)
+
+    resolved: dict[str, str] = {}
+    ambiguous: set[str] = set()
+    for name, namespaces in grouped.items():
+        fd_ids = namespaces.get("fd", set())
+        public_ids = namespaces.get("public-team", set())
+        if len(fd_ids) == 1:
+            resolved[name] = next(iter(fd_ids))
+        elif len(fd_ids) > 1:
+            ambiguous.add(name)
+        elif len(public_ids) == 1:
+            resolved[name] = next(iter(public_ids))
+        elif len(public_ids) > 1:
+            ambiguous.add(name)
+
+    canonical_names = {
+        str(row["team_id"]): str(row["team_name"]) for row in rows
+    }
     return resolved, ambiguous, canonical_names
 
 
@@ -48,8 +73,9 @@ def reconcile_openfootball_records(
 ) -> dict[str, Any]:
     """Map only exact, unique team names and unambiguous score/date fixtures.
 
-    Existing canonical football-data.org team IDs are required. No fuzzy matching,
-    guessed provider IDs, or automatic cross-competition matching is permitted.
+    Exact unique football-data.org IDs take precedence. When no such ID exists,
+    an exact unique public-team identity may be used; no fuzzy matching, guessed
+    IDs, or automatic cross-competition fixture matching is permitted.
     """
     team_ids, ambiguous_teams, canonical_team_names = _team_index(store)
     by_competition: dict[str, list[dict[str, Any]]] = defaultdict(list)
