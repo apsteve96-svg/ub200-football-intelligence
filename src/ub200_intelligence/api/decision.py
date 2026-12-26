@@ -7,6 +7,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
+from ub200_intelligence.analyst_consensus import AnalystForecast, fit_analyst_consensus
 from ub200_intelligence.decision import Quote, build_decision
 
 router = APIRouter()
@@ -64,4 +65,55 @@ def analyze_decision(payload: DecisionInput) -> dict[str, Any]:
             "storage_mutation": False,
             "description": "Analyse uniquement : aucun pari n'est placé et aucune donnée n'est modifiée.",
         },
+    }
+
+
+
+class AnalystForecastInput(BaseModel):
+    fixture_id: str = Field(min_length=1, max_length=120)
+    kickoff: datetime
+    issued_at: datetime
+    analyst: str = Field(min_length=1, max_length=80)
+    probabilities: tuple[float, float, float]
+    outcome: str = Field(pattern="^(H|D|A)$")
+
+
+class AnalystConsensusInput(BaseModel):
+    forecasts: list[AnalystForecastInput] = Field(min_length=1, max_length=20000)
+    minimum_fixtures: int = Field(default=200, ge=20, le=10000)
+    minimum_analyst_coverage: float = Field(default=0.60, ge=0.1, le=1.0)
+    validation_fraction: float = Field(default=0.30, ge=0.1, le=0.5)
+
+
+@router.post("/analysts/consensus/evaluate")
+def evaluate_analyst_consensus(payload: AnalystConsensusInput) -> dict[str, Any]:
+    """Fit specialist weights on older forecasts and score only the later holdout."""
+    try:
+        forecasts = [
+            AnalystForecast(
+                fixture_id=item.fixture_id,
+                kickoff=item.kickoff,
+                issued_at=item.issued_at,
+                analyst=item.analyst,
+                probabilities=item.probabilities,
+                outcome=item.outcome,
+            )
+            for item in payload.forecasts
+        ]
+        result = fit_analyst_consensus(
+            forecasts,
+            minimum_fixtures=payload.minimum_fixtures,
+            minimum_analyst_coverage=payload.minimum_analyst_coverage,
+            validation_fraction=payload.validation_fraction,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {
+        **result.to_dict(),
+        "activation_allowed": False,
+        "execution_enabled": False,
+        "notice": (
+            "Poids calculés sur historique et évalués sur une période chronologique future. "
+            "Ils restent candidats : aucune activation automatique en production."
+        ),
     }
