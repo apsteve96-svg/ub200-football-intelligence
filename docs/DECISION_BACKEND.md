@@ -23,10 +23,18 @@ The 0-1 evidence index combines historical sample volume, OOS calibration sample
 POST `/api/v1/decision/analyze` accepts:
 - calibrated probabilities by market and selection;
 - odds quotes with bookmaker and timezone-aware capture timestamp;
-- sample size, calibration sample count, ECE, data coverage and source quality.
+- sample size, calibration sample count, ECE, data coverage, source quality and data age;
+- a separate OOS validation record for each market (at least 200 validation matches and ECE <= 0.08).
 
-It returns `most_likely_result`, `best_value`, `confidence`, `status`, and French explanations. No quote means no value decision. Stale/future quotes are ignored. The endpoint does not place bets and does not modify existing prediction outputs.
+It returns `most_likely_result`, `best_value`, `confidence`, `status`, and French explanations. No quote, incomplete bookmaker market, stale/future quote, or missing market-specific OOS evidence means no value decision. Confidence freshness is based on the supplied age of match data, not the age of odds. The endpoint does not place bets and does not modify existing prediction outputs.
+
+POST `/api/v1/analysts/consensus/evaluate` accepts historical specialist forecasts with kickoff, issue time, analyst identifier, 1X2 probabilities and actual outcome. It fits specialist weights on the older chronological segment and reports reliability and consensus metrics on the later holdout. It always returns `activation_allowed=false`; the learned weights are candidates only.
 
 ## Integration safety
 
 The API receives probabilities explicitly and does not fabricate them from raw scores. The existing prediction engine remains unchanged. Before production integration, connect the endpoint to validated per-market calibration artifacts and stored odds snapshots, then test the full pipeline chronologically against the existing model and strongest individual market baseline.
+
+
+## Current integration boundary
+
+These are calculation endpoints, not autonomous data-to-decision endpoints yet. The caller must supply calibrated probabilities, provenance-aware source quality, per-market OOS evidence and bookmaker-specific complete odds snapshots. The endpoint does not claim to verify those claims against the SQLite archive. The next integration step is to load these artifacts directly from the database and preserve bookmaker identity in odds storage; until then, production activation remains disabled.
