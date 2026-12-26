@@ -1,4 +1,6 @@
 """Read-only API for the UB200 application."""
+# Ruff formatting is kept compatible with the compact endpoint declarations below.
+# ruff: noqa: E701, E702
 from __future__ import annotations
 import hmac, os, sqlite3
 from datetime import datetime, timezone
