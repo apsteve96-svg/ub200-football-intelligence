@@ -39,7 +39,7 @@ def test_summary_and_match_list_read_persisted_database(tmp_path, monkeypatch):
 
     client = TestClient(api.app)
     summary = client.get("/api/v1/summary")
-    matches = client.get("/api/v1/matches?competition=PL")
+    matches = client.get("/api/v1/matches?competition=PL&upcoming_only=true")
 
     assert summary.status_code == 200
     assert summary.json()["matches"] == 1
@@ -47,5 +47,6 @@ def test_summary_and_match_list_read_persisted_database(tmp_path, monkeypatch):
     assert matches.status_code == 200
     assert matches.json()["items"][0]["home_team"] == "Home FC"
     assert matches.json()["items"][0]["away_team"] == "Away FC"
+    assert matches.json()["upcoming_only"] is True
     with api._store().connect() as connection:
         assert connection.execute("PRAGMA query_only").fetchone()[0] == 1
