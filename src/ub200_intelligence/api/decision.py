@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import re
 from typing import Any
 
 from ub200_intelligence.storage import SQLiteStore
@@ -124,6 +125,17 @@ def evaluate_analyst_consensus(payload: AnalystConsensusInput) -> dict[str, Any]
 
 
 
+def _market_line_key(market: str, selection: str) -> str:
+    """Separate independent totals/handicap lines before probability normalization."""
+    if market in {"total_goals", "home_team_goals", "away_team_goals"}:
+        match = re.search(r"(-?\\d+(?:\\.\\d+)?)\\s*$", selection)
+        return f"{market}@{match.group(1)}" if match else market
+    if market == "asian_handicap":
+        match = re.search(r"^[12]\\s+([+-]?\\d+(?:\\.\\d+)?)$", selection)
+        return f"{market}@{abs(float(match.group(1))):g}" if match else market
+    return market
+
+
 def analyze_stored_match(
     store: SQLiteStore, match_id: str, *, model_version: str,
     as_of: datetime | None = None, max_odds_age_minutes: int = 180,
@@ -157,13 +169,15 @@ def analyze_stored_match(
         ).fetchall()
         latest_source = con.execute(
             """SELECT MAX(retrieved_at) FROM source_observations
-               WHERE entity_id IN (?,?,?)""",
-            (match_id, str(fixture["home_team_id"]), str(fixture["away_team_id"])),
+               WHERE entity_id IN (?,?,?) AND retrieved_at<=?""",
+            (match_id, str(fixture["home_team_id"]), str(fixture["away_team_id"]),
+             now.astimezone(timezone.utc).isoformat()),
         ).fetchone()[0]
         source_count = con.execute(
             """SELECT COUNT(*) FROM source_observations
-               WHERE entity_id IN (?,?,?)""",
-            (match_id, str(fixture["home_team_id"]), str(fixture["away_team_id"])),
+               WHERE entity_id IN (?,?,?) AND retrieved_at<=?""",
+            (match_id, str(fixture["home_team_id"]), str(fixture["away_team_id"]),
+             now.astimezone(timezone.utc).isoformat()),
         ).fetchone()[0]
     if prediction is None:
         raise LookupError("prematch_prediction_not_found")
@@ -181,7 +195,10 @@ def analyze_stored_match(
     probabilities: dict[str, dict[str, float]] = {}
     latest_market_generation = str(prediction["generated_at"])
     for row in market_rows:
-        probabilities.setdefault(str(row["market"]), {})[str(row["selection"])] = float(row["probability"])
+        market = str(row["market"])
+        selection = str(row["selection"])
+        market_key = _market_line_key(market, selection)
+        probabilities.setdefault(market_key, {})[selection] = float(row["probability"])
         latest_market_generation = max(latest_market_generation, str(row["generated_at"]))
     evidence = store.load_market_calibration_evidence(
         model_version, competition_id=str(fixture["competition_id"]),
@@ -191,13 +208,14 @@ def analyze_stored_match(
     validation: dict[str, dict[str, float | int]] = {}
     for market, selections in probabilities.items():
         reports = []
-        if market == "1X2":
+        original_market = market.split("@", 1)[0]
+        if original_market == "1X2":
             report = evidence.get("1X2")
             if report:
                 reports.append(report)
         else:
             for selection in selections:
-                report = evidence.get(f"{market}|{selection}")
+                report = evidence.get(f"{original_market}|{selection}")
                 if report:
                     reports.append(report)
                 else:
