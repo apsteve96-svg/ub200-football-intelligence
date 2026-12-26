@@ -10,7 +10,7 @@ NOW = datetime(2026, 12, 26, 12, tzinfo=timezone.utc)
 
 def high_confidence():
     return dict(sample_size=500, calibration_matches=500, ece=0.02,
-                data_coverage=1.0, source_quality=1.0, data_age_minutes=10.0)
+                data_coverage=1.0, source_quality=1.0, data_age_minutes=10.0, market_validation={"1X2": {"sample_size": 300, "ece": 0.03}})
 
 
 def test_most_likely_result_is_not_automatically_best_value():
@@ -88,3 +88,18 @@ def test_incomplete_bookmaker_market_is_not_used_for_value():
     assert result.most_likely_result["selection"] == "1"
     assert result.best_value is None
     assert result.status == "no_value_found"
+
+
+def test_value_is_rejected_without_market_specific_oos_validation():
+    probs = {"1X2": {"1": 0.60, "N": 0.25, "2": 0.15}}
+    quotes = [
+        Quote("1X2", "1", 1.50, "book", NOW),
+        Quote("1X2", "N", 4.20, "book", NOW),
+        Quote("1X2", "2", 7.00, "book", NOW),
+    ]
+    confidence = high_confidence()
+    confidence.pop("market_validation")
+    result = build_decision(probs, quotes, as_of=NOW, **confidence)
+    assert result.best_value is None
+    assert result.status == "no_value_found"
+    assert any("validation hors échantillon propre" in item for item in result.explanations)
