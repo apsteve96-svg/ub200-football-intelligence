@@ -165,13 +165,12 @@ def test_uses_exact_public_team_identity_when_no_fd_identity_exists(tmp_path):
     assert report["imported"] == 1
     with store.connect() as con:
         row = con.execute(
-            """SELECT home_team_id,away_team_id,home_team_id
+            """SELECT home_team_id,away_team_id
                FROM matches WHERE match_id LIKE 'archive:openfootball:%'"""
         ).fetchone()
     assert tuple(row) == (
         "public-team:montpellier-hsc",
         "public-team:as-monaco",
-        "public-team:montpellier-hsc",
     )
 
 
