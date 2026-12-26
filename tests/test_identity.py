@@ -65,3 +65,14 @@ def test_persisted_alias_must_still_match_external_name():
     assert resolve_provider_team_id(
         "provider-x", "team-9", "Chelsea", canonical, aliases
     ) is None
+
+
+def test_canonical_index_never_promotes_other_provider_ids():
+    from ub200_intelligence.identity import build_canonical_team_name_index
+
+    index = build_canonical_team_name_index([
+        ("fd:57", "Arsenal FC"),
+        ("openligadb-team:101", "Chelsea FC"),
+        ("archive:openfootball:arsenal", "Arsenal"),
+    ])
+    assert index == {"arsenal": "fd:57"}
