@@ -31,6 +31,7 @@ class DecisionInput(BaseModel):
     data_coverage: float = Field(ge=0, le=1)
     source_quality: float = Field(ge=0, le=1)
     data_age_minutes: float | None = Field(default=None, ge=0, le=100000)
+    market_validation: dict[str, dict[str, float | int]] = Field(default_factory=dict)
     max_odds_age_minutes: int = Field(default=180, ge=1, le=1440)
 
 
@@ -53,6 +54,7 @@ def analyze_decision(payload: DecisionInput) -> dict[str, Any]:
             ece=payload.ece, data_coverage=payload.data_coverage,
             source_quality=payload.source_quality,
             data_age_minutes=payload.data_age_minutes,
+            market_validation=payload.market_validation,
             max_odds_age_minutes=payload.max_odds_age_minutes,
         )
     except ValueError as exc:
