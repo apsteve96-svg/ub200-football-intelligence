@@ -488,6 +488,11 @@ class SQLiteStore:
             "Sportmonks": "https://docs.sportmonks.com/v3",
             "OpenFootball archive": "https://github.com/openfootball/football.json",
             "the-odds-api": "https://the-odds-api.com/liveapi/guides/v4/",
+            "api-football": "https://www.api-football.com/documentation-v3",
+            "sportmonks": "https://docs.sportmonks.com/v3",
+            "openligadb": "https://api.openligadb.de",
+            "openfootball-json": "https://github.com/openfootball/football.json",
+            "openfootball-world": "https://github.com/openfootball/world",
         }
         source_url = source_url or source_urls.get(source_name)
         payload_json = json.dumps(payload, ensure_ascii=False, sort_keys=True, default=str)
