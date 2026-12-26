@@ -63,7 +63,7 @@ Les URL RSS sont des candidats à surveiller, pas des garanties de disponibilit�
 ## État du code UB200 constaté pendant l'audit
 
 - Le collecteur RSS multi-sources existe déjà, mais ne fournit pas les statistiques structurées de match.
-- Le cycle de production importe encore FootballDataClient, TheOddsAPIClient, SportmonksClient, TelegramPublisher et MetricoolPublisher. Le présent audit ne demande pas de les supprimer.
+- Le cycle de production conserve FootballDataClient comme fournisseur canonique de fixtures/résultats, TheOddsAPIClient pour les cotes, SportmonksClient pour les statistiques et indisponibilités, ainsi que TelegramPublisher pour la publication. API-Football est un enrichisseur complémentaire activé uniquement si `API_FOOTBALL_KEY` est configurée. Les adaptateurs `FootballDataIOClient` et `FootballDataClient` restent disponibles; football-data.io n'est pas encore raccordé au cycle automatique. Metricool a été retiré conformément à la décision antérieure du projet et ne doit pas être réintroduit.
 - Le modèle de production utilise encore principalement l'historique des buts; les statistiques avancées stockées ne sont pas encore normalisées et injectées dans les probabilités.
 - Le PR #1 reste un brouillon sur `feat/multifactor-prediction-v2`; `main` n'est pas modifiée et aucun merge n'est autorisé par cet audit.
 
@@ -223,3 +223,23 @@ Le pipeline gratuit réutilisable est maintenant clairement séparé des API opt
 
 ### Critères d'activation
 Aucune source avancée ne peut alimenter les probabilités de production simplement parce qu'elle a été téléchargée. Les identifiants doivent être rapprochés sans fuzzy match, les champs et leur provenance conservés, les doublons/conflits audités, puis les facteurs évalués en walk-forward hors échantillon par compétition. Les champs absents restent NULL.
+
+
+## Politique de conservation des fournisseurs existants — 26 décembre 2026
+
+Les collecteurs open source s'ajoutent aux fournisseurs déjà présents; ils ne les remplacent pas.
+
+| Fournisseur/adaptateur existant | Rôle conservé | Comportement dans le cycle |
+|---|---|---|
+| football-data.org | Référence canonique pour fixtures, résultats, équipes et classements | Collecteur principal; catalogue du compte, quota et cache conservés |
+| Sportmonks | Enrichissement structuré : statistiques, détails et indisponibilités | Collecte complémentaire si `SPORTMONKS_API_KEY` existe; échec isolé |
+| The Odds API | Cotes bookmaker et snapshots de marchés | Collecte complémentaire activable; cache et quota respectés |
+| API-Football | Fixtures de rapprochement, cotes et rapports d'indisponibilité | Activé si `API_FOOTBALL_KEY` existe; cache et quotas respectés; ne remplace pas les fixtures canoniques |
+| football-data.io | Adaptateur de fixtures du fournisseur | Adaptateur conservé; pas encore branché au cycle automatique |
+| RSS/Atom existants | Veille éditoriale et signaux d'actualité | Conservés et renforcés avec état par flux et cache conditionnel |
+| OpenFootball JSON / World | Archives publiques de calendriers et résultats | Collecteurs additifs; rapprochement contrôlé |
+| Telegram | Canal de publication, pas fournisseur de données | Inchangé, avec garde-fous anti-doublon |
+
+Les clés manquantes ne provoquent jamais l'arrêt des collecteurs gratuits. Les quotas, erreurs et caches d'un fournisseur complémentaire restent isolés. Les cotes ne sont jamais traitées comme résultats, les nouvelles RSS ne deviennent pas des blessures confirmées, et les données divergentes restent auditables.
+
+**Exclusion maintenue :** Metricool ne fait plus partie de l'architecture UB200 selon la décision antérieure; il ne sera pas restauré. Aucun fournisseur non commercial bloqué par licence n'est activé par cette politique.

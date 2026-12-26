@@ -349,7 +349,34 @@ def main() -> int:
     evidence_count = store.upsert_evidence(evidence)
     print(f"RSS — {len(articles)} articles collectés, {news_saved} archivés, {evidence_count} éléments associés à des équipes")
 
-    print("API-FOOTBALL — ignorée volontairement ; aucune requête ni dépendance à ce fournisseur.")
+    # Existing paid/free-tier providers remain optional complementary enrichers.
+    # No API key is required for the OpenFootball/RSS collectors above.
+    if os.getenv("API_FOOTBALL_KEY", "").strip():
+        try:
+            from ub200_intelligence.providers.api_football import APIFootballClient
+            from ub200_intelligence.providers.api_football_daily import sync_api_football_matchday
+
+            api_football = sync_api_football_matchday(
+                store, APIFootballClient(), COMPETITIONS,
+                now=datetime.now(timezone.utc),
+            )
+            print(
+                f"API-FOOTBALL — fixtures API={api_football['fixtures_api']} ; "
+                f"rapprochées={api_football['fixtures_api_matched']} ; "
+                f"cotes sauvegardées={api_football['odds_saved']} ; "
+                f"indisponibilités sauvegardées={api_football['injury_saved']} ; "
+                f"cache fixtures/cotes/blessures="
+                f"{api_football['fixtures_cached']}/{api_football['odds_cached']}/"
+                f"{api_football['injury_cached']} ; quota restant={api_football['requests_remaining']}"
+            )
+            for key in ("fixtures_error", "odds_error", "injury_error"):
+                if api_football.get(key):
+                    print(f"API-FOOTBALL — {key}: {api_football[key]}")
+        except Exception as exc:
+            # A secondary provider must never stop the canonical fixture cycle.
+            print(f"API-FOOTBALL — enrichissement complémentaire indisponible : {type(exc).__name__}: {str(exc)[:200]}")
+    else:
+        print("API-FOOTBALL — clé absente ; collecteur complémentaire conservé, aucune requête.")
 
     if os.getenv("SPORTMONKS_API_KEY", "").strip():
         try:
