@@ -13,9 +13,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from ub200_intelligence.domain import Match
 from ub200_intelligence.engine import FootballAnalysisEngine
 from ub200_intelligence.storage import SQLiteStore
+from ub200_intelligence.api.decision import router as decision_router
 
 APP_VERSION = "1.0.0"
 app = FastAPI(title="UB200 Football Intelligence API", version=APP_VERSION)
+app.include_router(decision_router, prefix="/api/v1", dependencies=[Depends(require_api_token)])
 _origins = [x.strip() for x in os.getenv("UB200_CORS_ORIGINS", "").split(",") if x.strip()]
 app.add_middleware(CORSMiddleware, allow_origins=_origins, allow_credentials=False, allow_methods=["GET"], allow_headers=["Authorization", "Content-Type"])
 
