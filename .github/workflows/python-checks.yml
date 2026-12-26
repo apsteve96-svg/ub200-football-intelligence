@@ -20,6 +20,6 @@ jobs:
           python-version: "3.11"
       - run: python -m pip install -e ".[dev,api]"
       - run: bash -n scripts/migrate_legacy.sh
-      - run: python -m py_compile scripts/production_smoke.py scripts/provider_smoke.py scripts/production_cycle.py scripts/backtest.py scripts/backtest_challenger.py scripts/ingest_public_datasets.py scripts/import_11footy_advanced.py scripts/import_historical_archive.py scripts/validate_11footy_backtest.py
+      - run: python -m py_compile scripts/production_smoke.py scripts/provider_smoke.py scripts/production_cycle.py scripts/backtest.py scripts/backtest_challenger.py scripts/ingest_public_datasets.py scripts/import_11footy_advanced.py scripts/import_historical_archive.py scripts/audit_top_five_history.py scripts/pre_match_refresh.py scripts/validate_11footy_backtest.py
       - run: ruff check src tests
       - run: pytest -q
