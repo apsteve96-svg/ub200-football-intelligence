@@ -6,6 +6,9 @@ on:
     paths:
       - '.github/workflows/production-cycle.yml'
       - 'scripts/production_cycle.py'
+      - 'scripts/audit_top_five_history.py'
+      - 'scripts/import_historical_archive.py'
+      - 'data/import/pronos_historical_matches.csv'
       - 'src/ub200_intelligence/providers/**'
       - 'src/ub200_intelligence/storage.py'
       - 'src/ub200_intelligence/backtesting.py'
@@ -77,6 +80,8 @@ jobs:
           python scripts/import_historical_archive.py --csv data/import/pronos_historical_matches.csv
       - name: Collect fixtures, results and reported news; analyze when history permits
         run: python scripts/production_cycle.py
+      - name: Report historical coverage of the five major leagues
+        run: python scripts/audit_top_five_history.py --min-seasons 5 --min-matches 1500
       - name: Run leakage-safe rolling-origin backtest
         if: success()
         run: python scripts/backtest.py
