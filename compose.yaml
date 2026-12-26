@@ -1,0 +1,34 @@
+services:
+  api:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      UB200_ENV: production
+      UB200_DB_PATH: /data/ub200_intelligence.db
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ub200-data:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+  collector:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      UB200_ENV: production
+      UB200_DB_PATH: /data/ub200_intelligence.db
+      UB200_DISABLE_PUBLICATION: "true"
+    command: ["sh", "-c", "while true; do python scripts/production_cycle.py || echo 'UB200 collector cycle failed; retrying tomorrow'; sleep 86400; done"]
+    volumes:
+      - ub200-data:/data
+    depends_on:
+      api:
+        condition: service_healthy
+volumes:
+  ub200-data:
