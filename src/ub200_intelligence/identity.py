@@ -1,7 +1,7 @@
 """Canonical club-name normalization and conservative identity resolution.
 
-Names are normalized for matching only. Provider IDs remain namespaced and are
-linked explicitly to the canonical UB200 team ID; similar names are never merged.
+Normalization creates comparison keys only. It never changes provider IDs or
+merges clubs. Cross-provider links must resolve to one canonical team exactly.
 """
 from __future__ import annotations
 
@@ -12,21 +12,19 @@ from dataclasses import dataclass
 from typing import Iterable
 
 
-# Explicit, reviewable equivalences for well-known provider naming variants.
-# Keys and values are compact normalized names; this is not fuzzy matching.
+# Explicit aliases only. Values are stable canonical comparison keys.
 _NAME_ALIASES = {
     "manutd": "manchesterunited",
     "manchesterutd": "manchesterunited",
     "manunited": "manchesterunited",
     "mufc": "manchesterunited",
     "mancity": "manchestercity",
+    "inter": "internazionale",
     "intermilan": "internazionale",
     "internazionalemilano": "internazionale",
-    "inter": "internazionale",
     "psg": "parissaintgermain",
     "parissg": "parissaintgermain",
     "bayernmunich": "bayernmunchen",
-    "borussiamonchengladbach": "borussiamonchengladbach",
     "monchengladbach": "borussiamonchengladbach",
     "athleticbilbao": "athleticclub",
     "wolves": "wolverhamptonwanderers",
@@ -34,8 +32,6 @@ _NAME_ALIASES = {
     "psv": "psveindhoven",
     "benfica": "slbenfica",
     "porto": "fcporto",
-    "realbetis": "realbetisbalompie",
-    "ajax": "ajaxamsterdam",
     "atleticodemadrid": "atleticomadrid",
     "clubatleticodemadrid": "atleticomadrid",
     "bayer04leverkusen": "bayerleverkusen",
@@ -44,29 +40,28 @@ _NAME_ALIASES = {
     "sportinglisbon": "sportingcp",
     "sportingclubeportugal": "sportingcp",
     "redbullleipzig": "rbleipzig",
-    "rbleipzig": "rbleipzig",
 }
 
 
-def _fold(value: str) -> str:
+def _compact(value: str) -> str:
     value = unicodedata.normalize("NFKD", str(value or ""))
     value = "".join(ch for ch in value if not unicodedata.combining(ch))
     value = value.casefold().replace("&", " and ")
     value = re.sub(r"[^a-z0-9]+", " ", value)
     tokens = value.split()
-    # Remove only well-known legal/team suffixes at the edges. Do not erase
-    # meaningful words in the middle of a club name.
-    suffixes = {"fc", "afc", "cf", "sc", "s.c", "football", "club", "calcio"}
+    # Strip only legal/structural tokens at the edges.
+    suffixes = {"fc", "afc", "cf", "sc", "football", "club", "calcio"}
+    prefixes = {"fc", "afc", "cf", "sc", "club"}
     while tokens and tokens[-1] in suffixes:
         tokens.pop()
-    while tokens and tokens[0] in {"fc", "afc", "cf", "sc", "club"}:
+    while tokens and tokens[0] in prefixes:
         tokens.pop(0)
     return "".join(tokens)
 
 
 def normalize_team_name(name: str) -> str:
-    """Return a stable exact-match key; accents, punctuation and known aliases fold."""
-    compact = _fold(name)
+    """Return a deterministic comparison key; no fuzzy or substring matching."""
+    compact = _compact(name)
     return _NAME_ALIASES.get(compact, compact)
 
 
@@ -83,7 +78,7 @@ def _provider_namespace(team_id: str) -> str:
 
 
 def audit_team_identities(teams: Iterable[tuple[str, str]]) -> tuple[TeamIdentityCollision, ...]:
-    """Find duplicate normalized names within a provider namespace."""
+    """Find duplicate normalized names inside one provider namespace."""
     grouped: dict[str, dict[str, list[tuple[str, str]]]] = defaultdict(lambda: defaultdict(list))
     for team_id, name in teams:
         normalized = normalize_team_name(name)
@@ -106,7 +101,7 @@ def audit_team_identities(teams: Iterable[tuple[str, str]]) -> tuple[TeamIdentit
 
 
 def build_unique_team_name_index(teams: Iterable[tuple[str, str]]) -> dict[str, str]:
-    """Index only names resolving to exactly one ID; ambiguous keys are excluded."""
+    """Index names resolving to exactly one ID; ambiguous keys are excluded."""
     grouped: dict[str, set[str]] = defaultdict(set)
     for team_id, name in teams:
         key = normalize_team_name(name)
@@ -118,3 +113,32 @@ def build_unique_team_name_index(teams: Iterable[tuple[str, str]]) -> dict[str, 
 def resolve_exact_team_id(name: str, teams: Iterable[tuple[str, str]]) -> str | None:
     """Resolve a unique exact normalized name; return None on ambiguity or absence."""
     return build_unique_team_name_index(teams).get(normalize_team_name(name))
+
+
+def resolve_provider_team_id(
+    provider: str,
+    external_team_id: str,
+    external_name: str,
+    canonical_teams: Iterable[tuple[str, str]],
+    persisted_aliases: dict[tuple[str, str], str] | None = None,
+) -> str | None:
+    """Resolve a provider team to a canonical ID without guessing.
+
+    Existing aliases are accepted only while their external name still matches
+    the canonical team's normalized name. Otherwise the resolver fails closed.
+    """
+    provider_key = str(provider).strip().lower()
+    external_id = str(external_team_id).strip()
+    external_key = normalize_team_name(external_name)
+    if not provider_key or not external_id or not external_key:
+        return None
+    canonical_rows = [(str(team_id), str(name)) for team_id, name in canonical_teams]
+    canonical_by_id = {team_id: name for team_id, name in canonical_rows}
+    aliases = persisted_aliases or {}
+    existing = aliases.get((provider_key, external_id))
+    if existing is not None:
+        canonical_name = canonical_by_id.get(str(existing))
+        if canonical_name and normalize_team_name(canonical_name) == external_key:
+            return str(existing)
+        return None
+    return resolve_exact_team_id(external_name, canonical_rows)
