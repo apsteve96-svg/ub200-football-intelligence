@@ -18,7 +18,7 @@ from ub200_intelligence.api.decision import router as decision_router
 APP_VERSION = "1.0.0"
 app = FastAPI(title="UB200 Football Intelligence API", version=APP_VERSION)
 _origins = [x.strip() for x in os.getenv("UB200_CORS_ORIGINS", "").split(",") if x.strip()]
-app.add_middleware(CORSMiddleware, allow_origins=_origins, allow_credentials=False, allow_methods=["GET"], allow_headers=["Authorization", "Content-Type"])
+app.add_middleware(CORSMiddleware, allow_origins=_origins, allow_credentials=False, allow_methods=["GET", "POST", "OPTIONS"], allow_headers=["Authorization", "Content-Type"])
 
 def _path() -> Path:
     return Path(os.getenv("UB200_DB_PATH", "data/ub200_intelligence.db"))
