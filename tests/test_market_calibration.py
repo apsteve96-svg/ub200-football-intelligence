@@ -151,6 +151,13 @@ def test_storage_builds_strict_rolling_oos_evidence_per_selection(tmp_path):
         status="finished", home_score=1, away_score=0,
     )
     store.upsert_matches([*matches, invalid, future, recent_unavailable])
+    # Keep fixture recording times before the fixed cutoff; wall-clock time must
+    # not make this historical leakage test fail when CI runs on a later date.
+    with store.connect() as con:
+        con.execute(
+            "UPDATE matches SET updated_at=? WHERE competition_id='PL'",
+            ("2026-01-01T00:00:00+00:00",),
+        )
     batch = [
         (
             match.match_id, "model-v1",
