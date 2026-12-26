@@ -1,5 +1,3 @@
-from datetime import datetime, timezone
-
 from ub200_intelligence.providers.openligadb import (
     OpenLigaDBClient, _final_score, collect_openligadb,
 )
