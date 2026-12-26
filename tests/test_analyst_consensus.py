@@ -9,7 +9,7 @@ START = datetime(2024, 1, 1, tzinfo=timezone.utc)
 def row(i, analyst, probs, outcome):
     return AnalystForecast(
         fixture_id=f"fx-{i}", kickoff=START + timedelta(days=i),
-        analyst=analyst, probabilities=probs, outcome=outcome,
+        issued_at=START + timedelta(days=i) - timedelta(hours=3), analyst=analyst, probabilities=probs, outcome=outcome,
     )
 
 
