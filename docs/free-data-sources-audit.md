@@ -278,3 +278,20 @@ Les alias historiques déjà enregistrés ne sont pas migrés ni fusionnés auto
 ### Barrière entre identifiants canoniques et IDs fournisseurs
 
 Les index de rapprochement utilisés par API-Football, Sportmonks et OpenLigaDB ne prennent désormais en compte que les IDs canoniques `fd:`. Les IDs `openligadb:`, `openligadb-team:`, `apifootball:`, `sportmonks:`, `public-team:` et `archive:` ne peuvent donc jamais devenir la cible canonique par accident, même si leur nom est identique. Ils restent des identifiants sources jusqu'à validation explicite d'un lien vers un club `fd:`.
+
+
+## Provenance des données et qualification des blessures — 26 décembre 2026
+
+UB200 conserve désormais un journal append-only `source_observations` : chaque observation contient le type et l'identifiant de l'information, le nom de la source, son URL de référence lorsqu'elle est connue, la date de publication lorsqu'elle existe, l'heure de collecte UTC, le statut de l'information, une empreinte SHA-256 du contenu et des métadonnées. Les observations successives d'une même information restent consultables même lorsque la ligne opérationnelle courante est actualisée.
+
+La journalisation est raccordée aux informations de match, aux payloads fournisseurs, aux classements, aux articles, aux éléments d'indisponibilité, aux cotes, aux statistiques avancées et aux snapshots statistiques d'équipe. Pour les matches existants, le fournisseur est identifié à partir de l'espace de l'ID (par exemple `fd:`, `openligadb:`, `apifootball:`); l'heure enregistrée est l'heure locale d'ingestion si le collecteur ne transmet pas son horodatage HTTP exact. Elle ne doit donc pas être confondue avec l'heure de publication du fournisseur.
+
+### Blessure confirmée ou information rapportée
+
+- Les articles RSS, Google News, API-Football et Sportmonks sont classés `reported`, pas `confirmed`.
+- Une fiche d'indisponibilité structurée ou une forte valeur de confiance fournisseur ne constitue pas à elle seule une confirmation officielle.
+- Une blessure ne peut être enregistrée comme `confirmed` que si les métadonnées indiquent explicitement `official_source_verified=true` et fournissent une `confirmation_basis` non vide.
+- Les blessures confirmées et rapportées restent des statuts distincts dans les consultations de risque; les rumeurs, informations contestées et retraits ne sont pas promus.
+- Les dates de publication inconnues restent nulles; elles ne sont jamais remplacées par l'heure de collecte.
+
+Cette barrière est volontairement conservatrice : les sources tierces peuvent signaler une indisponibilité sans confirmer le diagnostic médical. Les confirmations officielles devront provenir d'un flux officiel vérifié ou d'une validation éditoriale traçable.
