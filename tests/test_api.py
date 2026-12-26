@@ -86,3 +86,49 @@ def test_decision_endpoint_rejects_missing_data_freshness():
     assert response.status_code == 200
     assert response.json()["confidence"]["score"] == 0.0
     assert "fraîcheur des données du match non fournie" in response.json()["confidence"]["reasons"]
+
+
+def test_analyst_consensus_api_fits_weights_without_activating_them():
+    start = datetime(2024, 1, 1, tzinfo=timezone.utc)
+    forecasts = []
+    for index in range(210):
+        kickoff = start + timedelta(days=index)
+        outcome = "H" if index % 2 == 0 else "A"
+        home = [0.70, 0.15, 0.15] if outcome == "H" else [0.20, 0.15, 0.65]
+        away = [0.60, 0.20, 0.20] if outcome == "H" else [0.25, 0.20, 0.55]
+        for analyst, probabilities in (("availability", home), ("form", away)):
+            forecasts.append({
+                "fixture_id": f"fixture-{index}",
+                "kickoff": kickoff.isoformat(),
+                "issued_at": (kickoff - timedelta(hours=2)).isoformat(),
+                "analyst": analyst,
+                "probabilities": probabilities,
+                "outcome": outcome,
+            })
+    response = TestClient(api.app).post(
+        "/api/v1/analysts/consensus/evaluate",
+        json={"forecasts": forecasts, "minimum_fixtures": 200},
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["status"] == "validated_candidate"
+    assert abs(sum(payload["weights"].values()) - 1.0) < 1e-5
+    assert payload["validation_fixtures"] >= 50
+    assert payload["activation_allowed"] is False
+    assert payload["execution_enabled"] is False
+
+
+def test_analyst_consensus_api_rejects_forecasts_issued_after_kickoff():
+    kickoff = datetime(2026, 12, 27, 15, tzinfo=timezone.utc)
+    response = TestClient(api.app).post(
+        "/api/v1/analysts/consensus/evaluate",
+        json={"forecasts": [{
+            "fixture_id": "late",
+            "kickoff": kickoff.isoformat(),
+            "issued_at": (kickoff + timedelta(minutes=1)).isoformat(),
+            "analyst": "form",
+            "probabilities": [0.5, 0.25, 0.25],
+            "outcome": "H",
+        }]},
+    )
+    assert response.status_code == 422
