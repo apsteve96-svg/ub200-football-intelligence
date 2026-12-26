@@ -57,6 +57,8 @@ def test_atom_feed_is_parsed_with_iso_timestamp():
     assert len(articles) == 1
     assert articles[0].url == "https://example.test/atom-story"
     assert articles[0].published_at == datetime(2026, 11, 24, 10, 30, tzinfo=timezone.utc)
+    assert articles[0].retrieved_at is not None
+    assert articles[0].retrieved_at.tzinfo is not None
 
 
 def test_failed_feed_does_not_block_successful_feed():
