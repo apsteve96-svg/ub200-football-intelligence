@@ -148,12 +148,6 @@ def analyze_stored_match(
                ORDER BY generated_at DESC LIMIT 1""",
             (match_id, model_version, kickoff.isoformat()),
         ).fetchone()
-        market_rows = con.execute(
-            """SELECT market,selection,probability,generated_at FROM market_probabilities
-               WHERE match_id=? AND model_version=? AND generated_at < ?
-               ORDER BY market,selection""",
-            (match_id, model_version, kickoff.isoformat()),
-        ).fetchall()
         quote_rows = con.execute(
             """SELECT bookmaker,market,selection,odds,captured_at,line
                FROM market_quote_snapshots
@@ -173,6 +167,15 @@ def analyze_stored_match(
         ).fetchone()[0]
     if prediction is None:
         raise LookupError("prematch_prediction_not_found")
+    if kickoff.astimezone(timezone.utc) <= now.astimezone(timezone.utc):
+        raise LookupError("fixture_already_started")
+    with store.connect() as con:
+        market_rows = con.execute(
+            """SELECT market,selection,probability,generated_at FROM market_probabilities
+               WHERE match_id=? AND model_version=? AND generated_at=?
+               ORDER BY market,selection""",
+            (match_id, model_version, str(prediction["generated_at"])),
+        ).fetchall()
     if not market_rows:
         raise LookupError("stored_market_probabilities_not_found")
     probabilities: dict[str, dict[str, float]] = {}
@@ -182,7 +185,7 @@ def analyze_stored_match(
         latest_market_generation = max(latest_market_generation, str(row["generated_at"]))
     evidence = store.load_market_calibration_evidence(
         model_version, competition_id=str(fixture["competition_id"]),
-        before=now.astimezone(timezone.utc), limit=1500,
+        before=kickoff.astimezone(timezone.utc), limit=1500,
         calibration_training_minimum=100,
     )
     validation: dict[str, dict[str, float | int]] = {}
