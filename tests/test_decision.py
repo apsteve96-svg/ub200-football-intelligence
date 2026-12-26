@@ -45,6 +45,8 @@ def test_low_confidence_forces_abstention_even_when_value_candidate_exists():
     result = build_decision(
         probs, quotes, as_of=NOW, sample_size=40, calibration_matches=20,
         ece=0.15, data_coverage=0.5, source_quality=0.5,
+        data_age_minutes=10.0,
+        market_validation={"1X2": {"sample_size": 300, "ece": 0.03}},
     )
     assert result.best_value is None
     assert result.status == "abstain_low_confidence"
