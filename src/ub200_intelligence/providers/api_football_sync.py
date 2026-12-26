@@ -86,8 +86,8 @@ def _injuries(
     retrieved_at: datetime,
     competition_by_fixture: dict[str, str] | None = None,
 ) -> list[Evidence]:
-    from ..identity import build_unique_team_name_index
-    local_by_name = build_unique_team_name_index(local_teams.items())
+    from ..identity import build_canonical_team_name_index
+    local_by_name = build_canonical_team_name_index(local_teams.items())
     output = []
     for item in rows:
         player = item.get("player") or {}
@@ -310,8 +310,8 @@ def sync_competition(
 
     # Link external provider IDs only when the normalized name identifies one
     # unambiguous canonical team already present in UB200.
-    from ..identity import build_unique_team_name_index
-    local_identity_index = build_unique_team_name_index(local_teams.items())
+    from ..identity import build_canonical_team_name_index
+    local_identity_index = build_canonical_team_name_index(local_teams.items())
     for item in upcoming_injuries:
         team = item.get("team") or {}
         external_id, external_name = team.get("id"), str(team.get("name") or "")
@@ -330,8 +330,8 @@ def sync_competition(
     local_fixtures = store.upcoming_fixtures(
         competition, after=datetime(today.year, today.month, today.day, tzinfo=timezone.utc), limit=4
     )
-    from ..identity import build_unique_team_name_index
-    local_by_name = build_unique_team_name_index(local_teams.items())
+    from ..identity import build_canonical_team_name_index
+    local_by_name = build_canonical_team_name_index(local_teams.items())
     teams_to_enrich: dict[int, tuple[str, str]] = {}
     for local_fixture in local_fixtures:
         local_home = _norm(local_fixture.home_team_name or "")
