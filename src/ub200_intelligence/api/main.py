@@ -2,7 +2,9 @@
 # Ruff formatting is kept compatible with the compact endpoint declarations below.
 # ruff: noqa: E701, E702
 from __future__ import annotations
-import hmac, os, sqlite3
+import hmac
+import os
+import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
