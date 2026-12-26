@@ -1559,7 +1559,7 @@ class SQLiteStore:
         tables = (
             "matches", "teams", "standings", "evidence", "news_articles",
             "market_snapshots", "market_probabilities", "model_predictions", "daily_selections",
-            "advanced_stats", "team_stat_snapshots", "legacy_archive_records", "selection_settlements", "publication_log", "provider_payloads",
+            "advanced_stats", "team_stat_snapshots", "legacy_archive_records", "selection_settlements", "publication_log", "provider_payloads", "source_observations",
         )
         with self.connect() as con:
             return {
