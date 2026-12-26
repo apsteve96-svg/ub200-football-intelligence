@@ -22,6 +22,16 @@ UB200_DB_PATH=data/ub200_intelligence.db python scripts/backtest.py
 
 Le script d'import préfixe les identifiants de matchs par `archive:` pour éviter d'écraser les matchs collectés en direct. Les identifiants d'équipes restent inchangés.
 
+## Rapprochement OpenFootball
+
+Le collecteur OpenFootball JSON traite les saisons disponibles séparément et conserve les enregistrements source dans une zone namespacée. La réconciliation vers les compétitions UB200 applique cet ordre strict :
+
+1. identité d'équipe `fd:` si le nom normalisé correspond à un seul identifiant officiel;
+2. à défaut seulement, identité `public-team:` déjà enregistrée par les collecteurs publics, si le nom normalisé est unique;
+3. blocage si l'identité `fd:` est ambiguë ou si aucune identité exacte n'existe.
+
+Aucun rapprochement flou ni rapprochement par simple proximité de noms n'est autorisé. Les fixtures sont ensuite contrôlées par compétition, date UTC, équipes à domicile/extérieur et score. Les doublons, conflits de score et décalages de date sont conservés dans l'audit au lieu d'être fusionnés silencieusement.
+
 ## Provenance et intégrité
 
 Export à partir de `pronos.db`, table `matches`, filtré sur `status=FINISHED`, scores non nuls et les cinq championnats ci-dessus. Le CSV est un jeu de données historique de travail, pas une source officielle indépendante. Vérifier les droits et conditions de redistribution avant de le publier dans un dépôt public.
