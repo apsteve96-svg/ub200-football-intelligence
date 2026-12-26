@@ -54,12 +54,14 @@ def _confidence(
         reasons.append("calibration absente ou ECE supérieur à 0,08")
     if not 0 <= data_coverage <= 1 or not 0 <= source_quality <= 1:
         raise ValueError("coverage and source_quality must be between 0 and 1")
-    if freshness_minutes < 0:
-        raise ValueError("freshness_minutes cannot be negative")
+    if data_age_minutes is not None and (not isfinite(data_age_minutes) or data_age_minutes < 0):
+        raise ValueError("data_age_minutes must be finite and non-negative")
     sample_factor = min(1.0, sample_size / 500.0)
     calibration_factor = min(1.0, calibration_matches / 500.0)
     ece_factor = max(0.0, 1.0 - (ece / 0.08)) if ece is not None and isfinite(ece) else 0.0
-    freshness_factor = 0.5 ** (freshness_minutes / 180.0)
+    freshness_factor = 0.5 ** (data_age_minutes / 180.0) if data_age_minutes is not None else 0.0
+    if data_age_minutes is None:
+        reasons.append("fraîcheur des données du match non fournie")
     score = sample_factor * calibration_factor * ece_factor * data_coverage * source_quality * freshness_factor
     if reasons:
         score = min(score, 0.49)
@@ -77,6 +79,7 @@ def build_decision(
     data_coverage: float,
     source_quality: float,
     max_odds_age_minutes: int = 180,
+    data_age_minutes: float | None = None,
     min_probability: float = 0.50,
     min_expected_value: float = 0.03,
     min_market_edge: float = 0.02,
@@ -101,10 +104,7 @@ def build_decision(
     confidence_score, confidence_reasons = _confidence(
         sample_size=sample_size, calibration_matches=calibration_matches,
         ece=ece, data_coverage=data_coverage, source_quality=source_quality,
-        freshness_minutes=min(
-            ((as_of - q.captured_at).total_seconds() / 60 for q in quotes),
-            default=float("inf"),
-        ),
+        data_age_minutes=data_age_minutes,
     )
     explanations = []
     one_x_two = probabilities.get("1X2", {})
@@ -174,7 +174,7 @@ def build_decision(
     if confidence_reasons:
         explanations.extend(confidence_reasons)
     explanations.append(
-        f"Confiance : {confidence_score:.0%}. Indice fondé sur le volume historique, la calibration OOS, l'ECE, la couverture, la qualité des sources et la fraîcheur des cotes; ce n'est pas une probabilité de gain."
+        f"Confiance : {confidence_score:.0%}. Indice fondé sur le volume historique, la calibration OOS, l'ECE, la couverture, la qualité des sources et l'ancienneté des données du match; ce n'est pas une probabilité de gain."
     )
     confidence = {
         "score": confidence_score,
@@ -182,6 +182,7 @@ def build_decision(
         "sample_size": sample_size, "calibration_matches": calibration_matches,
         "ece": ece, "data_coverage": data_coverage,
         "source_quality": source_quality,
+        "data_age_minutes": data_age_minutes,
         "odds_max_age_minutes": max_odds_age_minutes,
         "reasons": confidence_reasons,
     }
