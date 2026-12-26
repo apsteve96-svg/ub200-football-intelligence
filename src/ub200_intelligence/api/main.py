@@ -17,7 +17,6 @@ from ub200_intelligence.api.decision import router as decision_router
 
 APP_VERSION = "1.0.0"
 app = FastAPI(title="UB200 Football Intelligence API", version=APP_VERSION)
-app.include_router(decision_router, prefix="/api/v1", dependencies=[Depends(require_api_token)])
 _origins = [x.strip() for x in os.getenv("UB200_CORS_ORIGINS", "").split(",") if x.strip()]
 app.add_middleware(CORSMiddleware, allow_origins=_origins, allow_credentials=False, allow_methods=["GET"], allow_headers=["Authorization", "Content-Type"])
 
@@ -53,6 +52,8 @@ def require_api_token(authorization: str | None = Header(default=None)) -> None:
     supplied = authorization.removeprefix("Bearer ").strip() if authorization else ""
     if not hmac.compare_digest(supplied, expected):
         raise HTTPException(401, "unauthorized", headers={"WWW-Authenticate": "Bearer"})
+
+app.include_router(decision_router, prefix="/api/v1", dependencies=[Depends(require_api_token)])
 
 def _serialize(row: sqlite3.Row) -> dict[str, Any]:
     return {"id": row["match_id"], "competition": row["competition_id"], "home_team_id": row["home_team_id"], "away_team_id": row["away_team_id"], "home_team": row["home_team_name"] or row["home_team_id"], "away_team": row["away_team_name"] or row["away_team_id"], "kickoff": datetime.fromisoformat(row["kickoff"]).astimezone(timezone.utc).isoformat(), "status": row["status"], "home_score": row["home_score"], "away_score": row["away_score"]}
