@@ -133,6 +133,13 @@ def build_decision(
 
     candidates = []
     for (bookmaker, market, captured), group in groups.items():
+        expected_selections = set(probabilities.get(market, {}))
+        quoted_selections = {quote.selection for quote in group}
+        if not expected_selections or quoted_selections != expected_selections:
+            # Never de-vig an incomplete market snapshot.
+            continue
+        if len(quoted_selections) != len(group):
+            continue
         implied = {q.selection: 1.0 / q.odds for q in group}
         overround = sum(implied.values())
         if overround <= 0:
