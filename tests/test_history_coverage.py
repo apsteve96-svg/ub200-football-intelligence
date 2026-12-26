@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 
 from ub200_intelligence.domain import Match
 from ub200_intelligence.storage import SQLiteStore
-from scripts.audit_top_five_history import TOP_FIVE, audit
+from ub200_intelligence.history_coverage import TOP_FIVE, audit
 
 
 def test_top_five_history_audit_uses_july_to_june_seasons(tmp_path):
