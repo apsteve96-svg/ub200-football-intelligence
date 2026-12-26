@@ -76,3 +76,8 @@ def test_canonical_index_never_promotes_other_provider_ids():
         ("archive:openfootball:arsenal", "Arsenal"),
     ])
     assert index == {"arsenal": "fd:57"}
+
+
+def test_dotted_legal_suffixes_normalize_like_unpunctuated_suffixes():
+    assert normalize_team_name("Liverpool FC") == normalize_team_name("Liverpool F.C.")
+    assert normalize_team_name("Sporting C.P.") == normalize_team_name("Sporting CP")
