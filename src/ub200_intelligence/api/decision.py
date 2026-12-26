@@ -160,24 +160,34 @@ def analyze_stored_match(
                ORDER BY generated_at DESC LIMIT 1""",
             (match_id, model_version, kickoff.isoformat()),
         ).fetchone()
-        quote_rows = con.execute(
-            """SELECT bookmaker,market,selection,odds,captured_at,line
-               FROM market_quote_snapshots
-               WHERE match_id=? AND captured_at<=?
-               ORDER BY captured_at DESC""",
-            (match_id, now.astimezone(timezone.utc).isoformat()),
-        ).fetchall()
+        quote_table = con.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='market_quote_snapshots'"
+        ).fetchone()
+        quote_rows = (
+            con.execute(
+                """SELECT bookmaker,market,selection,odds,captured_at,line
+                   FROM market_quote_snapshots
+                   WHERE match_id=? AND captured_at<=?
+                   ORDER BY captured_at DESC""",
+                (match_id, now.astimezone(timezone.utc).isoformat()),
+            ).fetchall()
+            if quote_table else []
+        )
+        source_scope = (
+            match_id, str(fixture["home_team_id"]), str(fixture["away_team_id"]),
+            f"{match_id}:%", f"%:{fixture['home_team_id']}", f"%:{fixture['away_team_id']}",
+            now.astimezone(timezone.utc).isoformat(),
+        )
+        source_filter = (
+            "(entity_id IN (?,?,?) OR entity_id LIKE ? OR entity_id LIKE ? OR entity_id LIKE ?)"
+        )
         latest_source = con.execute(
-            """SELECT MAX(retrieved_at) FROM source_observations
-               WHERE entity_id IN (?,?,?) AND retrieved_at<=?""",
-            (match_id, str(fixture["home_team_id"]), str(fixture["away_team_id"]),
-             now.astimezone(timezone.utc).isoformat()),
+            f"SELECT MAX(retrieved_at) FROM source_observations WHERE {source_filter} AND retrieved_at<=?",
+            source_scope,
         ).fetchone()[0]
         source_count = con.execute(
-            """SELECT COUNT(*) FROM source_observations
-               WHERE entity_id IN (?,?,?) AND retrieved_at<=?""",
-            (match_id, str(fixture["home_team_id"]), str(fixture["away_team_id"]),
-             now.astimezone(timezone.utc).isoformat()),
+            f"SELECT COUNT(DISTINCT source_name) FROM source_observations WHERE {source_filter} AND retrieved_at<=?",
+            source_scope,
         ).fetchone()[0]
         training_count = con.execute(
             """SELECT COUNT(*) FROM model_predictions mp
@@ -207,13 +217,11 @@ def analyze_stored_match(
     if not market_rows:
         raise LookupError("stored_market_probabilities_not_found")
     probabilities: dict[str, dict[str, float]] = {}
-    latest_market_generation = str(prediction["generated_at"])
     for row in market_rows:
         market = str(row["market"])
         selection = str(row["selection"])
         market_key = _market_line_key(market, selection)
         probabilities.setdefault(market_key, {})[selection] = float(row["probability"])
-        latest_market_generation = max(latest_market_generation, str(row["generated_at"]))
     evidence = store.load_market_calibration_evidence(
         model_version, competition_id=str(fixture["competition_id"]),
         before=kickoff.astimezone(timezone.utc), limit=1500,
