@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 from ub200_intelligence.context_backtest import PairedForecast, evaluate_context_challenger
 
 
-def dataset(n=600):
+def dataset(n=700):
     start = datetime(2024, 1, 1, tzinfo=timezone.utc)
     rows = []
     for i in range(n):
@@ -21,7 +21,7 @@ def dataset(n=600):
 def test_context_challenger_is_compared_on_future_holdout():
     result = evaluate_context_challenger(dataset())
     assert result["status"] == "challenger_passed"
-    assert result["validation_matches"] == 180
+    assert result["validation_matches"] == 210
     assert result["activation_allowed"] is False
 
 
