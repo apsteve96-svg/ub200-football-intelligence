@@ -4,6 +4,10 @@ on:
     branches: [feat/multifactor-prediction-v2]
   pull_request:
     branches: [main]
+concurrency:
+  group: ub200-app-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   api:
     runs-on: ubuntu-latest
