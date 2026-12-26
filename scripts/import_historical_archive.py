@@ -1,13 +1,9 @@
-"""Import the sanitized historical match archive exported from pronos.db.
-
-The archive contains finished scorelines only. It intentionally excludes API logs,
-tokens, caches, odds snapshots, picks, predictions, news and derived feature rows.
-"""
+"""Import the sanitized historical archive without duplicating canonical fixtures."""
 from __future__ import annotations
 
 import argparse
 import csv
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 from ub200_intelligence.domain import Match
@@ -39,6 +35,8 @@ def load_archive(path: Path) -> list[Match]:
             if row["status"].strip().lower() != "finished":
                 raise ValueError(f"Non-finished match in archive at line {line}")
             kickoff = datetime.fromisoformat(row["kickoff"].replace("Z", "+00:00"))
+            if kickoff.tzinfo is None or kickoff.utcoffset() is None:
+                raise ValueError(f"Naive kickoff timestamp at line {line}")
             matches.append(Match(
                 match_id=f"archive:{match_id}",
                 competition_id=competition,
@@ -54,6 +52,79 @@ def load_archive(path: Path) -> list[Match]:
     return matches
 
 
+def reconcile_archive(store: SQLiteStore, archive_matches: list[Match]) -> tuple[list[Match], dict[str, int]]:
+    """Keep canonical fixtures authoritative and audit duplicates/conflicts before import."""
+    to_write: list[Match] = []
+    counts = {"new_archive_rows": 0, "matched_existing": 0, "filled_missing_scores": 0,
+              "score_conflicts": 0, "ambiguous_matches": 0}
+    audit_rows = []
+    for item in archive_matches:
+        day = item.kickoff.astimezone(timezone.utc).date().isoformat()
+        with store.connect() as con:
+            rows = con.execute(
+                """SELECT match_id,kickoff,home_score,away_score,status
+                   FROM matches
+                   WHERE competition_id=? AND home_team_id=? AND away_team_id=?""",
+                (item.competition_id, item.home_team_id, item.away_team_id),
+            ).fetchall()
+        candidates = []
+        for row in rows:
+            kickoff = datetime.fromisoformat(str(row["kickoff"]))
+            if kickoff.tzinfo is None or kickoff.utcoffset() is None:
+                kickoff = kickoff.replace(tzinfo=timezone.utc)
+            if kickoff.astimezone(timezone.utc).date().isoformat() == day:
+                candidates.append(row)
+
+        decision = "new_archive_row"
+        matched_id = None
+        if len(candidates) > 1:
+            decision = "ambiguous_existing_fixtures"
+            counts["ambiguous_matches"] += 1
+        elif len(candidates) == 1:
+            existing = candidates[0]
+            matched_id = str(existing["match_id"])
+            old_home, old_away = existing["home_score"], existing["away_score"]
+            if old_home is not None and old_away is not None:
+                if (int(old_home), int(old_away)) == (item.home_score, item.away_score):
+                    decision = "matched_existing_same_score"
+                    counts["matched_existing"] += 1
+                else:
+                    decision = "score_conflict_existing_preserved"
+                    counts["score_conflicts"] += 1
+            else:
+                decision = "filled_existing_missing_score"
+                counts["filled_missing_scores"] += 1
+                to_write.append(Match(
+                    match_id=matched_id, competition_id=item.competition_id,
+                    home_team_id=item.home_team_id, away_team_id=item.away_team_id,
+                    kickoff=datetime.fromisoformat(str(existing["kickoff"])),
+                    status="finished", home_score=item.home_score, away_score=item.away_score,
+                    home_team_name=item.home_team_name, away_team_name=item.away_team_name,
+                ))
+        else:
+            counts["new_archive_rows"] += 1
+            to_write.append(item)
+
+        audit_rows.append({
+            "dataset": "pronos-historical-archive-reconciliation",
+            "record_id": item.match_id,
+            "source_key": "data/import/pronos_historical_matches.csv",
+            "payload": {
+                "competition_id": item.competition_id,
+                "kickoff": item.kickoff.isoformat(),
+                "home_team_id": item.home_team_id,
+                "away_team_id": item.away_team_id,
+                "home_score": item.home_score,
+                "away_score": item.away_score,
+                "decision": decision,
+                "matched_existing_id": matched_id,
+            },
+        })
+    if audit_rows:
+        store.upsert_legacy_archive_records(audit_rows)
+    return to_write, counts
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--csv", type=Path, default=Path("data/import/pronos_historical_matches.csv"))
@@ -67,11 +138,12 @@ def main() -> int:
         print(f"VALIDATION OK: {len(matches)} finished matches; no database changed.")
         return 0
     store = SQLiteStore(args.db)
-    imported = store.upsert_matches(matches)
-    print(f"IMPORT OK: {imported} finished matches written to {args.db}")
-    for competition in sorted(ALLOWED_COMPETITIONS):
-        count = sum(match.competition_id == competition for match in matches)
-        print(f"{competition}: {count}")
+    to_write, report = reconcile_archive(store, matches)
+    written = store.upsert_matches(to_write)
+    print(
+        f"HISTORICAL ARCHIVE — source_rows={len(matches)} rows_written={written} "
+        f"reconciliation={report}"
+    )
     return 0
 
 
