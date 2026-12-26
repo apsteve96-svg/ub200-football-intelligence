@@ -46,7 +46,7 @@ _NAME_ALIASES = {
 def _compact(value: str) -> str:
     value = unicodedata.normalize("NFKD", str(value or ""))
     value = "".join(ch for ch in value if not unicodedata.combining(ch))
-    value = value.casefold().replace("&", " and ")
+    value = value.casefold().replace("&", " and ").replace(".", "")
     value = re.sub(r"[^a-z0-9]+", " ", value)
     tokens = value.split()
     # Strip only legal/structural tokens at the edges.
