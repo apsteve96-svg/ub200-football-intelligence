@@ -273,3 +273,8 @@ La couche d'identité commune a été renforcée dans `identity.py` et `SQLiteSt
 - Les noms identiques dans des espaces fournisseurs distincts ne sont pas des collisions locales; les doublons dans un même espace fournisseur sont audités et exclus de la résolution automatique.
 
 Les alias historiques déjà enregistrés ne sont pas migrés ni fusionnés automatiquement par cette modification. Ils doivent être contrôlés au prochain passage de réconciliation; les conflits restent isolés.
+
+
+### Barrière entre identifiants canoniques et IDs fournisseurs
+
+Les index de rapprochement utilisés par API-Football, Sportmonks et OpenLigaDB ne prennent désormais en compte que les IDs canoniques `fd:`. Les IDs `openligadb:`, `openligadb-team:`, `apifootball:`, `sportmonks:`, `public-team:` et `archive:` ne peuvent donc jamais devenir la cible canonique par accident, même si leur nom est identique. Ils restent des identifiants sources jusqu'à validation explicite d'un lien vers un club `fd:`.
