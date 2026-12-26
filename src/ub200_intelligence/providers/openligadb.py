@@ -13,7 +13,7 @@ from typing import Any
 
 import requests
 
-from ..identity import build_unique_team_name_index, normalize_team_name
+from ..identity import build_canonical_team_name_index, normalize_team_name
 from ..domain import Match
 
 BASE_URL = "https://api.openligadb.de"
@@ -114,7 +114,7 @@ def collect_openligadb(
     now = datetime.now(timezone.utc)
     season = int(season if season is not None else (now.year if now.month >= 7 else now.year - 1))
     client = client or OpenLigaDBClient()
-    team_index = build_unique_team_name_index(store.list_teams().items())
+    team_index = build_canonical_team_name_index(store.list_teams().items())
     reports: list[dict[str, Any]] = []
     totals = {"received": 0, "saved": 0, "aliases": 0}
     for league in leagues:
