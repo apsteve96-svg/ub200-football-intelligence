@@ -16,7 +16,6 @@ from typing import Iterable, Mapping
 class ContextEvidence:
     key: str
     score: float
-    weight: float
     source_quality: float
     collected_at: datetime
     status: str = "observed"
@@ -28,8 +27,6 @@ class ContextEvidence:
             raise ValueError("evidence key must not be empty")
         if not 0.0 <= self.score <= 100.0:
             raise ValueError("score must be between 0 and 100")
-        if self.weight <= 0:
-            raise ValueError("weight must be positive")
         if not 0.0 <= self.source_quality <= 1.0:
             raise ValueError("source_quality must be between 0 and 1")
         if self.collected_at.tzinfo is None or self.collected_at.utcoffset() is None:
