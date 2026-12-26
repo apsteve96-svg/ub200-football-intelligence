@@ -50,3 +50,39 @@ def test_summary_and_match_list_read_persisted_database(tmp_path, monkeypatch):
     assert matches.json()["upcoming_only"] is True
     with api._store().connect() as connection:
         assert connection.execute("PRAGMA query_only").fetchone()[0] == 1
+
+
+def test_decision_endpoint_is_analysis_only_and_refuses_value_without_odds():
+    client = TestClient(api.app)
+    response = client.post("/api/v1/decision/analyze", json={
+        "probabilities": {"1X2": {"1": 0.55, "N": 0.25, "2": 0.20}},
+        "quotes": [],
+        "sample_size": 500,
+        "calibration_matches": 500,
+        "ece": 0.02,
+        "data_coverage": 1.0,
+        "source_quality": 1.0,
+        "data_age_minutes": 10.0,
+    })
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["most_likely_result"]["selection"] == "1"
+    assert payload["best_value"] is None
+    assert payload["execution"]["enabled"] is False
+    assert payload["execution"]["storage_mutation"] is False
+
+
+def test_decision_endpoint_rejects_missing_data_freshness():
+    client = TestClient(api.app)
+    response = client.post("/api/v1/decision/analyze", json={
+        "probabilities": {"1X2": {"1": 0.55, "N": 0.25, "2": 0.20}},
+        "quotes": [],
+        "sample_size": 500,
+        "calibration_matches": 500,
+        "ece": 0.02,
+        "data_coverage": 1.0,
+        "source_quality": 1.0,
+    })
+    assert response.status_code == 200
+    assert response.json()["confidence"]["score"] == 0.0
+    assert "fraîcheur des données du match non fournie" in response.json()["confidence"]["reasons"]
