@@ -43,7 +43,7 @@ class Decision:
 
 def _confidence(
     *, sample_size: int, calibration_matches: int, ece: float | None,
-    data_coverage: float, source_quality: float, freshness_minutes: float,
+    data_coverage: float, source_quality: float, data_age_minutes: float | None,
 ) -> tuple[float, list[str]]:
     reasons = []
     if sample_size < 100:
