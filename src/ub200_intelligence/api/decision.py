@@ -29,6 +29,7 @@ class DecisionInput(BaseModel):
     ece: float | None = Field(default=None, ge=0, le=1)
     data_coverage: float = Field(ge=0, le=1)
     source_quality: float = Field(ge=0, le=1)
+    data_age_minutes: float | None = Field(default=None, ge=0, le=100000)
     max_odds_age_minutes: int = Field(default=180, ge=1, le=1440)
 
 
@@ -50,8 +51,17 @@ def analyze_decision(payload: DecisionInput) -> dict[str, Any]:
             calibration_matches=payload.calibration_matches,
             ece=payload.ece, data_coverage=payload.data_coverage,
             source_quality=payload.source_quality,
+            data_age_minutes=payload.data_age_minutes,
             max_odds_age_minutes=payload.max_odds_age_minutes,
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return result.to_dict()
+    return {
+        **result.to_dict(),
+        "execution": {
+            "enabled": False,
+            "action": "none",
+            "storage_mutation": False,
+            "description": "Analyse uniquement : aucun pari n'est placé et aucune donnée n'est modifiée.",
+        },
+    }
