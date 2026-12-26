@@ -168,7 +168,8 @@ class RSSNewsCollector:
         close_client = self.session is None
         try:
             response = client.get(feed_url, headers=headers, timeout=self.timeout)
-            if response.status_code == 304 and cached:
+            http_status = getattr(response, "status_code", 200)
+            if http_status == 304 and cached:
                 articles = [_article_from_json(item) for item in cached.get("articles", [])]
                 status = "unchanged"
             else:
@@ -189,7 +190,7 @@ class RSSNewsCollector:
             finished = datetime.now(timezone.utc)
             report = {
                 "source": source_name, "url": feed_url, "status": status,
-                "http_status": response.status_code, "articles": len(articles),
+                "http_status": http_status, "articles": len(articles),
                 "latest_published_at": max(
                     (item.published_at for item in articles if item.published_at), default=None
                 ).isoformat() if any(item.published_at for item in articles) else None,
