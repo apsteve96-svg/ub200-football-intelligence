@@ -15,6 +15,7 @@ def test_rss_news_is_never_promoted_to_confirmed():
     )
     assert len(items) == 1
     assert items[0].status is EvidenceStatus.REPORTED
+    assert items[0].details["confirmation_state"] == "reported_not_confirmed"
     assert items[0].evidence_type is EvidenceType.INJURY
 
 
