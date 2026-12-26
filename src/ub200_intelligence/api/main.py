@@ -137,7 +137,7 @@ def match_analysis(match_id: str):
 
 
 
-@app.get("/api/v1/matches/{match_id}/decision")
+@app.get("/api/v1/matches/{match_id}/decision", dependencies=[Depends(require_api_token)])
 def stored_match_decision(
     match_id: str,
     model_version: str = Query(default=os.getenv("UB200_MODEL_VERSION", "dixon-coles-multimarket-v2-goals-only")),
