@@ -128,10 +128,10 @@ def evaluate_analyst_consensus(payload: AnalystConsensusInput) -> dict[str, Any]
 def _market_line_key(market: str, selection: str) -> str:
     """Separate independent totals/handicap lines before probability normalization."""
     if market in {"total_goals", "home_team_goals", "away_team_goals"}:
-        match = re.search(r"(-?\\d+(?:\\.\\d+)?)\\s*$", selection)
+        match = re.search(r"(-?\d+(?:\.\d+)?)\s*$", selection)
         return f"{market}@{match.group(1)}" if match else market
     if market == "asian_handicap":
-        match = re.search(r"^[12]\\s+([+-]?\\d+(?:\\.\\d+)?)$", selection)
+        match = re.search(r"^[12]\s+([+-]?\d+(?:\.\d+)?)$", selection)
         return f"{market}@{abs(float(match.group(1))):g}" if match else market
     return market
 
