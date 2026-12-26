@@ -173,6 +173,9 @@ def _sidelined_evidence(
                 "start_date": start_date,
                 "end_date": end_date,
                 "completed": completed,
+                "confirmation_state": "reported_not_officially_confirmed",
+                "source_authority": "third_party_structured_provider",
+                "provider_record_id": str(sideline_id),
             },
         ))
     return output
