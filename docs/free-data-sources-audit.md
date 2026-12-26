@@ -257,3 +257,19 @@ Les clés manquantes ne provoquent jamais l'arrêt des collecteurs gratuits. Les
 - Attribution à afficher si les données sont publiées : « Data from OpenLigaDB (www.openligadb.de), licensed under ODbL 1.0 ».
 
 Sources officielles : [licence ODbL](https://www.openligadb.de/en/license), [conditions d'utilisation de l'API](https://www.openligadb.de/en/terms-of-use), [documentation de l'endpoint](https://skmtc.dev/openligadb/apis/openligadb-api/docs/getmatchdata/%3AleagueShortcut/%3AleagueSeason/get).
+
+
+## Normalisation et identifiants canoniques des clubs — 26 décembre 2026
+
+La couche d'identité commune a été renforcée dans `identity.py` et `SQLiteStore`.
+
+- Les noms sont normalisés de façon déterministe : Unicode/accents, casse, ponctuation, espaces et suffixes structurels en bord de nom.
+- Les variantes courantes sont traitées par une table d'alias explicite et révisable (par exemple Manchester Utd/Man United, PSG/Paris SG, Bayern Munich/Bayern München, Atlético de Madrid).
+- Aucun rapprochement flou, sous-chaîne, distance de Levenshtein ou déduction par ville n'est autorisé.
+- La résolution fournisseur ne compare le nom externe qu'à l'index des équipes canoniques. Une correspondance n'est retournée que si un seul identifiant canonique correspond.
+- Un alias déjà enregistré est revalidé contre le nom canonique à chaque résolution. Si le nom change ou ne correspond plus, la résolution échoue fermée.
+- L'écriture d'un alias persistant vérifie le club canonique, l'équivalence du nom normalisé, l'absence de remappage d'un ID externe et l'absence de collision de nom dans le même fournisseur.
+- Les IDs externes restent intacts et namespacés; seul le lien explicite `provider + external_team_id -> canonical_team_id` permet de les relier.
+- Les noms identiques dans des espaces fournisseurs distincts ne sont pas des collisions locales; les doublons dans un même espace fournisseur sont audités et exclus de la résolution automatique.
+
+Les alias historiques déjà enregistrés ne sont pas migrés ni fusionnés automatiquement par cette modification. Ils doivent être contrôlés au prochain passage de réconciliation; les conflits restent isolés.
