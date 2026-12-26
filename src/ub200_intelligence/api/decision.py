@@ -182,13 +182,23 @@ def analyze_stored_match(
             "(entity_id IN (?,?,?) OR entity_id LIKE ? OR entity_id LIKE ? OR entity_id LIKE ?)"
         )
         latest_source = con.execute(
-            f"SELECT MAX(retrieved_at) FROM source_observations WHERE {source_filter} AND retrieved_at<=?",
+            f"SELECT MAX(retrieved_at) FROM source_observations WHERE {source_filter} "
+            "AND entity_type<>'market_snapshot' AND retrieved_at<=?",
             source_scope,
         ).fetchone()[0]
-        source_count = con.execute(
-            f"SELECT COUNT(DISTINCT source_name) FROM source_observations WHERE {source_filter} AND retrieved_at<=?",
-            source_scope,
-        ).fetchone()[0]
+        evidence_quality = con.execute(
+            """SELECT AVG(confidence), COUNT(DISTINCT source_name)
+               FROM evidence
+               WHERE subject_id IN (?,?,?) AND retrieved_at<=?
+                 AND (valid_from IS NULL OR valid_from<=?)
+                 AND lower(status) NOT IN ('retracted','disputed')""",
+            (match_id, str(fixture["home_team_id"]), str(fixture["away_team_id"]),
+             now.astimezone(timezone.utc).isoformat(), kickoff.astimezone(timezone.utc).isoformat()),
+        ).fetchone()
+        source_quality = (
+            float(evidence_quality[0])
+            if evidence_quality and evidence_quality[0] is not None else 0.0
+        )
         training_count = con.execute(
             """SELECT COUNT(*) FROM model_predictions mp
                JOIN matches m ON m.match_id=mp.match_id
@@ -271,7 +281,7 @@ def analyze_stored_match(
         calibration_matches=int(calibration_1x2.get("sample_size", 0)),
         ece=float(calibration_1x2["ece"]) if calibration_1x2.get("ece") is not None else None,
         data_coverage=(len(validation) / max(1, len(probabilities))),
-        source_quality=min(1.0, source_count / 5.0),
+        source_quality=source_quality,
         data_age_minutes=data_age,
         market_validation=validation,
         max_odds_age_minutes=max_odds_age_minutes,
