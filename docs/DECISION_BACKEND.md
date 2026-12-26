@@ -12,7 +12,7 @@ For a selection with model probability p and decimal odds o:
 - de-vigged market probability = (1/o) / sum(1/o) for all outcomes in the same bookmaker, market and snapshot
 - market edge = model probability − de-vigged market probability
 
-The default gates are p >= 50%, expected value >= 3%, market edge >= 2%, fresh odds <= 180 minutes, and confidence >= 50%. These are conservative engineering defaults, not empirically optimized thresholds. They must be backtested and calibrated per market/competition before production activation.
+The default gates are p > 0%, expected value >= 3%, market edge >= 2%, fresh odds <= 180 minutes, and confidence >= 50%. These are conservative engineering defaults, not empirically optimized thresholds. They must be backtested and calibrated per market/competition before production activation.
 
 ## Confidence
 
