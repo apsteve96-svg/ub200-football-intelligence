@@ -395,6 +395,8 @@ def sync_competition(
                 "team_name": team_name,
                 "competition_id": competition,
                 "as_of_utc": team_retrieved_at,
+                "retrieved_at": team_retrieved_at,
+                "provider": "API-Football",
                 "window_matches": window_matches,
                 "stats": statistics,
             }])
