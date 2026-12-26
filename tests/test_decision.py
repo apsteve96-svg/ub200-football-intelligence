@@ -38,7 +38,7 @@ def test_no_odds_means_no_value_claim():
 def test_low_confidence_forces_abstention_even_when_value_candidate_exists():
     probs = {"1X2": {"1": 0.60, "N": 0.25, "2": 0.15}}
     quotes = [
-        Quote("1X2", "1", 1.9, "book", NOW),
+        Quote("1X2", "1", 2.0, "book", NOW),
         Quote("1X2", "N", 4.2, "book", NOW),
         Quote("1X2", "2", 7.0, "book", NOW),
     ]
