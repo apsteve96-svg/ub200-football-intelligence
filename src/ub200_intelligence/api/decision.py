@@ -4,6 +4,8 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any
 
+from ub200_intelligence.storage import SQLiteStore
+
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
@@ -118,4 +120,132 @@ def evaluate_analyst_consensus(payload: AnalystConsensusInput) -> dict[str, Any]
             "Poids calculés sur historique et évalués sur une période chronologique future. "
             "Ils restent candidats : aucune activation automatique en production."
         ),
+    }
+
+
+
+def analyze_stored_match(
+    store: SQLiteStore, match_id: str, *, model_version: str,
+    as_of: datetime | None = None, max_odds_age_minutes: int = 180,
+) -> dict[str, Any]:
+    """Build a read-only decision from persisted pre-match predictions, OOS evidence and bookmaker quotes."""
+    now = as_of or datetime.now(timezone.utc)
+    if now.tzinfo is None or now.utcoffset() is None:
+        raise ValueError("as_of must be timezone-aware")
+    with store.connect() as con:
+        fixture = con.execute(
+            "SELECT match_id,competition_id,kickoff,home_team_id,away_team_id,status "
+            "FROM matches WHERE match_id=?", (match_id,),
+        ).fetchone()
+        if fixture is None:
+            raise LookupError("match_not_found")
+        kickoff = datetime.fromisoformat(str(fixture["kickoff"]))
+        if kickoff.tzinfo is None or kickoff.utcoffset() is None:
+            raise ValueError("fixture kickoff must be timezone-aware")
+        prediction = con.execute(
+            """SELECT generated_at,probabilities_json FROM model_predictions
+               WHERE match_id=? AND model_version=? AND generated_at < ?
+               ORDER BY generated_at DESC LIMIT 1""",
+            (match_id, model_version, kickoff.isoformat()),
+        ).fetchone()
+        market_rows = con.execute(
+            """SELECT market,selection,probability,generated_at FROM market_probabilities
+               WHERE match_id=? AND model_version=? AND generated_at < ?
+               ORDER BY market,selection""",
+            (match_id, model_version, kickoff.isoformat()),
+        ).fetchall()
+        quote_rows = con.execute(
+            """SELECT bookmaker,market,selection,odds,captured_at,line
+               FROM market_quote_snapshots
+               WHERE match_id=? AND captured_at<=?
+               ORDER BY captured_at DESC""",
+            (match_id, now.astimezone(timezone.utc).isoformat()),
+        ).fetchall()
+        latest_source = con.execute(
+            """SELECT MAX(retrieved_at) FROM source_observations
+               WHERE entity_id IN (?,?,?)""",
+            (match_id, str(fixture["home_team_id"]), str(fixture["away_team_id"])),
+        ).fetchone()[0]
+        source_count = con.execute(
+            """SELECT COUNT(*) FROM source_observations
+               WHERE entity_id IN (?,?,?)""",
+            (match_id, str(fixture["home_team_id"]), str(fixture["away_team_id"])),
+        ).fetchone()[0]
+    if prediction is None:
+        raise LookupError("prematch_prediction_not_found")
+    if not market_rows:
+        raise LookupError("stored_market_probabilities_not_found")
+    probabilities: dict[str, dict[str, float]] = {}
+    latest_market_generation = str(prediction["generated_at"])
+    for row in market_rows:
+        probabilities.setdefault(str(row["market"]), {})[str(row["selection"])] = float(row["probability"])
+        latest_market_generation = max(latest_market_generation, str(row["generated_at"]))
+    evidence = store.load_market_calibration_evidence(
+        model_version, competition_id=str(fixture["competition_id"]),
+        before=now.astimezone(timezone.utc), limit=1500,
+        calibration_training_minimum=100,
+    )
+    validation: dict[str, dict[str, float | int]] = {}
+    for market, selections in probabilities.items():
+        reports = []
+        if market == "1X2":
+            report = evidence.get("1X2")
+            if report:
+                reports.append(report)
+        else:
+            for selection in selections:
+                report = evidence.get(f"{market}|{selection}")
+                if report:
+                    reports.append(report)
+                else:
+                    reports = []
+                    break
+        if reports and len(reports) == (1 if market == "1X2" else len(selections)):
+            validation[market] = {
+                "sample_size": min(int(item.get("sample_size", 0)) for item in reports),
+                "ece": max(float(item.get("ece", 1.0)) for item in reports),
+            }
+    quotes = []
+    for row in quote_rows:
+        quotes.append(Quote(
+            market=str(row["market"]), selection=str(row["selection"]),
+            odds=float(row["odds"]), bookmaker=str(row["bookmaker"]),
+            captured_at=datetime.fromisoformat(str(row["captured_at"])),
+        ))
+    data_age = None
+    if latest_source:
+        source_dt = datetime.fromisoformat(str(latest_source))
+        if source_dt.tzinfo is None or source_dt.utcoffset() is None:
+            data_age = None
+        else:
+            data_age = max(0.0, (now.astimezone(timezone.utc) - source_dt.astimezone(timezone.utc)).total_seconds() / 60)
+    calibration_1x2 = evidence.get("1X2") or {}
+    result = build_decision(
+        probabilities, quotes, as_of=now,
+        sample_size=int(calibration_1x2.get("sample_size", 0)),
+        calibration_matches=int(calibration_1x2.get("sample_size", 0)),
+        ece=float(calibration_1x2["ece"]) if calibration_1x2.get("ece") is not None else None,
+        data_coverage=(len(validation) / max(1, len(probabilities))),
+        source_quality=0.8 if source_count else 0.0,
+        data_age_minutes=data_age,
+        market_validation=validation,
+        max_odds_age_minutes=max_odds_age_minutes,
+    )
+    return {
+        **result.to_dict(),
+        "fixture": {
+            "match_id": match_id, "competition_id": str(fixture["competition_id"]),
+            "kickoff": kickoff.astimezone(timezone.utc).isoformat(),
+            "home_team_id": str(fixture["home_team_id"]),
+            "away_team_id": str(fixture["away_team_id"]),
+        },
+        "model_version": model_version,
+        "prediction_generated_at": str(prediction["generated_at"]),
+        "source_data_latest_at": latest_source,
+        "market_validation": validation,
+        "quote_count": len(quotes),
+        "execution": {
+            "enabled": False, "action": "none", "storage_mutation": False,
+            "description": "Lecture seule : aucune mise, écriture ou modification n'est exécutée.",
+        },
     }
