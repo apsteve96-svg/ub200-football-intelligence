@@ -98,8 +98,8 @@ def _match_for_fixture(fixture: dict[str, Any], local_matches: list[dict[str, An
 
 
 def _participant_team_map(fixture: dict[str, Any], local_teams: dict[str, str]) -> dict[int, str]:
-    from ..identity import build_unique_team_name_index
-    local_by_name = build_unique_team_name_index(local_teams.items())
+    from ..identity import build_canonical_team_name_index
+    local_by_name = build_canonical_team_name_index(local_teams.items())
     mapping = {}
     for participant in fixture.get("participants") or []:
         team_id = local_by_name.get(_norm(str(participant.get("name") or "")))
@@ -262,8 +262,8 @@ def sync_sportmonks(
         if not detail_cached:
             details_fetched += 1
         participant_map = _participant_team_map(detail, local_teams)
-        from ..identity import build_unique_team_name_index
-        local_identity_index = build_unique_team_name_index(local_teams.items())
+        from ..identity import build_canonical_team_name_index
+        local_identity_index = build_canonical_team_name_index(local_teams.items())
         for participant in detail.get("participants") or []:
             external_id = participant.get("id")
             external_name = str(participant.get("name") or "")
