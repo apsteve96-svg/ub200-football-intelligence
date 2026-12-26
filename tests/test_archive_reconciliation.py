@@ -134,3 +134,81 @@ def test_adjacent_utc_date_candidate_is_reported_not_duplicated(tmp_path):
     assert report["date_mismatch"] == 1
     assert report["imported"] == 0
     assert report["competitions"]["PL"]["date_mismatch"] == 1
+
+
+def test_uses_exact_public_team_identity_when_no_fd_identity_exists(tmp_path):
+    store = SQLiteStore(tmp_path / "archive-public-team.sqlite")
+    kickoff = datetime(2020, 8, 15, 15, tzinfo=timezone.utc)
+    store.upsert_matches([
+        _match(
+            "public:anchor", "openfootball:PL",
+            "public-team:montpellier-hsc", "public-team:as-monaco",
+            kickoff, home_name="Montpellier HSC", away_name="AS Monaco",
+        ),
+    ])
+    old_date = datetime(2019, 8, 10, 12, tzinfo=timezone.utc)
+    source = PublicMatch(
+        _match(
+            "openfootball:historic", "openfootball:PL",
+            "public-team:montpellier-hsc", "public-team:as-monaco",
+            old_date, home_name="Montpellier HSC", away_name="AS Monaco",
+        ),
+        "openfootball",
+        "https://example.test/2019-20/en.1.json",
+        raw={"date": "2019-08-10"},
+    )
+
+    report = reconcile_openfootball_records(
+        store, [source], season="2019-20"
+    )
+
+    assert report["imported"] == 1
+    with store.connect() as con:
+        row = con.execute(
+            """SELECT home_team_id,away_team_id,home_team_id
+               FROM matches WHERE match_id LIKE 'archive:openfootball:%'"""
+        ).fetchone()
+    assert tuple(row) == (
+        "public-team:montpellier-hsc",
+        "public-team:as-monaco",
+        "public-team:montpellier-hsc",
+    )
+
+
+def test_fd_identity_takes_precedence_over_exact_public_team_identity(tmp_path):
+    store = SQLiteStore(tmp_path / "archive-precedence.sqlite")
+    kickoff = datetime(2026, 12, 1, tzinfo=timezone.utc)
+    store.upsert_matches([
+        _match(
+            "fd:anchor", "PL", "fd:1", "fd:2", kickoff,
+            home_name="Arsenal FC", away_name="Chelsea FC",
+        ),
+        _match(
+            "public:anchor", "openfootball:PL",
+            "public-team:arsenal-fc", "public-team:chelsea-fc",
+            kickoff, home_name="Arsenal FC", away_name="Chelsea FC",
+        ),
+    ])
+    old_date = datetime(2019, 8, 10, 12, tzinfo=timezone.utc)
+    source = PublicMatch(
+        _match(
+            "openfootball:precedence", "openfootball:PL",
+            "public-team:arsenal-fc", "public-team:chelsea-fc",
+            old_date, home_name="Arsenal FC", away_name="Chelsea FC",
+        ),
+        "openfootball",
+        "https://example.test/2019-20/en.1.json",
+        raw={"date": "2019-08-10"},
+    )
+
+    report = reconcile_openfootball_records(
+        store, [source], season="2019-20"
+    )
+
+    assert report["imported"] == 1
+    with store.connect() as con:
+        row = con.execute(
+            """SELECT home_team_id,away_team_id FROM matches
+               WHERE match_id LIKE 'archive:openfootball:%'"""
+        ).fetchone()
+    assert tuple(row) == ("fd:1", "fd:2")
