@@ -223,3 +223,13 @@ def test_stored_match_decision_refuses_missing_prematch_prediction(tmp_path, mon
     )
     assert response.status_code == 409
     assert response.json()["detail"] == "prematch_prediction_not_found"
+
+
+def test_stored_decision_endpoint_uses_api_token_guard(monkeypatch):
+    monkeypatch.setenv("UB200_ENV", "production")
+    monkeypatch.delenv("UB200_API_TOKEN", raising=False)
+    response = TestClient(api.app).get(
+        "/api/v1/matches/fd%3Aprivate-fixture/decision"
+    )
+    assert response.status_code == 503
+    assert response.json()["detail"] == "api_token_not_configured"
