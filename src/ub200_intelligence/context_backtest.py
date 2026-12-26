@@ -55,7 +55,7 @@ def evaluate_context_challenger(
         raise ValueError("duplicate match_id in paired forecast dataset")
     if len(rows) < minimum_matches:
         return {"status": "insufficient_evidence", "matches": len(rows)}
-    split = int(len(rows) * 0.7)
+    split = (len(rows) * 7) // 10
     validation = rows[split:]
     if len(validation) < minimum_validation_matches:
         return {
