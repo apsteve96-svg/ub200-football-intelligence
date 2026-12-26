@@ -114,6 +114,19 @@ CREATE TABLE IF NOT EXISTS market_snapshots (
     PRIMARY KEY (match_id, captured_at, market, selection, line)
 );
 CREATE INDEX IF NOT EXISTS idx_market_match_time ON market_snapshots(match_id, captured_at);
+CREATE TABLE IF NOT EXISTS market_quote_snapshots (
+    match_id TEXT NOT NULL,
+    captured_at TEXT NOT NULL,
+    bookmaker TEXT NOT NULL,
+    market TEXT NOT NULL,
+    selection TEXT NOT NULL,
+    line REAL NOT NULL DEFAULT 0,
+    odds REAL NOT NULL,
+    provider TEXT NOT NULL,
+    PRIMARY KEY (match_id, captured_at, bookmaker, market, selection, line)
+);
+CREATE INDEX IF NOT EXISTS idx_market_quotes_match_time
+    ON market_quote_snapshots(match_id, captured_at, market);
 CREATE TABLE IF NOT EXISTS advanced_stats (
     match_id TEXT NOT NULL,
     provider TEXT NOT NULL,
@@ -681,6 +694,29 @@ class SQLiteStore:
                   bookmaker_count=excluded.bookmaker_count""",
                 rows,
             )
+        quote_rows = []
+        for item in snapshots:
+            provider_event_id = str(item.get("provider_event_id") or "")
+            provider = "api-football" if provider_event_id.startswith("apifootball:") else "the-odds-api"
+            for quote in item.get("bookmaker_quotes") or []:
+                bookmaker = str(quote.get("bookmaker") or "").strip()
+                odds = quote.get("odds")
+                if bookmaker and isinstance(odds, (int, float)) and float(odds) > 1:
+                    quote_rows.append((
+                        str(item["match_id"]), str(item["captured_at"]), bookmaker,
+                        str(item["market"]), str(item["selection"]),
+                        float(item.get("line") or 0), float(odds), provider,
+                    ))
+        if quote_rows:
+            with self.connect() as con:
+                con.executemany(
+                    """INSERT INTO market_quote_snapshots
+                    (match_id,captured_at,bookmaker,market,selection,line,odds,provider)
+                    VALUES (?,?,?,?,?,?,?,?)
+                    ON CONFLICT(match_id,captured_at,bookmaker,market,selection,line)
+                    DO UPDATE SET odds=excluded.odds,provider=excluded.provider""",
+                    quote_rows,
+                )
         for item in snapshots:
             provider_event_id = str(item.get("provider_event_id") or "")
             source = "api-football" if provider_event_id.startswith("apifootball:") else "the-odds-api"
