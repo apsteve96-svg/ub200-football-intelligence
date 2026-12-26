@@ -134,6 +134,9 @@ def _injuries(
                     if "questionable" in player_type
                     else "structured_provider_report"
                 ),
+                "confirmation_state": "reported_not_officially_confirmed",
+                "source_authority": "third_party_structured_provider",
+                "provider_record_id": f"{fixture_id}:{player['id']}",
             },
         ))
     return output
