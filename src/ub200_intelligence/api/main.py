@@ -13,7 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from ub200_intelligence.domain import Match
 from ub200_intelligence.engine import FootballAnalysisEngine
 from ub200_intelligence.storage import SQLiteStore
-from ub200_intelligence.api.decision import router as decision_router
+from ub200_intelligence.api.decision import router as decision_router, analyze_stored_match
 
 APP_VERSION = "1.0.0"
 app = FastAPI(title="UB200 Football Intelligence API", version=APP_VERSION)
@@ -134,3 +134,24 @@ def match_analysis(match_id: str):
         out["markets"]=[{"market":"1X2","selection":s,"probability":v} for s,v in (("1",p.home_win),("N",p.draw),("2",p.away_win))]+[{"market":"BTTS","selection":"Oui","probability":p.btts},{"market":"total_goals","selection":"Over 2.5","probability":p.over_25}]
         out["notice"]="Probabilités statistiques du modèle; aucun marché n’est déclaré prêt sans validation chronologique OOS propre à la sélection."
     return out
+
+
+
+@app.get("/api/v1/matches/{match_id}/decision")
+def stored_match_decision(
+    match_id: str,
+    model_version: str = Query(default=os.getenv("UB200_MODEL_VERSION", "dixon-coles-multimarket-v2-goals-only")),
+    max_odds_age_minutes: int = Query(default=180, ge=1, le=1440),
+):
+    """Calculate a decision from persisted records only; the SQLite connection is query-only."""
+    try:
+        return analyze_stored_match(
+            _store(), match_id, model_version=model_version,
+            max_odds_age_minutes=max_odds_age_minutes,
+        )
+    except LookupError as exc:
+        code = str(exc)
+        status = 404 if code == "match_not_found" else 409
+        raise HTTPException(status_code=status, detail=code) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
