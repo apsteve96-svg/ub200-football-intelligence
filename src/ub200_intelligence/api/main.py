@@ -22,11 +22,25 @@ app.add_middleware(CORSMiddleware, allow_origins=_origins, allow_credentials=Fal
 def _path() -> Path:
     return Path(os.getenv("UB200_DB_PATH", "data/ub200_intelligence.db"))
 
+class ReadOnlySQLiteStore(SQLiteStore):
+    """SQLite adapter that guarantees API requests cannot mutate production data."""
+
+    def __init__(self, path: Path):
+        self.path = str(path)
+
+    def connect(self) -> sqlite3.Connection:
+        uri = f"{Path(self.path).resolve().as_uri()}?mode=ro"
+        con = sqlite3.connect(uri, uri=True)
+        con.row_factory = sqlite3.Row
+        con.execute("PRAGMA query_only=ON")
+        return con
+
+
 def _store() -> SQLiteStore:
     path = _path()
     if not path.is_file():
         raise HTTPException(503, "database_not_initialized")
-    return SQLiteStore(path)
+    return ReadOnlySQLiteStore(path)
 
 def require_api_token(authorization: str | None = Header(default=None)) -> None:
     expected = os.getenv("UB200_API_TOKEN", "").strip()
@@ -48,6 +62,20 @@ def _query_match(store: SQLiteStore, match_id: str):
 @app.get("/health")
 def health():
     return {"status":"ok","version":APP_VERSION,"database":"ready" if _path().is_file() else "not_initialized"}
+
+
+@app.get("/ready")
+def ready():
+    if not _path().is_file():
+        raise HTTPException(503, "database_not_initialized")
+    if os.getenv("UB200_ENV", "development").lower() == "production" and not os.getenv("UB200_API_TOKEN", "").strip():
+        raise HTTPException(503, "api_token_not_configured")
+    try:
+        with _store().connect() as con:
+            con.execute("SELECT 1").fetchone()
+    except sqlite3.Error as exc:
+        raise HTTPException(503, "database_not_ready") from exc
+    return {"status":"ready","version":APP_VERSION}
 
 @app.get("/api/v1/summary", dependencies=[Depends(require_api_token)])
 def summary():
