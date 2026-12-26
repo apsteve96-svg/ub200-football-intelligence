@@ -100,10 +100,17 @@ def main() -> int:
             from ub200_intelligence.providers.api_football import APIFootballClient
             from ub200_intelligence.providers.api_football_daily import sync_api_football_matchday
 
+            api_client = APIFootballClient()
             report = sync_api_football_matchday(
-                store, APIFootballClient(), TOP_FIVE, now=now
+                store, api_client, TOP_FIVE, now=now
             )
             print("API-FOOTBALL PRE-MATCH — " + json.dumps(report, ensure_ascii=False, sort_keys=True))
+            from ub200_intelligence.providers.context_data import sync_api_football_context
+
+            context_report = sync_api_football_context(store, api_client, now=now)
+            print("CONTEXT ANALYST DATA — " + json.dumps(
+                context_report, ensure_ascii=False, sort_keys=True
+            ))
         except Exception as exc:
             print(f"API-FOOTBALL PRE-MATCH — enrichment unavailable: {type(exc).__name__}: {str(exc)[:180]}")
     else:
