@@ -115,6 +115,19 @@ def resolve_exact_team_id(name: str, teams: Iterable[tuple[str, str]]) -> str | 
     return build_unique_team_name_index(teams).get(normalize_team_name(name))
 
 
+def build_canonical_team_name_index(
+    teams: Iterable[tuple[str, str]],
+    canonical_prefixes: tuple[str, ...] = ("fd:",),
+) -> dict[str, str]:
+    """Index only canonical UB200 IDs, excluding provider-scoped and archive IDs."""
+    canonical = (
+        (str(team_id), str(name))
+        for team_id, name in teams
+        if str(team_id).startswith(canonical_prefixes)
+    )
+    return build_unique_team_name_index(canonical)
+
+
 def resolve_provider_team_id(
     provider: str,
     external_team_id: str,
