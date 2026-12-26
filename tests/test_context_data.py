@@ -38,7 +38,7 @@ def test_lineup_evidence_requires_exact_team_mapping_and_keeps_provenance():
         {"team": {"id": 3, "name": "Unknown FC"}, "startXI": [{"player": {"id": 11}}],
          "substitutes": []},
     ]
-    result = _lineup_evidence(rows, match, "2026-12-27T10:00:00+00:00")
+    result = _lineup_evidence(rows, match, datetime.now(timezone.utc).isoformat())
     assert len(result) == 1
     assert result[0].subject_id == "arsenal"
     assert result[0].status.value == "confirmed"
