@@ -49,5 +49,5 @@ def test_top_five_history_audit_does_not_count_unfinished_or_other_leagues(tmp_p
     ])
     report = audit(store, min_seasons=1, min_matches=1)
     assert report["competitions"]["PL"]["finished_matches"] == 0
-    assert report["competitions"]["ELC"]["finished_matches"] == 0
+    assert "ELC" not in report["competitions"]
     assert report["all_meet_minimum"] is False
