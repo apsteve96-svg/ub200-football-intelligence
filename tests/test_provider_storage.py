@@ -366,3 +366,46 @@ def test_team_identity_aliases_are_persistent_and_cannot_be_silently_remapped(tm
         "api-football", "33", "fd:2", "Man United"
     )
     assert store.resolve_team_identity("api-football", "33") == "fd:1"
+
+
+def test_team_identity_alias_requires_matching_canonical_name_and_is_stable(tmp_path):
+    store = SQLiteStore(tmp_path / "team-alias.db")
+    store.upsert_matches([
+        Match(
+            "fd:match", "PL", "fd:arsenal", "fd:chelsea",
+            datetime(2026, 11, 24, tzinfo=timezone.utc),
+            home_team_name="Arsenal FC", away_team_name="Chelsea FC",
+        )
+    ])
+    assert store.upsert_team_identity_alias(
+        "OpenLigaDB", "team-101", "fd:arsenal", "Arsenal"
+    ) is True
+    assert store.resolve_team_identity("openligadb", "team-101") == "fd:arsenal"
+    assert store.upsert_team_identity_alias(
+        "openligadb", "team-101", "fd:chelsea", "Chelsea"
+    ) is False
+    assert store.upsert_team_identity_alias(
+        "openligadb", "team-102", "fd:arsenal", "Chelsea"
+    ) is False
+
+
+def test_team_identity_alias_rejects_same_provider_name_for_other_canonical_club(tmp_path):
+    store = SQLiteStore(tmp_path / "team-alias-collision.db")
+    store.upsert_matches([
+        Match(
+            "fd:one", "PL", "fd:one-team", "fd:two-team",
+            datetime(2026, 11, 24, tzinfo=timezone.utc),
+            home_team_name="Arsenal", away_team_name="Chelsea",
+        ),
+        Match(
+            "fd:three", "PL", "fd:three-team", "fd:four-team",
+            datetime(2026, 11, 25, tzinfo=timezone.utc),
+            home_team_name="Liverpool", away_team_name="Tottenham",
+        ),
+    ])
+    assert store.upsert_team_identity_alias(
+        "provider-x", "external-1", "fd:one-team", "Arsenal FC"
+    ) is True
+    assert store.upsert_team_identity_alias(
+        "provider-x", "external-2", "fd:three-team", "Arsenal"
+    ) is False
