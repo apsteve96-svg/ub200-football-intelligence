@@ -179,6 +179,20 @@ def analyze_stored_match(
             (match_id, str(fixture["home_team_id"]), str(fixture["away_team_id"]),
              now.astimezone(timezone.utc).isoformat()),
         ).fetchone()[0]
+        training_count = con.execute(
+            """SELECT COUNT(*) FROM model_predictions mp
+               JOIN matches m ON m.match_id=mp.match_id
+               WHERE mp.model_version=? AND m.competition_id=?
+                 AND lower(m.status)='finished'
+                 AND m.home_score IS NOT NULL AND m.away_score IS NOT NULL
+                 AND mp.generated_at < m.kickoff AND m.kickoff < ?
+                 AND datetime(m.kickoff, '+3 hours') <= ?
+                 AND m.updated_at <= ?""",
+            (model_version, str(fixture["competition_id"]),
+             kickoff.astimezone(timezone.utc).isoformat(),
+             kickoff.astimezone(timezone.utc).isoformat(),
+             kickoff.astimezone(timezone.utc).isoformat()),
+        ).fetchone()[0]
     if prediction is None:
         raise LookupError("prematch_prediction_not_found")
     if kickoff.astimezone(timezone.utc) <= now.astimezone(timezone.utc):
@@ -244,7 +258,7 @@ def analyze_stored_match(
     calibration_1x2 = evidence.get("1X2") or {}
     result = build_decision(
         probabilities, quotes, as_of=now,
-        sample_size=int(calibration_1x2.get("sample_size", 0)),
+        sample_size=int(training_count),
         calibration_matches=int(calibration_1x2.get("sample_size", 0)),
         ece=float(calibration_1x2["ece"]) if calibration_1x2.get("ece") is not None else None,
         data_coverage=(len(validation) / max(1, len(probabilities))),
