@@ -95,10 +95,16 @@ def _lineup_evidence(rows: list[dict[str, Any]], match: dict[str, Any],
         substitutes = item.get("substitutes") or []
         if not team_id or not starters:
             continue
+        normalized_team = normalize_team_name(team_name)
+        if normalized_team == normalize_team_name(match["home_name"]):
+            canonical_team_id = str(match["home_team_id"])
+        elif normalized_team == normalize_team_name(match["away_name"]):
+            canonical_team_id = str(match["away_team_id"])
+        else:
+            continue
         output.append(Evidence(
             evidence_id=f"api-football:lineup:{match['match_id']}:{team_id}",
-            subject_id=str(match["home_team_id"] if normalize_team_name(team_name)
-                           == normalize_team_name(match["home_name"]) else match["away_team_id"]),
+            subject_id=canonical_team_id,
             evidence_type=EvidenceType.LINEUP,
             status=EvidenceStatus.CONFIRMED,
             source_name=SOURCE,
