@@ -72,6 +72,23 @@ CREATE TABLE IF NOT EXISTS evidence (
     PRIMARY KEY (evidence_id, subject_id)
 );
 CREATE INDEX IF NOT EXISTS idx_evidence_subject_type ON evidence(subject_id, evidence_type, published_at);
+
+CREATE TABLE IF NOT EXISTS source_observations (
+    observation_id TEXT PRIMARY KEY,
+    entity_type TEXT NOT NULL,
+    entity_id TEXT NOT NULL,
+    source_name TEXT NOT NULL,
+    source_url TEXT,
+    published_at TEXT,
+    retrieved_at TEXT NOT NULL,
+    evidence_status TEXT,
+    payload_sha256 TEXT NOT NULL,
+    details_json TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_source_observations_entity
+    ON source_observations(entity_type, entity_id, retrieved_at);
+CREATE INDEX IF NOT EXISTS idx_source_observations_source
+    ON source_observations(source_name, retrieved_at);
 CREATE TABLE IF NOT EXISTS news_articles (
     article_id TEXT PRIMARY KEY,
     source_name TEXT NOT NULL,
@@ -408,7 +425,63 @@ class SQLiteStore:
             result.setdefault(item["subject_id"], []).append(item)
         return result
 
+    def record_source_observation(
+        self, *, entity_type: str, entity_id: str, source_name: str,
+        retrieved_at: str, payload: object, source_url: str | None = None,
+        published_at: str | None = None, evidence_status: str | None = None,
+        details: dict | None = None,
+    ) -> str:
+        """Append an immutable, timestamped source observation (deduplicated by exact content/time)."""
+        payload_json = json.dumps(payload, ensure_ascii=False, sort_keys=True, default=str)
+        payload_hash = __import__("hashlib").sha256(payload_json.encode("utf-8")).hexdigest()
+        identity = "|".join((
+            str(entity_type), str(entity_id), str(source_name),
+            str(retrieved_at), payload_hash,
+        ))
+        observation_id = __import__("hashlib").sha256(identity.encode("utf-8")).hexdigest()
+        with self.connect() as con:
+            con.execute(
+                """INSERT OR IGNORE INTO source_observations
+                   (observation_id,entity_type,entity_id,source_name,source_url,
+                    published_at,retrieved_at,evidence_status,payload_sha256,details_json)
+                   VALUES(?,?,?,?,?,?,?,?,?,?)""",
+                (observation_id, entity_type, entity_id, source_name, source_url,
+                 published_at, retrieved_at, evidence_status, payload_hash,
+                 json.dumps(details or {}, ensure_ascii=False, sort_keys=True)),
+            )
+        return observation_id
+
+    def list_source_observations(
+        self, entity_type: str, entity_id: str
+    ) -> list[dict]:
+        with self.connect() as con:
+            rows = con.execute(
+                """SELECT * FROM source_observations
+                   WHERE entity_type=? AND entity_id=? ORDER BY retrieved_at,observation_id""",
+                (entity_type, entity_id),
+            ).fetchall()
+        result = []
+        for row in rows:
+            item = dict(row)
+            item["details"] = json.loads(item.pop("details_json") or "{}")
+            result.append(item)
+        return result
+
     def upsert_evidence(self, evidence_items: Iterable[object]) -> int:
+        items = list(evidence_items)
+        for item in items:
+            if (
+                item.evidence_type.value == "injury"
+                and item.status.value == "confirmed"
+                and not (
+                    item.details.get("official_source_verified") is True
+                    and str(item.details.get("confirmation_basis") or "").strip()
+                )
+            ):
+                raise ValueError(
+                    "confirmed injury requires official_source_verified=true "
+                    "and a non-empty confirmation_basis"
+                )
         rows = [
             (item.evidence_id, item.subject_id, item.evidence_type.value, item.status.value,
              item.source_name, item.source_url,
@@ -416,7 +489,7 @@ class SQLiteStore:
              item.retrieved_at.isoformat(),
              item.valid_from.isoformat() if item.valid_from else None,
              item.confidence, json.dumps(item.details, ensure_ascii=False, sort_keys=True))
-            for item in evidence_items
+            for item in items
         ]
         if not rows:
             return 0
@@ -433,6 +506,24 @@ class SQLiteStore:
                   valid_from=excluded.valid_from, confidence=excluded.confidence,
                   details_json=excluded.details_json""",
                 rows,
+            )
+        for item in items:
+            self.record_source_observation(
+                entity_type="evidence",
+                entity_id=f"{item.evidence_id}:{item.subject_id}",
+                source_name=item.source_name,
+                source_url=item.source_url,
+                published_at=item.published_at.isoformat() if item.published_at else None,
+                retrieved_at=item.retrieved_at.isoformat(),
+                evidence_status=item.status.value,
+                payload={
+                    "evidence_type": item.evidence_type.value,
+                    "subject_id": item.subject_id,
+                    "valid_from": item.valid_from.isoformat() if item.valid_from else None,
+                    "confidence": item.confidence,
+                    "details": item.details,
+                },
+                details={"evidence_id": item.evidence_id, "subject_id": item.subject_id},
             )
         return len(rows)
 
