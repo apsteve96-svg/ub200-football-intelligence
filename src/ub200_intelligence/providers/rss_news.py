@@ -65,6 +65,7 @@ class NewsArticle:
     url: str | None
     published_at: datetime | None
     summary: str | None = None
+    retrieved_at: datetime | None = None
 
 
 def _fold(value: str) -> str:
@@ -100,7 +101,9 @@ def _local_text(element: ET.Element, *names: str) -> str | None:
     return None
 
 
-def _parse_feed(root: ET.Element, source_name: str) -> list[NewsArticle]:
+def _parse_feed(
+    root: ET.Element, source_name: str, retrieved_at: datetime | None = None
+) -> list[NewsArticle]:
     articles: list[NewsArticle] = []
     items = [node for node in root.iter() if node.tag.rsplit("}", 1)[-1] in {"item", "entry"}]
     for item in items:
@@ -111,7 +114,7 @@ def _parse_feed(root: ET.Element, source_name: str) -> list[NewsArticle]:
         published = _parse_date(_local_text(item, "pubDate", "published", "updated", "date"))
         summary = _local_text(item, "description", "summary", "content")
         key = url or f"{source_name}:{_fold(title)}"
-        articles.append(NewsArticle(key, source_name, title, url, published, summary))
+        articles.append(NewsArticle(key, source_name, title, url, published, summary, retrieved_at))
     return articles
 
 
@@ -126,6 +129,7 @@ def _article_json(article: NewsArticle) -> dict[str, Any]:
         "title": article.title, "url": article.url,
         "published_at": article.published_at.isoformat() if article.published_at else None,
         "summary": article.summary,
+        "retrieved_at": article.retrieved_at.isoformat() if article.retrieved_at else None,
     }
 
 
@@ -134,6 +138,7 @@ def _article_from_json(item: dict[str, Any]) -> NewsArticle:
         article_id=str(item["article_id"]), source_name=str(item["source_name"]),
         title=str(item["title"]), url=item.get("url"),
         published_at=_parse_date(item.get("published_at")), summary=item.get("summary"),
+        retrieved_at=_parse_date(item.get("retrieved_at")),
     )
 
 
@@ -174,7 +179,10 @@ class RSSNewsCollector:
                 status = "unchanged"
             else:
                 response.raise_for_status()
-                articles = _parse_feed(ET.fromstring(response.content), source_name)
+                articles = _parse_feed(
+                    ET.fromstring(response.content), source_name,
+                    datetime.now(timezone.utc),
+                )
                 status = "updated" if articles else "empty"
                 if self.store:
                     self.store.upsert_provider_payload(
@@ -287,9 +295,14 @@ class RSSNewsCollector:
                     source_name=article.source_name,
                     source_url=article.url,
                     published_at=article.published_at,
-                    retrieved_at=retrieved_at,
+                    retrieved_at=article.retrieved_at or retrieved_at,
                     confidence=0.5,
-                    details={"title": article.title, "classification": "rss_keyword"},
+                    details={
+                        "title": article.title,
+                        "classification": "rss_keyword",
+                        "confirmation_state": "reported_not_confirmed",
+                        "source_kind": "publisher_or_news_aggregator",
+                    },
                 ))
         return evidence
 
