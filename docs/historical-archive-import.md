@@ -35,3 +35,31 @@ Aucun rapprochement flou ni rapprochement par simple proximité de noms n'est au
 ## Provenance et intégrité
 
 Export à partir de `pronos.db`, table `matches`, filtré sur `status=FINISHED`, scores non nuls et les cinq championnats ci-dessus. Le CSV est un jeu de données historique de travail, pas une source officielle indépendante. Vérifier les droits et conditions de redistribution avant de le publier dans un dépôt public.
+
+
+## Couverture historique des cinq grands championnats et actualisation
+
+Les compétitions suivies en priorité sont :
+
+- `PL` — Premier League (Angleterre)
+- `PD` — LaLiga (Espagne)
+- `SA` — Serie A (Italie)
+- `BL1` — Bundesliga (Allemagne)
+- `FL1` — Ligue 1 (France)
+
+L'archive CSV fournie contient 5 753 résultats terminés sur ces cinq compétitions, entre août 2023 et novembre 2026. Elle est maintenant validée puis réimportée de manière idempotente dans la base SQLite à chaque cycle de production. Elle ne contient pas de statistiques avancées historiques (xG, tirs, corners, cartons).
+
+En complément, le collecteur OpenFootball JSON est configuré pour les saisons 2015-16 à 2026-27, avec réconciliation stricte des noms/équipes et conservation des conflits dans l'audit. Les enregistrements non rapprochés ne sont pas forcés dans les identifiants canoniques.
+
+### Seuils de couverture suivis
+
+`scripts/audit_top_five_history.py` mesure, championnat par championnat, le nombre de résultats terminés, les saisons présentes (calendrier juillet-juin) et le nombre de clubs distincts. Le seuil opérationnel de couverture historique est fixé à **au moins cinq saisons et 1 500 résultats terminés par championnat**. Le rapport est généré à chaque cycle. Il indique explicitement les championnats qui restent sous le seuil; il ne bloque pas la collecte des autres ligues et ne prétend pas que la couverture est atteinte avant mesure sur la base restaurée.
+
+### Fréquence de collecte
+
+- Cycle de production : toutes les six heures, avec un passage quotidien explicite à 02:17 UTC. Il restaure l'archive CSV, collecte l'historique public mis en cache, les résultats, classements, actualités et enrichissements autorisés, puis produit le rapport de couverture.
+- Pré-match : workflow séparé toutes les deux heures. Il actualise les rencontres des cinq championnats sur les trois prochains jours, avec un cache de 1 h 45 pour éviter les appels redondants.
+- Enrichissement API-Football : facultatif; si `API_FOOTBALL_KEY` est configurée, les cotes et indisponibilités de la journée cible sont actualisées avec un cache de 1 h 45. Sans cette clé, le rafraîchissement des fixtures football-data.org continue, mais les blessures et cotes de cette source ne sont pas disponibles.
+- Les deux workflows partagent le même groupe de concurrence et le cache SQLite pour éviter les écritures simultanées sur la base.
+
+Les horaires GitHub Actions sont exprimés en UTC. Les collectes restent soumises aux droits, quotas, limites et disponibilités des fournisseurs; une exécution planifiée n'est pas une garantie qu'une API externe a répondu.
