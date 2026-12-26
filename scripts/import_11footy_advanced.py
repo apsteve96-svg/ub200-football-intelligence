@@ -26,6 +26,7 @@ CLUB_NAME_TOKENS = {
     "futbol", "football", "club", "de",
 }
 TEAM_KEY_ALIASES = {
+    "1fckoln": "cologne",
     "bayern munchen": "bayern munich",
     "koln": "cologne",
     "hamburger": "hamburg",
