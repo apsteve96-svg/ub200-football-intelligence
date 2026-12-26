@@ -19,6 +19,7 @@ _EPS = 1e-12
 class AnalystForecast:
     fixture_id: str
     kickoff: datetime
+    issued_at: datetime
     analyst: str
     probabilities: tuple[float, float, float]
     outcome: str
@@ -28,6 +29,10 @@ class AnalystForecast:
             raise ValueError("fixture_id and analyst are required")
         if self.kickoff.tzinfo is None or self.kickoff.utcoffset() is None:
             raise ValueError("kickoff must be timezone-aware")
+        if self.issued_at.tzinfo is None or self.issued_at.utcoffset() is None:
+            raise ValueError("issued_at must be timezone-aware")
+        if self.issued_at.astimezone(timezone.utc) >= self.kickoff.astimezone(timezone.utc):
+            raise ValueError("forecast must be issued before kickoff")
         if self.outcome not in OUTCOMES:
             raise ValueError("outcome must be H, D, or A")
         if len(self.probabilities) != 3 or any(p < 0 or p > 1 for p in self.probabilities):
@@ -81,7 +86,12 @@ def _normalize(values: Mapping[str, float]) -> dict[str, float]:
 def _joined(records: Iterable[AnalystForecast]) -> tuple[list[str], dict[str, dict[str, AnalystForecast]]]:
     joined: dict[str, dict[str, AnalystForecast]] = {}
     for record in records:
-        joined.setdefault(record.fixture_id, {})[record.analyst] = record
+        fixture = joined.setdefault(record.fixture_id, {})
+        if fixture and any(row.outcome != record.outcome for row in fixture.values()):
+            raise ValueError(f"inconsistent outcomes for fixture {record.fixture_id}")
+        if record.analyst in fixture:
+            raise ValueError(f"duplicate forecast for {record.fixture_id}/{record.analyst}")
+        fixture[record.analyst] = record
     analysts = sorted({name for fixture in joined.values() for name in fixture})
     return analysts, joined
 
@@ -122,9 +132,10 @@ def _fit_weights(
             ]
             target = OUTCOMES.index(fixture[names[0]].outcome)
             denominator = max(_EPS, prediction[target])
+            local_total = sum(weights[analysts.index(name)] for name in names)
             for name in names:
                 index = analysts.index(name)
-                gradients[index] += -fixture[name].probabilities[target] / denominator
+                gradients[index] += -(fixture[name].probabilities[target] - prediction[target]) / (denominator * max(_EPS, local_total))
             used += 1
         if not used:
             break
