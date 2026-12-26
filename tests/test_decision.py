@@ -76,3 +76,15 @@ def test_explanations_are_always_returned():
     )
     assert len(result.explanations) >= 2
     assert any("probabilité" in sentence for sentence in result.explanations)
+
+
+def test_incomplete_bookmaker_market_is_not_used_for_value():
+    probs = {"1X2": {"1": 0.60, "N": 0.25, "2": 0.15}}
+    quotes = [
+        Quote("1X2", "1", 1.80, "book", NOW),
+        Quote("1X2", "N", 4.20, "book", NOW),
+    ]
+    result = build_decision(probs, quotes, as_of=NOW, **high_confidence())
+    assert result.most_likely_result["selection"] == "1"
+    assert result.best_value is None
+    assert result.status == "no_value_found"
