@@ -81,7 +81,7 @@ def build_decision(
     max_odds_age_minutes: int = 180,
     data_age_minutes: float | None = None,
     market_validation: Mapping[str, Mapping[str, float | int]] | None = None,
-    min_probability: float = 0.50,
+    min_probability: float = 0.01,
     min_expected_value: float = 0.03,
     min_market_edge: float = 0.02,
 ) -> Decision:
