@@ -1,0 +1,53 @@
+from datetime import datetime, timezone
+
+from ub200_intelligence.domain import Match
+from ub200_intelligence.storage import SQLiteStore
+from scripts.audit_top_five_history import TOP_FIVE, audit
+
+
+def test_top_five_history_audit_uses_july_to_june_seasons(tmp_path):
+    store = SQLiteStore(tmp_path / "coverage.db")
+    rows = []
+    for competition in TOP_FIVE:
+        for year in range(2021, 2026):
+            rows.append(Match(
+                match_id=f"{competition}:{year}",
+                competition_id=competition,
+                home_team_id=f"{competition}:home",
+                away_team_id=f"{competition}:away",
+                kickoff=datetime(year, 9, 1, tzinfo=timezone.utc),
+                status="finished",
+                home_score=1,
+                away_score=0,
+                home_team_name="Home",
+                away_team_name="Away",
+            ))
+    store.upsert_matches(rows)
+    report = audit(store, min_seasons=5, min_matches=5)
+    assert report["all_meet_minimum"] is True
+    for competition in TOP_FIVE:
+        assert report["competitions"][competition]["season_count"] == 5
+        assert report["competitions"][competition]["finished_matches"] == 5
+
+
+def test_top_five_history_audit_does_not_count_unfinished_or_other_leagues(tmp_path):
+    store = SQLiteStore(tmp_path / "coverage-filter.db")
+    store.upsert_matches([
+        Match(
+            match_id="PL:scheduled", competition_id="PL",
+            home_team_id="fd:1", away_team_id="fd:2",
+            kickoff=datetime(2026, 8, 1, tzinfo=timezone.utc),
+            status="scheduled", home_team_name="A", away_team_name="B",
+        ),
+        Match(
+            match_id="ELC:finished", competition_id="ELC",
+            home_team_id="fd:3", away_team_id="fd:4",
+            kickoff=datetime(2026, 8, 1, tzinfo=timezone.utc),
+            status="finished", home_score=1, away_score=1,
+            home_team_name="C", away_team_name="D",
+        ),
+    ])
+    report = audit(store, min_seasons=1, min_matches=1)
+    assert report["competitions"]["PL"]["finished_matches"] == 0
+    assert report["competitions"]["ELC"]["finished_matches"] == 0
+    assert report["all_meet_minimum"] is False
