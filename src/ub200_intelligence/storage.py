@@ -398,6 +398,7 @@ class SQLiteStore:
         )
 
     def upsert_standings(self, standings: Iterable[object]) -> int:
+        standings = list(standings)
         retrieved_at = datetime.now(timezone.utc).isoformat()
         rows = [
             (item.competition_id, item.season or 0, item.team_id, item.team_name,
@@ -472,10 +473,10 @@ class SQLiteStore:
         payload_json = json.dumps(payload, ensure_ascii=False, sort_keys=True, default=str)
         payload_hash = hashlib.sha256(payload_json.encode("utf-8")).hexdigest()
         identity = "|".join((
-            str(entity_type), str(entity_id), str(source_name),
-            str(retrieved_at), payload_hash,
+            str(entity_type), str(entity_id), str(source_name), str(source_url or ""),
+            str(published_at or ""), str(retrieved_at), str(evidence_status or ""), payload_hash,
         ))
-        observation_id = __import__("hashlib").sha256(identity.encode("utf-8")).hexdigest()
+        observation_id = hashlib.sha256(identity.encode("utf-8")).hexdigest()
         with self.connect() as con:
             con.execute(
                 """INSERT OR IGNORE INTO source_observations
@@ -565,10 +566,12 @@ class SQLiteStore:
         return len(rows)
 
     def upsert_news_articles(self, articles: Iterable[object]) -> int:
+        articles = list(articles)
         retrieved_at = datetime.now(timezone.utc).isoformat()
         rows = [
             (item.article_id, item.source_name, item.title, item.summary, item.url,
-             item.published_at.isoformat() if item.published_at else None, retrieved_at)
+             item.published_at.isoformat() if item.published_at else None,
+             item.retrieved_at.isoformat() if getattr(item, "retrieved_at", None) else retrieved_at)
             for item in articles
         ]
         if not rows:
@@ -589,7 +592,8 @@ class SQLiteStore:
                 entity_type="news_article", entity_id=item.article_id,
                 source_name=item.source_name, source_url=item.url,
                 published_at=item.published_at.isoformat() if item.published_at else None,
-                retrieved_at=retrieved_at,
+                retrieved_at=(item.retrieved_at.isoformat()
+                              if getattr(item, "retrieved_at", None) else retrieved_at),
                 payload={"title": item.title, "summary": item.summary},
             )
         return len(rows)
@@ -629,6 +633,7 @@ class SQLiteStore:
         return result
 
     def upsert_market_snapshots(self, snapshots: Iterable[dict[str, object]]) -> int:
+        snapshots = list(snapshots)
         rows = [
             (item["match_id"], item.get("provider_event_id"), item["captured_at"],
              item["market"], item["selection"], item.get("line") or 0,
@@ -663,6 +668,7 @@ class SQLiteStore:
         return len(rows)
 
     def upsert_advanced_stats(self, stats_items: Iterable[dict[str, object]]) -> int:
+        stats_items = list(stats_items)
         rows = [
             (item["match_id"], item["provider"], item.get("provider_fixture_id"),
              item.get("competition_id"), item.get("kickoff"), item["retrieved_at"],
@@ -696,6 +702,7 @@ class SQLiteStore:
         return len(rows)
 
     def upsert_team_stat_snapshots(self, snapshots: Iterable[dict[str, object]]) -> int:
+        snapshots = list(snapshots)
         rows = [
             (item["team_id"], item["team_name"], item["competition_id"],
              item["as_of_utc"], item["window_matches"],
