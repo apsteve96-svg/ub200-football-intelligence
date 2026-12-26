@@ -47,3 +47,5 @@ def test_summary_and_match_list_read_persisted_database(tmp_path, monkeypatch):
     assert matches.status_code == 200
     assert matches.json()["items"][0]["home_team"] == "Home FC"
     assert matches.json()["items"][0]["away_team"] == "Away FC"
+    with api._store().connect() as connection:
+        assert connection.execute("PRAGMA query_only").fetchone()[0] == 1
