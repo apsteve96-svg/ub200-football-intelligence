@@ -400,7 +400,7 @@ def test_team_identity_alias_rejects_same_provider_name_for_other_canonical_club
         Match(
             "fd:three", "PL", "fd:three-team", "fd:four-team",
             datetime(2026, 11, 25, tzinfo=timezone.utc),
-            home_team_name="Liverpool", away_team_name="Tottenham",
+            home_team_name="Arsenal FC", away_team_name="Tottenham",
         ),
     ])
     assert store.upsert_team_identity_alias(
