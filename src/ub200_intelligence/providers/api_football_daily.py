@@ -1,6 +1,7 @@
 """Date-wide API-Football odds and injury ingestion for the next local matchday."""
 from __future__ import annotations
 
+import os
 import re
 from difflib import SequenceMatcher
 from collections import defaultdict
@@ -15,7 +16,7 @@ from .api_football_sync import _injuries, _norm
 
 
 TZ = ZoneInfo("Africa/Porto-Novo")
-FIXTURES_CACHE_HOURS = float(__import__('os').getenv('UB200_API_FOOTBALL_FIXTURES_CACHE_HOURS', '23.5'))
+FIXTURES_CACHE_HOURS = float(os.getenv('UB200_API_FOOTBALL_FIXTURES_CACHE_HOURS', '23.5'))
 ODDS_CACHE_HOURS = float(__import__('os').getenv('UB200_API_FOOTBALL_ODDS_CACHE_HOURS', '1.75'))
 INJURIES_CACHE_HOURS = float(__import__('os').getenv('UB200_API_FOOTBALL_INJURIES_CACHE_HOURS', '1.75'))
 MAX_ODDS_PAGES = 18
