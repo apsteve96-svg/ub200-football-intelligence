@@ -283,7 +283,8 @@ class SQLiteStore:
                          "kickoff": match.kickoff.astimezone(timezone.utc).isoformat(),
                          "status": match.status, "home_score": match.home_score,
                          "away_score": match.away_score},
-                details={"provenance_note": "source namespace inferred from match_id"},
+                details={"provenance_note": "source namespace inferred from match_id",
+                         "retrieval_timestamp_basis": "local ingestion/persistence time"},
             )
         return len(rows)
 
@@ -393,7 +394,8 @@ class SQLiteStore:
             )
         self.record_source_observation(
             entity_type="provider_payload", entity_id=f"{provider}:{resource_key}",
-            source_name=provider, retrieved_at=retrieved_at, payload=payload,
+            source_name=provider, source_url=payload.get("url") if isinstance(payload.get("url"), str) else None,
+            retrieved_at=retrieved_at, payload=payload,
             details={"resource_key": resource_key},
         )
 
@@ -426,7 +428,9 @@ class SQLiteStore:
             self.record_source_observation(
                 entity_type="standing",
                 entity_id=f"{item.competition_id}:{item.season or 0}:{item.team_id}",
-                source_name=str(getattr(item, "source_name", None) or "unknown_provider"),
+                source_name=str(getattr(item, "source_name", None) or {
+                    "fd": "football-data.org", "apifootball": "API-Football"
+                }.get(str(item.team_id).partition(":")[0], "unknown_provider")),
                 source_url=getattr(item, "source_url", None), retrieved_at=retrieved_at,
                 payload={"position": item.position, "played": item.played,
                          "won": item.won, "draw": item.draw, "lost": item.lost,
@@ -470,6 +474,22 @@ class SQLiteStore:
         details: dict | None = None,
     ) -> str:
         """Append an immutable, timestamped source observation (deduplicated by exact content/time)."""
+        retrieved = datetime.fromisoformat(str(retrieved_at).replace("Z", "+00:00"))
+        if retrieved.tzinfo is None or retrieved.utcoffset() is None:
+            raise ValueError("retrieved_at must be timezone-aware")
+        if published_at:
+            published = datetime.fromisoformat(str(published_at).replace("Z", "+00:00"))
+            if published.tzinfo is None or published.utcoffset() is None:
+                raise ValueError("published_at must be timezone-aware")
+        source_urls = {
+            "football-data.org": "https://www.football-data.org/documentation/api",
+            "OpenLigaDB": "https://api.openligadb.de",
+            "API-Football": "https://www.api-football.com/documentation-v3",
+            "Sportmonks": "https://docs.sportmonks.com/v3",
+            "OpenFootball archive": "https://github.com/openfootball/football.json",
+            "the-odds-api": "https://the-odds-api.com/liveapi/guides/v4/",
+        }
+        source_url = source_url or source_urls.get(source_name)
         payload_json = json.dumps(payload, ensure_ascii=False, sort_keys=True, default=str)
         payload_hash = hashlib.sha256(payload_json.encode("utf-8")).hexdigest()
         identity = "|".join((
