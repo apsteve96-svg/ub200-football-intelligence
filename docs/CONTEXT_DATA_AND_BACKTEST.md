@@ -18,6 +18,6 @@ The `context_analyst_snapshots` table stores the pre-match cutoff, collection ti
 
 ## Chronological challenger evaluation
 
-`context_backtest.py` compares baseline and context-enhanced 1X2 probability forecasts using a chronological 70/30 split. Every forecast must have an issue time strictly before kickoff. The holdout requires at least 200 paired matches and at least three competitions with 50 validation matches each. Brier and log loss must both improve. The function never enables production: a passed result is only a challenger candidate and still requires rolling-origin validation, calibration checks and per-competition regression checks.
+`context_backtest.py` compares baseline and context-enhanced 1X2 probability forecasts using a chronological 70/30 split. Every forecast must have an issue time strictly before kickoff. The holdout requires at least 200 validation matches and at least three competitions with 50 validation matches each (so the default 70/30 split needs at least 667 paired fixtures overall). Brier and log loss must both improve. The function never enables production: a passed result is only a challenger candidate and still requires rolling-origin validation, calibration checks and per-competition regression checks.
 
 Historical final scores alone cannot reconstruct what injuries, lineups or player statistics were known before old kickoffs. Do not backfill historical context from current pages or treat present-day data as historical truth. The backtest must use timestamped archived pre-match snapshots and paired forecasts.
