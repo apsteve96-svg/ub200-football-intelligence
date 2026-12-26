@@ -10,7 +10,7 @@ NOW = datetime(2026, 12, 26, 12, tzinfo=timezone.utc)
 
 def high_confidence():
     return dict(sample_size=500, calibration_matches=500, ece=0.02,
-                data_coverage=1.0, source_quality=1.0)
+                data_coverage=1.0, source_quality=1.0, data_age_minutes=10.0)
 
 
 def test_most_likely_result_is_not_automatically_best_value():
