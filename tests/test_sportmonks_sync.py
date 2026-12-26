@@ -77,6 +77,8 @@ def test_sportmonks_sync_persists_current_absences_and_match_statistics(tmp_path
         ["fd:arsenal"], since=(now - timedelta(days=7)).isoformat()
     )
     assert risks["fd:arsenal"][0]["details"]["player_name"] == "Player A"
+    assert risks["fd:arsenal"][0]["status"] == "reported"
+    assert risks["fd:arsenal"][0]["details"]["confirmation_state"] == "reported_not_officially_confirmed"
     with store.connect() as con:
         assert con.execute("SELECT COUNT(*) FROM advanced_stats WHERE provider='sportmonks'").fetchone()[0] == 1
 
