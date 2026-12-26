@@ -477,3 +477,31 @@ def test_provider_payload_and_match_collection_are_recorded_with_provenance(tmp_
     assert payload_obs[0]["source_name"] == "api-football"
     assert payload_obs[0]["retrieved_at"] == retrieved
     assert match_obs[0]["source_name"] == "football-data.org"
+
+
+def test_market_snapshots_keep_individual_bookmaker_prices_for_same_market(tmp_path):
+    store = SQLiteStore(tmp_path / "bookmaker-quotes.db")
+    captured = datetime.now(timezone.utc).isoformat()
+    store.upsert_market_snapshots([{
+        "match_id": "fd:quotes",
+        "provider_event_id": "odds-event-1",
+        "captured_at": captured,
+        "market": "1X2",
+        "selection": "1",
+        "best_odds": 2.1,
+        "average_odds": 2.0,
+        "bookmaker_count": 2,
+        "bookmaker_quotes": [
+            {"bookmaker": "book-a", "odds": 2.1},
+            {"bookmaker": "book-b", "odds": 1.9},
+        ],
+    }])
+    with store.connect() as con:
+        rows = con.execute(
+            """SELECT bookmaker,odds FROM market_quote_snapshots
+               WHERE match_id=? ORDER BY bookmaker""",
+            ("fd:quotes",),
+        ).fetchall()
+    assert [(row["bookmaker"], row["odds"]) for row in rows] == [
+        ("book-a", 2.1), ("book-b", 1.9),
+    ]
