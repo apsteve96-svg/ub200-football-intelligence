@@ -263,7 +263,8 @@ class SQLiteStore:
         external_team_id = str(external_team_id).strip()
         canonical_team_id = str(canonical_team_id).strip()
         external_name = str(external_name).strip()
-        if not all((provider, external_team_id, canonical_team_id, external_name)):
+        normalized_name = normalize_team_name(external_name)
+        if not all((provider, external_team_id, canonical_team_id, external_name, normalized_name)):
             return False
         with self.connect() as con:
             existing = con.execute(
@@ -272,8 +273,17 @@ class SQLiteStore:
             ).fetchone()
             if existing and str(existing["canonical_team_id"]) != canonical_team_id:
                 return False
-            team = con.execute("SELECT 1 FROM teams WHERE team_id=?", (canonical_team_id,)).fetchone()
-            if team is None:
+            team = con.execute(
+                "SELECT team_name FROM teams WHERE team_id=?", (canonical_team_id,)
+            ).fetchone()
+            if team is None or normalize_team_name(team["team_name"]) != normalized_name:
+                return False
+            conflicting_name = con.execute(
+                """SELECT canonical_team_id FROM team_identity_aliases
+                   WHERE provider=? AND normalized_name=? AND canonical_team_id<>? LIMIT 1""",
+                (provider, normalized_name, canonical_team_id),
+            ).fetchone()
+            if conflicting_name:
                 return False
             con.execute(
                 """INSERT INTO team_identity_aliases
@@ -283,8 +293,7 @@ class SQLiteStore:
                      external_name=excluded.external_name,
                      normalized_name=excluded.normalized_name,
                      updated_at=CURRENT_TIMESTAMP""",
-                (provider, external_team_id, canonical_team_id, external_name,
-                 normalize_team_name(external_name)),
+                (provider, external_team_id, canonical_team_id, external_name, normalized_name),
             )
         return True
 
