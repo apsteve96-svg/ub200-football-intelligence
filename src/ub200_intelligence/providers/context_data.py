@@ -203,7 +203,7 @@ def _local_schedule_context(store: SQLiteStore, fixture: dict[str, Any], cutoff:
 
 def _persist_context_snapshot(store: SQLiteStore, fixture: dict[str, Any],
                               collected_at: datetime, schedule: dict[str, Any],
-                              evidence_ids: list[str]) -> None:
+                              evidence_provenance: list[dict[str, Any]]) -> None:
     with store.connect() as con:
         con.execute(
             """CREATE TABLE IF NOT EXISTS context_analyst_snapshots (
@@ -220,6 +220,7 @@ def _persist_context_snapshot(store: SQLiteStore, fixture: dict[str, Any],
             "schedule_fatigue": schedule,
             "travel_distance": None,
             "travel_distance_reason": "No reliable stadium coordinates configured",
+            "evidence_provenance": evidence_provenance,
         }
         con.execute(
             """INSERT INTO context_analyst_snapshots
@@ -231,7 +232,7 @@ def _persist_context_snapshot(store: SQLiteStore, fixture: dict[str, Any],
             (fixture["match_id"], _parse_dt(fixture["kickoff"]).isoformat(),
              collected_at.isoformat(), fixture["competition_id"],
              json.dumps(payload, ensure_ascii=False, sort_keys=True),
-             json.dumps(sorted(set(evidence_ids)))),
+             json.dumps(sorted({item["evidence_id"] for item in evidence_provenance}))),
         )
 
 
@@ -323,13 +324,17 @@ def sync_api_football_context(store: SQLiteStore, client, *,
         relevant = []
         with store.connect() as con:
             rows = con.execute(
-                """SELECT evidence_id FROM evidence
+                """SELECT evidence_id,evidence_type,status,source_name,source_url,
+                          published_at,retrieved_at,valid_from,confidence
+                   FROM evidence
                    WHERE subject_id IN (?,?) AND retrieved_at<=?
-                     AND (valid_from IS NULL OR valid_from<=?)""",
+                     AND (valid_from IS NULL OR valid_from<=?)
+                     AND status NOT IN ('retracted','disputed')
+                   ORDER BY retrieved_at DESC""",
                 (fixture["home_team_id"], fixture["away_team_id"],
                  now.isoformat(), kickoff.isoformat()),
             ).fetchall()
-        relevant.extend(str(row["evidence_id"]) for row in rows)
+        relevant = [dict(row) for row in rows]
         _persist_context_snapshot(
             store, fixture, now, _local_schedule_context(store, fixture, now), relevant
         )
