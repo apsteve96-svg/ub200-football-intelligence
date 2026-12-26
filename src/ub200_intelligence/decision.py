@@ -80,6 +80,7 @@ def build_decision(
     source_quality: float,
     max_odds_age_minutes: int = 180,
     data_age_minutes: float | None = None,
+    market_validation: Mapping[str, Mapping[str, float | int]] | None = None,
     min_probability: float = 0.50,
     min_expected_value: float = 0.03,
     min_market_edge: float = 0.02,
@@ -132,7 +133,17 @@ def build_decision(
         groups.setdefault((quote.bookmaker, quote.market, captured), []).append(quote)
 
     candidates = []
+    rejected_market_validation = set()
     for (bookmaker, market, captured), group in groups.items():
+        validation = (market_validation or {}).get(market)
+        if (
+            validation is None
+            or int(validation.get("sample_size", 0)) < 200
+            or not isfinite(float(validation.get("ece", 1.0)))
+            or float(validation.get("ece", 1.0)) > 0.08
+        ):
+            rejected_market_validation.add(market)
+            continue
         expected_selections = set(probabilities.get(market, {}))
         quoted_selections = {quote.selection for quote in group}
         if not expected_selections or quoted_selections != expected_selections:
@@ -176,7 +187,13 @@ def build_decision(
         status = "abstain_low_confidence"
         explanations.append("Une cote semble présenter un avantage, mais la confiance statistique est insuffisante : aucune sélection de valeur n'est validée.")
     else:
-        explanations.append("Aucune sélection ne franchit simultanément les seuils de probabilité, de valeur attendue et d'écart au marché avec des cotes fraîches.")
+        if rejected_market_validation:
+            explanations.append(
+                "Valeur refusée : validation hors échantillon propre à ces marchés absente, "
+                "inférieure à 200 matchs ou ECE supérieur à 0,08 (" 
+                + ", ".join(sorted(rejected_market_validation)) + ")."
+            )
+        explanations.append("Aucune sélection ne franchit simultanément les seuils de probabilité, de valeur attendue, de validation OOS propre au marché et d'écart au marché avec des cotes fraîches.")
 
     if confidence_reasons:
         explanations.extend(confidence_reasons)
