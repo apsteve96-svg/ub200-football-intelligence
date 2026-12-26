@@ -409,3 +409,71 @@ def test_team_identity_alias_rejects_same_provider_name_for_other_canonical_club
     assert store.upsert_team_identity_alias(
         "provider-x", "external-2", "fd:three-team", "Arsenal"
     ) is False
+
+
+def test_confirmed_injury_requires_verified_official_source_and_basis(tmp_path):
+    store = SQLiteStore(tmp_path / "confirmed-injury.db")
+    now = datetime.now(timezone.utc)
+    unverified = Evidence(
+        "injury-unverified", "fd:arsenal", EvidenceType.INJURY,
+        EvidenceStatus.CONFIRMED, "BBC Sport", "https://example.test/story",
+        now, now, details={"confirmation_state": "reported"},
+    )
+    with pytest.raises(ValueError, match="official_source_verified"):
+        store.upsert_evidence([unverified])
+
+    verified = Evidence(
+        "injury-official", "fd:arsenal", EvidenceType.INJURY,
+        EvidenceStatus.CONFIRMED, "Arsenal official",
+        "https://www.arsenal.com/news/example", now, now,
+        details={
+            "official_source_verified": True,
+            "confirmation_basis": "Official club statement explicitly confirms injury",
+        },
+    )
+    assert store.upsert_evidence([verified]) == 1
+    risks = store.recent_team_risk_evidence(
+        ["fd:arsenal"], since=(now - timedelta(days=1)).isoformat()
+    )
+    assert risks["fd:arsenal"][0]["status"] == "confirmed"
+
+
+def test_evidence_provenance_keeps_each_collection_observation(tmp_path):
+    store = SQLiteStore(tmp_path / "evidence-observations.db")
+    first = datetime(2026, 12, 25, 10, tzinfo=timezone.utc)
+    second = datetime(2026, 12, 25, 12, tzinfo=timezone.utc)
+    for retrieved in (first, second):
+        item = Evidence(
+            "injury-1", "fd:arsenal", EvidenceType.INJURY,
+            EvidenceStatus.REPORTED, "BBC Sport",
+            "https://example.test/arsenal-injury",
+            first - timedelta(hours=1), retrieved,
+            details={"confirmation_state": "reported_not_confirmed"},
+        )
+        store.upsert_evidence([item])
+    observations = store.list_source_observations("evidence", "injury-1:fd:arsenal")
+    assert len(observations) == 2
+    assert observations[0]["source_name"] == "BBC Sport"
+    assert observations[0]["source_url"] == "https://example.test/arsenal-injury"
+    assert observations[0]["evidence_status"] == "reported"
+    assert observations[0]["retrieved_at"] != observations[1]["retrieved_at"]
+
+
+def test_provider_payload_and_match_collection_are_recorded_with_provenance(tmp_path):
+    store = SQLiteStore(tmp_path / "source-observations.db")
+    retrieved = datetime.now(timezone.utc).isoformat()
+    store.upsert_provider_payload(
+        "api-football", "injuries:PL:2026", {"data": [{"player": 7}]}, retrieved
+    )
+    store.upsert_matches([Match(
+        "fd:77", "PL", "fd:arsenal", "fd:chelsea",
+        datetime(2026, 12, 26, 18, tzinfo=timezone.utc),
+        status="timed", home_team_name="Arsenal", away_team_name="Chelsea",
+    )])
+    payload_obs = store.list_source_observations(
+        "provider_payload", "api-football:injuries:PL:2026"
+    )
+    match_obs = store.list_source_observations("match", "fd:77")
+    assert payload_obs[0]["source_name"] == "api-football"
+    assert payload_obs[0]["retrieved_at"] == retrieved
+    assert match_obs[0]["source_name"] == "football-data.org"
