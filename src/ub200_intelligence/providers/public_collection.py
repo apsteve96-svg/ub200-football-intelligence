@@ -20,7 +20,7 @@ SOURCE_POLICY = {
         "enabled_in_production": True,
         "url": "https://github.com/openfootball/football.json",
     },
-    "openfootball-world": {
+    "openligadb": {\n        "license": "ODbL-1.0", "commercial_use": "allowed_with_attribution_and_share_alike",\n        "enabled_in_production": True,\n        "url": "https://www.openligadb.de",\n    },\n    "openfootball-world": {
         "license": "CC0-1.0", "commercial_use": "allowed",
         "enabled_in_production": True,
         "url": "https://github.com/openfootball/world",

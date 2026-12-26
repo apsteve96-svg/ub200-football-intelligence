@@ -318,6 +318,23 @@ def main() -> int:
     else:
         print("COLLECTEURS PUBLICS — désactivés par UB200_ENABLE_PUBLIC_DATASETS")
 
+    # Independent, no-key score source. It has a narrow German-league scope;
+    # each league is cached daily and failures never block canonical ingestion.
+    if os.getenv("UB200_ENABLE_OPENLIGADB", "true").strip().lower() in {"1", "true", "yes", "on"}:
+        try:
+            from ub200_intelligence.providers.openligadb import collect_openligadb
+            league_codes = tuple(
+                value.strip().lower() for value in
+                os.getenv("UB200_OPENLIGADB_LEAGUES", "bl1,bl2,bl3").split(",")
+                if value.strip()
+            )
+            openligadb = collect_openligadb(store, leagues=league_codes, cache_hours=24.0)
+            print("OPENLIGADB — " + json.dumps(openligadb, ensure_ascii=False, sort_keys=True))
+        except Exception as exc:
+            print(f"OPENLIGADB — source complémentaire indisponible : {type(exc).__name__}: {str(exc)[:180]}")
+    else:
+        print("OPENLIGADB — désactivé par UB200_ENABLE_OPENLIGADB")
+
     collector = RSSNewsCollector(store=store, cache_hours=72.0)
     articles, feed_health = collector.collect_with_report()
     news_saved = store.upsert_news_articles(articles)

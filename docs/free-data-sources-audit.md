@@ -243,3 +243,17 @@ Les collecteurs open source s'ajoutent aux fournisseurs déjà présents; ils ne
 Les clés manquantes ne provoquent jamais l'arrêt des collecteurs gratuits. Les quotas, erreurs et caches d'un fournisseur complémentaire restent isolés. Les cotes ne sont jamais traitées comme résultats, les nouvelles RSS ne deviennent pas des blessures confirmées, et les données divergentes restent auditables.
 
 **Exclusion maintenue :** Metricool ne fait plus partie de l'architecture UB200 selon la décision antérieure; il ne sera pas restauré. Aucun fournisseur non commercial bloqué par licence n'est activé par cette politique.
+
+
+## Nouvelle source indépendante intégrée — OpenLigaDB
+
+- API publique sans clé : `https://api.openligadb.de/getmatchdata/{leagueShortcut}/{leagueSeason}`.
+- Premier périmètre : Bundesliga 1, 2 et 3 (`bl1`, `bl2`, `bl3`); la couverture dépend des saisons et de la communauté.
+- Licence des données : ODbL 1.0; attribution obligatoire et partage à l'identique si une base modifiée est redistribuée. Les logos, blasons et marques ne sont pas inclus.
+- Conditions d'accès : cache local, quelques appels par jour hors direct, User-Agent identifiable, backoff sur 429/5xx; ne pas interroger toutes les 30 secondes en tâche de fond.
+- Implémentation : `src/ub200_intelligence/providers/openligadb.py`; activée par défaut dans le cycle, cache 24 h, erreurs isolées par ligue.
+- Les matchs et compétitions sont stockés dans un espace `openligadb:` distinct pour éviter tout double comptage. Les clubs sont rattachés aux identifiants canoniques uniquement par correspondance de nom normalisé unique; les autres restent dans un espace d'identifiants fournisseur.
+- Les scores finaux ne sont enregistrés que si le type de résultat final est identifié. Les données OpenLigaDB sont communautaires et non vérifiées éditorialement : elles servent à la corroboration, pas à écraser une donnée canonique ni à alimenter directement les probabilités sans rapprochement et contrôle qualité.
+- Attribution à afficher si les données sont publiées : « Data from OpenLigaDB (www.openligadb.de), licensed under ODbL 1.0 ».
+
+Sources officielles : [licence ODbL](https://www.openligadb.de/en/license), [conditions d'utilisation de l'API](https://www.openligadb.de/en/terms-of-use), [documentation de l'endpoint](https://skmtc.dev/openligadb/apis/openligadb-api/docs/getmatchdata/%3AleagueShortcut/%3AleagueSeason/get).
