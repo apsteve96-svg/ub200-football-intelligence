@@ -318,9 +318,22 @@ def main() -> int:
     else:
         print("COLLECTEURS PUBLICS — désactivés par UB200_ENABLE_PUBLIC_DATASETS")
 
-    collector = RSSNewsCollector()
-    articles = collector.collect()
+    collector = RSSNewsCollector(store=store, cache_hours=72.0)
+    articles, feed_health = collector.collect_with_report()
     news_saved = store.upsert_news_articles(articles)
+    feed_ok = sum(item["status"] in {"updated", "unchanged"} for item in feed_health)
+    feed_failed = sum(item["status"] == "failed" for item in feed_health)
+    feed_empty = sum(item["status"] == "empty" for item in feed_health)
+    print(
+        f"RSS SANTÉ — flux={len(feed_health)} ; OK/inchangés={feed_ok} ; "
+        f"vides={feed_empty} ; échecs={feed_failed}"
+    )
+    for item in feed_health:
+        if item["status"] == "failed":
+            print(
+                f"RSS FLUX — {item['source']}: ÉCHEC "
+                f"(HTTP={item['http_status']}, erreur={item['error']})"
+            )
     team_name_map = store.list_teams()
     identity_collisions = audit_team_identities(team_name_map.items())
     ambiguous_team_names = {item.normalized_name for item in identity_collisions}

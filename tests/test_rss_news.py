@@ -75,3 +75,40 @@ def test_failed_feed_does_not_block_successful_feed():
         session=Session(), max_workers=2,
     )
     assert [item.title for item in collector.collect()] == ["Valid story"]
+
+
+
+def test_rss_health_and_cache_are_persisted():
+    from ub200_intelligence.storage import SQLiteStore
+
+    class Response:
+        status_code = 200
+        headers = {"ETag": '"v2"', "Last-Modified": "Fri, 26 Dec 2026 08:00:00 GMT"}
+        content = b"<rss><channel><item><title>Team news</title></item></channel></rss>"
+        def raise_for_status(self):
+            return None
+    class Session:
+        def get(self, *args, **kwargs):
+            return Response()
+
+    store = SQLiteStore(":memory:")
+    # SQLite :memory: connections are isolated, so use a file-backed test database.
+    import tempfile
+    from pathlib import Path
+    with tempfile.TemporaryDirectory() as folder:
+        store = SQLiteStore(Path(folder) / "rss.db")
+        collector = RSSNewsCollector(
+            feeds=(("Test feed", "https://example.test/rss"),),
+            session=Session(), store=store,
+        )
+        articles, health = collector.collect_with_report()
+        assert len(articles) == 1
+        assert health[0]["status"] == "updated"
+        cache = store.get_provider_payload("rss-feed-cache", __import__(
+            "ub200_intelligence.providers.rss_news", fromlist=["_source_key"]
+        )._source_key("Test feed", "https://example.test/rss"), max_age_hours=24)
+        assert cache["etag"] == '"v2"'
+        health_row = store.get_provider_payload("rss-feed-health", __import__(
+            "ub200_intelligence.providers.rss_news", fromlist=["_source_key"]
+        )._source_key("Test feed", "https://example.test/rss"), max_age_hours=24)
+        assert health_row["status"] == "updated"

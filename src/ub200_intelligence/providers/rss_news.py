@@ -1,9 +1,11 @@
-"""Multi-source RSS/Atom football news collector.
+"""Multi-source RSS/Atom collector with per-feed health and conditional HTTP cache.
 
-News remains reported evidence; no feed item is silently promoted to a confirmed fact.
+News is reported evidence only. Feed failures are isolated and visible in the
+collection report; one publisher never blocks the others.
 """
 from __future__ import annotations
 
+import hashlib
 import re
 import unicodedata
 import xml.etree.ElementTree as ET
@@ -11,11 +13,11 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
+from typing import Any
 
 import requests
 
 from ..domain import Evidence, EvidenceStatus, EvidenceType
-
 
 DEFAULT_FEEDS = (
     ("BBC Sport Football", "https://feeds.bbci.co.uk/sport/football/rss.xml"),
@@ -52,7 +54,7 @@ DEFAULT_FEEDS = (
 
 
 class NewsFeedError(RuntimeError):
-    pass
+    """A single RSS/Atom feed could not be retrieved or parsed."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -113,50 +115,145 @@ def _parse_feed(root: ET.Element, source_name: str) -> list[NewsArticle]:
     return articles
 
 
+def _source_key(source_name: str, feed_url: str) -> str:
+    digest = hashlib.sha256(feed_url.encode("utf-8")).hexdigest()[:20]
+    return f"feed:{digest}"
+
+
+def _article_json(article: NewsArticle) -> dict[str, Any]:
+    return {
+        "article_id": article.article_id, "source_name": article.source_name,
+        "title": article.title, "url": article.url,
+        "published_at": article.published_at.isoformat() if article.published_at else None,
+        "summary": article.summary,
+    }
+
+
+def _article_from_json(item: dict[str, Any]) -> NewsArticle:
+    return NewsArticle(
+        article_id=str(item["article_id"]), source_name=str(item["source_name"]),
+        title=str(item["title"]), url=item.get("url"),
+        published_at=_parse_date(item.get("published_at")), summary=item.get("summary"),
+    )
+
+
 class RSSNewsCollector:
-    def __init__(self, *, feeds=DEFAULT_FEEDS, timeout: float = 8.0, session=None, max_workers: int = 8):
+    def __init__(
+        self, *, feeds=DEFAULT_FEEDS, timeout: float = 8.0, session=None,
+        max_workers: int = 8, store=None, cache_hours: float = 72.0,
+    ):
         self.feeds = tuple(feeds)
         self.timeout = timeout
-        self.session = session or requests.Session()
+        self.session = session
         self.max_workers = max_workers
-        if timeout <= 0 or max_workers < 1:
-            raise ValueError("timeout and max_workers must be positive")
+        self.store = store
+        self.cache_hours = cache_hours
+        if timeout <= 0 or max_workers < 1 or cache_hours < 0:
+            raise ValueError("timeout/max_workers must be positive and cache_hours non-negative")
 
-    def _collect_one(self, source_name: str, feed_url: str) -> list[NewsArticle]:
-        response = self.session.get(
-            feed_url,
-            headers={"User-Agent": "UB200-Football-Intelligence/0.2 (+https://github.com/apsteve96-svg/ub200-football-intelligence)"},
-            timeout=self.timeout,
-        )
-        response.raise_for_status()
-        return _parse_feed(ET.fromstring(response.content), source_name)
+    def _collect_one(self, source_name: str, feed_url: str) -> tuple[list[NewsArticle], dict[str, Any]]:
+        started = datetime.now(timezone.utc)
+        key = _source_key(source_name, feed_url)
+        cached = self.store.get_provider_payload("rss-feed-cache", key, max_age_hours=self.cache_hours) if self.store else None
+        headers = {
+            "User-Agent": "UB200-Football-Intelligence/1.0 (+https://github.com/apsteve96-svg/ub200-football-intelligence)",
+            "Accept": "application/rss+xml, application/atom+xml, application/xml, text/xml",
+        }
+        if cached:
+            if cached.get("etag"):
+                headers["If-None-Match"] = cached["etag"]
+            if cached.get("last_modified"):
+                headers["If-Modified-Since"] = cached["last_modified"]
+        client = self.session or requests.Session()
+        close_client = self.session is None
+        try:
+            response = client.get(feed_url, headers=headers, timeout=self.timeout)
+            if response.status_code == 304 and cached:
+                articles = [_article_from_json(item) for item in cached.get("articles", [])]
+                status = "unchanged"
+            else:
+                response.raise_for_status()
+                articles = _parse_feed(ET.fromstring(response.content), source_name)
+                status = "updated" if articles else "empty"
+                if self.store:
+                    self.store.upsert_provider_payload(
+                        "rss-feed-cache", key,
+                        {
+                            "source_name": source_name, "url": feed_url,
+                            "etag": response.headers.get("ETag"),
+                            "last_modified": response.headers.get("Last-Modified"),
+                            "articles": [_article_json(item) for item in articles],
+                        },
+                        datetime.now(timezone.utc).isoformat(),
+                    )
+            finished = datetime.now(timezone.utc)
+            report = {
+                "source": source_name, "url": feed_url, "status": status,
+                "http_status": response.status_code, "articles": len(articles),
+                "latest_published_at": max(
+                    (item.published_at for item in articles if item.published_at), default=None
+                ).isoformat() if any(item.published_at for item in articles) else None,
+                "latency_ms": round((finished - started).total_seconds() * 1000),
+                "error": None,
+            }
+            return articles, report
+        except (requests.RequestException, ET.ParseError, ValueError, OSError) as exc:
+            finished = datetime.now(timezone.utc)
+            return [], {
+                "source": source_name, "url": feed_url, "status": "failed",
+                "http_status": getattr(locals().get("response"), "status_code", None),
+                "articles": 0, "latest_published_at": None,
+                "latency_ms": round((finished - started).total_seconds() * 1000),
+                "error": f"{type(exc).__name__}: {str(exc)[:240]}",
+            }
+        finally:
+            if close_client:
+                client.close()
 
-    def collect(self) -> list[NewsArticle]:
+    def collect_with_report(self) -> tuple[list[NewsArticle], list[dict[str, Any]]]:
         articles: dict[str, NewsArticle] = {}
-        # Independent workers prevent one slow publisher from delaying all other feeds.
+        reports: list[dict[str, Any]] = []
         with ThreadPoolExecutor(max_workers=self.max_workers) as pool:
             futures = {
-                pool.submit(self._collect_one, source, url): source
+                pool.submit(self._collect_one, source, url): (source, url)
                 for source, url in self.feeds
             }
             for future in as_completed(futures):
+                source, url = futures[future]
                 try:
-                    for article in future.result():
-                        # Prefer the item with a publication timestamp when duplicate
-                        # URLs are syndicated by multiple feeds.
-                        previous = articles.get(article.article_id)
-                        if previous is None or (
-                            previous.published_at is None and article.published_at is not None
-                        ):
-                            articles[article.article_id] = article
-                except (requests.RequestException, ET.ParseError, ValueError):
-                    # A broken feed must not prevent collection from other sources.
-                    continue
-        return sorted(
+                    rows, report = future.result()
+                except Exception as exc:
+                    rows = []
+                    report = {
+                        "source": source, "url": url, "status": "failed",
+                        "http_status": None, "articles": 0,
+                        "latest_published_at": None, "latency_ms": None,
+                        "error": f"{type(exc).__name__}: {str(exc)[:240]}",
+                    }
+                reports.append(report)
+                for article in rows:
+                    previous = articles.get(article.article_id)
+                    if previous is None or (
+                        previous.published_at is None and article.published_at is not None
+                    ):
+                        articles[article.article_id] = article
+                if self.store:
+                    self.store.upsert_provider_payload(
+                        "rss-feed-health", _source_key(source, url), report,
+                        datetime.now(timezone.utc).isoformat(),
+                    )
+        reports.sort(key=lambda item: item["source"].casefold())
+        ordered = sorted(
             articles.values(),
             key=lambda item: item.published_at or datetime.min.replace(tzinfo=timezone.utc),
             reverse=True,
         )
+        return ordered, reports
+
+    def collect(self) -> list[NewsArticle]:
+        """Backward-compatible API; detailed callers should use collect_with_report."""
+        articles, _reports = self.collect_with_report()
+        return articles
 
     @staticmethod
     def to_evidence(
@@ -194,3 +291,4 @@ class RSSNewsCollector:
                     details={"title": article.title, "classification": "rss_keyword"},
                 ))
         return evidence
+

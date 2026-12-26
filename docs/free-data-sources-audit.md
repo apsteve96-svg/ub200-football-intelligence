@@ -197,3 +197,29 @@ pas comme des pronostics réellement publiés à l'époque.
 La collecte par défaut couvre les saisons 2015-16 à 2026-27; le paramètre
 `UB200_PUBLIC_SEASONS` ou `--seasons` permet de réduire ou étendre la fenêtre.
 Les seuils de calibration de 100 observations d'entraînement et 200 observations OOS ne changent pas.
+
+
+## Consolidation opérationnelle des collecteurs (26 décembre 2026)
+
+Le pipeline gratuit réutilisable est maintenant clairement séparé des API optionnelles et des sources dont les conditions ne permettent pas une utilisation commerciale vérifiée.
+
+### Flux RSS/Atom : santé et cache conditionnel
+- `RSSNewsCollector.collect_with_report()` retourne les articles et un état par flux : updated, unchanged, empty ou failed.
+- Les flux sont récupérés avec des clients HTTP indépendants par worker lorsque le collecteur crée lui-même les sessions; aucune session requests partagée entre threads.
+- ETag et Last-Modified sont envoyés lors des actualisations. Une réponse HTTP 304 réutilise les articles précédemment mis en cache.
+- Les articles et métadonnées de cache sont conservés dans `provider_payloads`; la santé du dernier passage est enregistrée par flux.
+- Le cycle de production affiche les compteurs de santé et les erreurs individuelles. Un flux en panne ne bloque pas les autres.
+- Le collecteur `collect()` reste compatible avec les appels existants.
+- Les articles restent des signaux rapportés; ils ne deviennent jamais automatiquement des blessures ou suspensions confirmées.
+
+### Sources et politique
+- OpenFootball JSON et OpenFootball World : collecteurs actifs, licence CC0 déclarée par les dépôts, collecte indépendante et cache 7 jours.
+- football-data.org : fournisseur existant conservé pour fixtures/résultats/classements selon le quota et le forfait du compte; ce n'est pas une dépendance open-data sans clé.
+- RSS/Atom : titres, liens et résumés courts pour veille; pas une source de statistiques de match ni une autorisation de republier les articles.
+- Open-Matchday : bloqué en production, le dépôt déclare un usage non commercial.
+- 11footy : bloqué en production et commercial; CC BY-NC 4.0.
+- StatsBomb Open Data : recherche/backtest seulement sous ses conditions d'attribution et d'utilisation.
+- Openplay : le fichier LICENSE du dépôt déclare CC BY 4.0 et autorise la réutilisation avec attribution « openplay (Noah Bair) ». Le dépôt précise aussi que les événements proviennent de pages WhoScored/Opta (Stats Perform). Le statut GitHub est `NOASSERTION`; la provenance sous-jacente et les droits des fournisseurs doivent donc être vérifiés avant ingestion dans un produit commercial. Il reste désactivé tant que cette vérification n'est pas documentée.
+
+### Critères d'activation
+Aucune source avancée ne peut alimenter les probabilités de production simplement parce qu'elle a été téléchargée. Les identifiants doivent être rapprochés sans fuzzy match, les champs et leur provenance conservés, les doublons/conflits audités, puis les facteurs évalués en walk-forward hors échantillon par compétition. Les champs absents restent NULL.
