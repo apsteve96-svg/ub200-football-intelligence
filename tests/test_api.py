@@ -137,8 +137,6 @@ def test_analyst_consensus_api_rejects_forecasts_issued_after_kickoff():
 
 def test_stored_match_decision_reads_predictions_calibration_and_bookmaker_quotes(tmp_path, monkeypatch):
     from datetime import timedelta
-    import json
-
     database = tmp_path / "decision.db"
     store = SQLiteStore(database)
     kickoff = datetime.now(timezone.utc) + timedelta(days=2)
