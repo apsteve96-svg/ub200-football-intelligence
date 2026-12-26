@@ -94,14 +94,17 @@ def competitions():
     return {"items":[{"code":r["competition_id"],"matches":r["matches"],"latest_kickoff":r["latest_kickoff"]} for r in rows]}
 
 @app.get("/api/v1/matches", dependencies=[Depends(require_api_token)])
-def matches(competition: str|None=Query(default=None,min_length=2,max_length=12), status: str|None=Query(default=None,max_length=24), limit: int=Query(default=50,ge=1,le=200)):
+def matches(competition: str|None=Query(default=None,min_length=2,max_length=12), status: str|None=Query(default=None,max_length=24), upcoming_only: bool=False, limit: int=Query(default=50,ge=1,le=200)):
     store=_store(); clauses=[]; params=[]
     if competition: clauses.append("m.competition_id=?"); params.append(competition.upper())
     if status: clauses.append("lower(m.status)=?"); params.append(status.lower())
+    if upcoming_only:
+        clauses.append("m.kickoff>=? AND lower(m.status) IN (?,?,?)")
+        params.extend([datetime.now(timezone.utc).isoformat(), "scheduled", "not_started", "timed"])
     where=" WHERE "+" AND ".join(clauses) if clauses else ""
     with store.connect() as con:
         rows=con.execute("SELECT m.*,h.team_name AS home_team_name,a.team_name AS away_team_name FROM matches m LEFT JOIN teams h ON h.team_id=m.home_team_id LEFT JOIN teams a ON a.team_id=m.away_team_id"+where+" ORDER BY m.kickoff DESC LIMIT ?",(*params,limit)).fetchall()
-    return {"items":[_serialize(r) for r in rows],"count":len(rows)}
+    return {"items":[_serialize(r) for r in rows],"count":len(rows),"upcoming_only":upcoming_only}
 
 @app.get("/api/v1/matches/{match_id}", dependencies=[Depends(require_api_token)])
 def match_detail(match_id: str):
@@ -119,10 +122,12 @@ def match_analysis(match_id: str):
     except ValueError: return {"match_id":match_id,"ready":False,"reasons":["historique_championnat_insuffisant"],"markets":[]}
     result=FootballAnalysisEngine().analyze(fixture,history,league_home_goals=league_home,league_away_goals=league_away)
     out={"match_id":match_id,"ready":result.ready,"reasons":list(result.reasons),"history":{"home":result.home_history,"away":result.away_history,"home_venue":result.home_venue_history,"away_venue":result.away_venue_history},"model":"dixon-coles-multimarket-v2-goals-only","markets":[]}
+    out["market_readiness"] = result.market_ready or {}
+    out["market_reasons"] = {key: list(value) for key, value in (result.market_reasons or {}).items()}
     if result.ready and result.probabilities:
         p=result.probabilities
         out["expected_goals"]={"home":result.expected_goals_home,"away":result.expected_goals_away}
         out["probabilities"]={"home_win":p.home_win,"draw":p.draw,"away_win":p.away_win,"btts":p.btts,"over_25":p.over_25,"most_likely_score":list(p.most_likely_score)}
         out["markets"]=[{"market":"1X2","selection":s,"probability":v} for s,v in (("1",p.home_win),("N",p.draw),("2",p.away_win))]+[{"market":"BTTS","selection":"Oui","probability":p.btts},{"market":"total_goals","selection":"Over 2.5","probability":p.over_25}]
-        out["notice"]="Les marchés secondaires ne sont pas déclarés calibrés sans validation OOS dédiée."
+        out["notice"]="Probabilités statistiques du modèle; aucun marché n’est déclaré prêt sans validation chronologique OOS propre à la sélection."
     return out
