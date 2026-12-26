@@ -88,7 +88,8 @@ def _injuries(
     retrieved_at: datetime,
     competition_by_fixture: dict[str, str] | None = None,
 ) -> list[Evidence]:
-    local_by_name = {_norm(name): team_id for team_id, name in local_teams.items()}
+    from ..identity import build_unique_team_name_index
+    local_by_name = build_unique_team_name_index(local_teams.items())
     output = []
     for item in rows:
         player = item.get("player") or {}
@@ -331,7 +332,8 @@ def sync_competition(
     local_fixtures = store.upcoming_fixtures(
         competition, after=datetime(today.year, today.month, today.day, tzinfo=timezone.utc), limit=4
     )
-    local_by_name = {_norm(name): team_id for team_id, name in local_teams.items()}
+    from ..identity import build_unique_team_name_index
+    local_by_name = build_unique_team_name_index(local_teams.items())
     teams_to_enrich: dict[int, tuple[str, str]] = {}
     for local_fixture in local_fixtures:
         local_home = _norm(local_fixture.home_team_name or "")

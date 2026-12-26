@@ -16,6 +16,7 @@ from typing import Iterable
 # Keys and values are compact normalized names; this is not fuzzy matching.
 _NAME_ALIASES = {
     "manutd": "manchesterunited",
+    "manchesterutd": "manchesterunited",
     "manunited": "manchesterunited",
     "mufc": "manchesterunited",
     "mancity": "manchestercity",

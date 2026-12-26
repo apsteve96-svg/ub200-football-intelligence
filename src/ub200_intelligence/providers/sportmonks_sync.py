@@ -100,7 +100,8 @@ def _match_for_fixture(fixture: dict[str, Any], local_matches: list[dict[str, An
 
 
 def _participant_team_map(fixture: dict[str, Any], local_teams: dict[str, str]) -> dict[int, str]:
-    local_by_name = {_norm(name): team_id for team_id, name in local_teams.items()}
+    from ..identity import build_unique_team_name_index
+    local_by_name = build_unique_team_name_index(local_teams.items())
     mapping = {}
     for participant in fixture.get("participants") or []:
         team_id = local_by_name.get(_norm(str(participant.get("name") or "")))
