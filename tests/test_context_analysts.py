@@ -15,7 +15,7 @@ NOW = datetime(2026, 12, 26, 12, tzinfo=timezone.utc)
 
 def item(key, score=80, *, age=1, quality=1.0, status="confirmed", sample=5):
     return ContextEvidence(
-        key=key, score=score, weight=1.0, source_quality=quality,
+        key=key, score=score, source_quality=quality,
         collected_at=NOW - timedelta(hours=age), status=status,
         sample_size=sample, source_name="test-provider",
     )
@@ -38,7 +38,7 @@ def test_reported_injury_evidence_reduces_confidence_not_score():
 def test_future_evidence_is_excluded_to_prevent_leakage():
     result = score_context_analyst(
         "lineup",
-        [ContextEvidence("confirmed_starters", 95, 1, 1.0, NOW + timedelta(minutes=1))],
+        [ContextEvidence("confirmed_starters", 95, 1.0, NOW + timedelta(minutes=1))],
         as_of=NOW,
     )
     assert result.score is None
