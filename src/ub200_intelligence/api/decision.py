@@ -229,7 +229,8 @@ def analyze_stored_match(
     quotes = []
     for row in quote_rows:
         quotes.append(Quote(
-            market=str(row["market"]), selection=str(row["selection"]),
+            market=_market_line_key(str(row["market"]), str(row["selection"])),
+            selection=str(row["selection"]),
             odds=float(row["odds"]), bookmaker=str(row["bookmaker"]),
             captured_at=datetime.fromisoformat(str(row["captured_at"])),
         ))
@@ -247,7 +248,7 @@ def analyze_stored_match(
         calibration_matches=int(calibration_1x2.get("sample_size", 0)),
         ece=float(calibration_1x2["ece"]) if calibration_1x2.get("ece") is not None else None,
         data_coverage=(len(validation) / max(1, len(probabilities))),
-        source_quality=0.8 if source_count else 0.0,
+        source_quality=min(1.0, source_count / 5.0),
         data_age_minutes=data_age,
         market_validation=validation,
         max_odds_age_minutes=max_odds_age_minutes,
