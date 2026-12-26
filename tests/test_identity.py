@@ -26,3 +26,23 @@ def test_same_name_across_provider_namespaces_is_a_cross_source_alias():
         ("public-team:liverpool-fc", "Liverpool FC"),
     ]
     assert audit_team_identities(teams) == ()
+
+
+
+def test_normalization_unifies_common_provider_variants_without_fuzzy_matching():
+    assert normalize_team_name("Manchester Utd") == normalize_team_name("Man United")
+    assert normalize_team_name("Paris SG") == normalize_team_name("Paris Saint-Germain")
+    assert normalize_team_name("Bayern Munich") == normalize_team_name("FC Bayern München")
+    assert normalize_team_name("Atlético-Madrid") == normalize_team_name("Atletico Madrid")
+    assert normalize_team_name("United") != normalize_team_name("Manchester United")
+
+
+def test_ambiguous_normalized_names_are_excluded_from_index():
+    from ub200_intelligence.identity import build_unique_team_name_index
+    index = build_unique_team_name_index([
+        ("fd:1", "Paris Saint-Germain"),
+        ("fd:2", "Paris SG"),
+        ("fd:3", "Arsenal FC"),
+    ])
+    assert "parissaintgermain" not in index
+    assert index["arsenal"] == "fd:3"

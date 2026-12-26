@@ -31,6 +31,16 @@ CREATE TABLE IF NOT EXISTS teams (
     team_name TEXT NOT NULL,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+CREATE TABLE IF NOT EXISTS team_identity_aliases (
+    provider TEXT NOT NULL,
+    external_team_id TEXT NOT NULL,
+    canonical_team_id TEXT NOT NULL,
+    external_name TEXT NOT NULL,
+    normalized_name TEXT NOT NULL,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (provider, external_team_id)
+);
+CREATE INDEX IF NOT EXISTS idx_team_identity_canonical ON team_identity_aliases(canonical_team_id);
 CREATE TABLE IF NOT EXISTS standings (
     competition_id TEXT NOT NULL,
     season INTEGER NOT NULL,
@@ -243,6 +253,61 @@ class SQLiteStore:
         with self.connect() as con:
             rows = con.execute("SELECT team_id, team_name FROM teams ORDER BY team_name").fetchall()
         return {row["team_id"]: row["team_name"] for row in rows}
+
+    def upsert_team_identity_alias(
+        self, provider: str, external_team_id: str, canonical_team_id: str, external_name: str
+    ) -> bool:
+        """Persist a provider ID link; refuse to silently remap an existing ID."""
+        from .identity import normalize_team_name
+        provider = str(provider).strip().lower()
+        external_team_id = str(external_team_id).strip()
+        canonical_team_id = str(canonical_team_id).strip()
+        external_name = str(external_name).strip()
+        if not all((provider, external_team_id, canonical_team_id, external_name)):
+            return False
+        with self.connect() as con:
+            existing = con.execute(
+                "SELECT canonical_team_id FROM team_identity_aliases WHERE provider=? AND external_team_id=?",
+                (provider, external_team_id),
+            ).fetchone()
+            if existing and str(existing["canonical_team_id"]) != canonical_team_id:
+                return False
+            team = con.execute("SELECT 1 FROM teams WHERE team_id=?", (canonical_team_id,)).fetchone()
+            if team is None:
+                return False
+            con.execute(
+                """INSERT INTO team_identity_aliases
+                   (provider,external_team_id,canonical_team_id,external_name,normalized_name)
+                   VALUES(?,?,?,?,?)
+                   ON CONFLICT(provider,external_team_id) DO UPDATE SET
+                     external_name=excluded.external_name,
+                     normalized_name=excluded.normalized_name,
+                     updated_at=CURRENT_TIMESTAMP""",
+                (provider, external_team_id, canonical_team_id, external_name,
+                 normalize_team_name(external_name)),
+            )
+        return True
+
+    def resolve_team_identity(self, provider: str, external_team_id: str) -> str | None:
+        with self.connect() as con:
+            row = con.execute(
+                "SELECT canonical_team_id FROM team_identity_aliases WHERE provider=? AND external_team_id=?",
+                (str(provider).strip().lower(), str(external_team_id).strip()),
+            ).fetchone()
+        return str(row["canonical_team_id"]) if row else None
+
+    def list_team_identity_aliases(self, canonical_team_id: str | None = None) -> list[dict]:
+        with self.connect() as con:
+            if canonical_team_id is None:
+                rows = con.execute(
+                    "SELECT * FROM team_identity_aliases ORDER BY provider,external_team_id"
+                ).fetchall()
+            else:
+                rows = con.execute(
+                    "SELECT * FROM team_identity_aliases WHERE canonical_team_id=? ORDER BY provider,external_team_id",
+                    (canonical_team_id,),
+                ).fetchall()
+        return [dict(row) for row in rows]
 
     def get_provider_payload(self, provider: str, resource_key: str, *, max_age_hours: float) -> dict | None:
         """Return a cached JSON payload only while it is within the caller's freshness window."""

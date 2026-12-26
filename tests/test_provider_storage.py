@@ -343,3 +343,26 @@ def test_load_advanced_history_normalizes_public_match_stats_and_pre_match_cutof
     assert history[0].home_corners == 8
     assert history[0].home_yellow_cards == 2
     assert store.load_advanced_history(match.competition_id, before=kickoff) == []
+
+
+
+def test_team_identity_aliases_are_persistent_and_cannot_be_silently_remapped(tmp_path):
+    from datetime import datetime, timezone
+    from ub200_intelligence.domain import Match
+    from ub200_intelligence.storage import SQLiteStore
+
+    store = SQLiteStore(tmp_path / "identity.sqlite")
+    match = Match(
+        "fd:fixture-1", "PL", "fd:1", "fd:2",
+        datetime(2026, 1, 1, tzinfo=timezone.utc),
+        home_team_name="Manchester United", away_team_name="Arsenal",
+    )
+    store.upsert_matches([match])
+    assert store.upsert_team_identity_alias(
+        "API-Football", "33", "fd:1", "Man United"
+    )
+    assert store.resolve_team_identity("api-football", "33") == "fd:1"
+    assert not store.upsert_team_identity_alias(
+        "api-football", "33", "fd:2", "Man United"
+    )
+    assert store.resolve_team_identity("api-football", "33") == "fd:1"

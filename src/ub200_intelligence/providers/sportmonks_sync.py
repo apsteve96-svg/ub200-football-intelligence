@@ -17,14 +17,8 @@ SPORTMONKS_DOCS = "https://docs.sportmonks.com/v3"
 
 
 def _norm(value: str) -> str:
-    value = unicodedata.normalize("NFKD", value or "")
-    value = "".join(ch for ch in value if not unicodedata.combining(ch))
-    folded = re.sub(r"[^a-z0-9]+", " ", value.lower()).strip()
-    folded = re.sub(r"^\d+\s+", "", folded)
-    folded = re.sub(r"\b(fc|afc|cf|sc|football club)\b", " ", folded)
-    compact = re.sub(r"[^a-z0-9]+", "", folded)
-    return compact.replace("munchen", "munich")
-
+    from ..identity import normalize_team_name
+    return normalize_team_name(value)
 
 def _dt(value: Any) -> datetime | None:
     if not value:
@@ -269,6 +263,16 @@ def sync_sportmonks(
         if not detail_cached:
             details_fetched += 1
         participant_map = _participant_team_map(detail, local_teams)
+        from ..identity import build_unique_team_name_index
+        local_identity_index = build_unique_team_name_index(local_teams.items())
+        for participant in detail.get("participants") or []:
+            external_id = participant.get("id")
+            external_name = str(participant.get("name") or "")
+            canonical_id = local_identity_index.get(_norm(external_name))
+            if external_id is not None and canonical_id:
+                store.upsert_team_identity_alias(
+                    "sportmonks", str(external_id), canonical_id, external_name
+                )
         evidence_items.extend(
             _sidelined_evidence(detail, participant_map, retrieved_at=detail_retrieved_at)
         )

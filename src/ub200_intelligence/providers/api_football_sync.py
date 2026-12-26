@@ -29,35 +29,8 @@ class APIFootballStandingRow:
 
 
 def _norm(value: str) -> str:
-    value = unicodedata.normalize("NFKD", value or "")
-    value = "".join(ch for ch in value if not unicodedata.combining(ch))
-    folded = re.sub(r"[^a-z0-9]+", " ", value.lower()).strip()
-    folded = re.sub(r"\b(fc|afc|cf|sc|football club)\b", " ", folded)
-    compact = re.sub(r"[^a-z0-9]+", "", folded)
-    aliases = {
-        "intermilan": "internazionale",
-        "internazionalemilano": "internazionale",
-        "clubatleticodemadrid": "atleticomadrid",
-        "bayer04leverkusen": "bayerleverkusen",
-        "wolves": "wolverhamptonwanderers",
-        "wolverhampton": "wolverhamptonwanderers",
-        "psv": "psveindhoven",
-        "benfica": "slbenfica",
-        "porto": "fcporto",
-        "realbetis": "realbetisbalompie",
-        "manutd": "manchesterunited",
-        "mancity": "manchestercity",
-        "bayernmunich": "bayernmunchen",
-        "monchengladbach": "borussiamonchengladbach",
-        "athleticbilbao": "athleticclub",
-        "psg": "parissaintgermain",
-        "ajax": "ajaxamsterdam",
-        "racingsantander": "realracingclubsantander",
-        "realracingclubdesantander": "realracingclubsantander",
-        "realracingclubsantander": "realracingclubsantander",
-    }
-    return aliases.get(compact, compact)
-
+    from ..identity import normalize_team_name
+    return normalize_team_name(value)
 
 def _cached(
     store: SQLiteStore,
@@ -335,6 +308,19 @@ def sync_competition(
         upcoming_injuries, competition=competition,
         local_teams=local_teams, retrieved_at=injury_retrieved_at,
     )
+
+    # Link external provider IDs only when the normalized name identifies one
+    # unambiguous canonical team already present in UB200.
+    from ..identity import build_unique_team_name_index
+    local_identity_index = build_unique_team_name_index(local_teams.items())
+    for item in upcoming_injuries:
+        team = item.get("team") or {}
+        external_id, external_name = team.get("id"), str(team.get("name") or "")
+        canonical_id = local_identity_index.get(_norm(external_name))
+        if external_id is not None and canonical_id:
+            store.upsert_team_identity_alias(
+                "api-football", str(external_id), canonical_id, external_name
+            )
     evidence_saved = 0 if injuries_cached else store.upsert_evidence(evidence)
 
     standing_rows = _standings(standings, competition, season)
@@ -373,6 +359,9 @@ def sync_competition(
                 team_name = str(team.get("name") or "")
                 local_team_id = local_by_name.get(_norm(team_name))
                 if api_team_id and local_team_id:
+                    store.upsert_team_identity_alias(
+                        "api-football", str(api_team_id), local_team_id, team_name
+                    )
                     teams_to_enrich[int(api_team_id)] = (local_team_id, team_name)
             break
 
