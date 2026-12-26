@@ -1,8 +1,6 @@
 """Daily API-Football enrichment: injuries, standings and team statistics."""
 from __future__ import annotations
 
-import re
-import unicodedata
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from typing import Any, Callable
