@@ -3,7 +3,7 @@
 ## What the weights mean
 
 Weights are learned from each specialist's *market probability forecasts*, not
-hand-picked from subjective importance scores. Each forecast must be a
+hand-picked from subjective importance scores. Each forecast must have a timestamp strictly before kickoff and be a
 three-way probability vector (home/draw/away) produced before kickoff and
 paired with the final result. Raw 0-100 analyst scores are not probabilities:
 they must first be mapped by a separately calibrated, leakage-safe model.
