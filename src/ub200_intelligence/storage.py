@@ -1,4 +1,5 @@
 """SQLite persistence for normalized core records."""
+import hashlib
 import json
 import sqlite3
 from datetime import datetime, timedelta, timezone
@@ -266,7 +267,14 @@ class SQLiteStore:
                 )
         observed_at = datetime.now(timezone.utc).isoformat()
         for match in matches:
-            source = str(match.match_id).partition(":")[0] or "unknown"
+            source_prefix = str(match.match_id).partition(":")[0] or "unknown"
+            source = {
+                "fd": "football-data.org",
+                "openligadb": "OpenLigaDB",
+                "apifootball": "API-Football",
+                "sportmonks": "Sportmonks",
+                "archive": "OpenFootball archive",
+            }.get(source_prefix, source_prefix)
             self.record_source_observation(
                 entity_type="match", entity_id=match.match_id, source_name=source,
                 retrieved_at=observed_at,
@@ -462,7 +470,7 @@ class SQLiteStore:
     ) -> str:
         """Append an immutable, timestamped source observation (deduplicated by exact content/time)."""
         payload_json = json.dumps(payload, ensure_ascii=False, sort_keys=True, default=str)
-        payload_hash = __import__("hashlib").sha256(payload_json.encode("utf-8")).hexdigest()
+        payload_hash = hashlib.sha256(payload_json.encode("utf-8")).hexdigest()
         identity = "|".join((
             str(entity_type), str(entity_id), str(source_name),
             str(retrieved_at), payload_hash,
