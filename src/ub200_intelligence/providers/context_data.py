@@ -264,8 +264,15 @@ def sync_api_football_context(store: SQLiteStore, client, *,
 
     evidence: list[Evidence] = []
     lineups_count = player_count = 0
+    lineup_limit = max(1, min(int(os.getenv("UB200_CONTEXT_LINEUP_FIXTURE_LIMIT", "5")), 12))
+    player_team_limit = max(1, min(int(os.getenv("UB200_CONTEXT_PLAYER_TEAM_LIMIT", "10")), 20))
     if os.getenv("UB200_ENABLE_LINEUPS", "false").lower() in {"1", "true", "yes"}:
-        for match in matched:
+        lineup_candidates = [
+            match for match in matched
+            if (kickoff := _parse_dt(match["kickoff"])) is not None
+            and timedelta(0) <= kickoff - now <= timedelta(hours=3)
+        ][:lineup_limit]
+        for match in lineup_candidates:
             kickoff = _parse_dt(match["kickoff"])
             if kickoff is None or kickoff - now > timedelta(hours=24) or kickoff < now:
                 continue
@@ -274,7 +281,7 @@ def sync_api_football_context(store: SQLiteStore, client, *,
                 continue
             key = f"context-lineups:{fixture_id}"
             rows, _, retrieved = _cached(
-                store, key, 1.0, lambda fid=int(fixture_id): client.fixture_lineups(fid)
+                store, key, 3.0, lambda fid=int(fixture_id): client.fixture_lineups(fid)
             )
             items = _lineup_evidence(rows, match, retrieved)
             evidence.extend(items)
@@ -292,6 +299,8 @@ def sync_api_football_context(store: SQLiteStore, client, *,
                     continue
                 identity = (match["competition_id"], season, int(provider_team_id))
                 if identity in seen:
+                    continue
+                if len(seen) >= player_team_limit:
                     continue
                 seen.add(identity)
                 key = f"context-player-stats:{identity[0]}:{season}:{provider_team_id}"
@@ -331,5 +340,7 @@ def sync_api_football_context(store: SQLiteStore, client, *,
         "schedule_snapshots": snapshots,
         "lineups_enabled": os.getenv("UB200_ENABLE_LINEUPS", "false").lower() in {"1", "true", "yes"},
         "player_stats_enabled": os.getenv("UB200_ENABLE_PLAYER_STATS", "false").lower() in {"1", "true", "yes"},
+        "lineup_fixture_limit": lineup_limit,
+        "player_team_limit": player_team_limit,
         "source": SOURCE,
     }
