@@ -53,7 +53,7 @@ def test_player_stats_are_stored_as_provider_observations():
     }
     result = _player_evidence(
         [{"player": {"id": 10, "name": "Player"}, "statistics": [{"games": {"appearances": 12}}]}],
-        match, "arsenal", 42, "2026-12-27T10:00:00+00:00",
+        match, "arsenal", 42, datetime.now(timezone.utc).isoformat(),
     )
     assert len(result) == 1
     assert result[0].evidence_type.value == "statistic"
