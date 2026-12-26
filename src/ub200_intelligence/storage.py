@@ -264,6 +264,19 @@ class SQLiteStore:
                       team_name=excluded.team_name, updated_at=CURRENT_TIMESTAMP""",
                     team_rows,
                 )
+        observed_at = datetime.now(timezone.utc).isoformat()
+        for match in matches:
+            source = str(match.match_id).partition(":")[0] or "unknown"
+            self.record_source_observation(
+                entity_type="match", entity_id=match.match_id, source_name=source,
+                retrieved_at=observed_at,
+                payload={"competition_id": match.competition_id,
+                         "home_team_id": match.home_team_id, "away_team_id": match.away_team_id,
+                         "kickoff": match.kickoff.astimezone(timezone.utc).isoformat(),
+                         "status": match.status, "home_score": match.home_score,
+                         "away_score": match.away_score},
+                details={"provenance_note": "source namespace inferred from match_id"},
+            )
         return len(rows)
 
     def list_teams(self) -> dict[str, str]:
@@ -370,6 +383,11 @@ class SQLiteStore:
                 (provider, resource_key, retrieved_at,
                  json.dumps(payload, ensure_ascii=False, sort_keys=True)),
             )
+        self.record_source_observation(
+            entity_type="provider_payload", entity_id=f"{provider}:{resource_key}",
+            source_name=provider, retrieved_at=retrieved_at, payload=payload,
+            details={"resource_key": resource_key},
+        )
 
     def upsert_standings(self, standings: Iterable[object]) -> int:
         retrieved_at = datetime.now(timezone.utc).isoformat()
@@ -395,6 +413,17 @@ class SQLiteStore:
                   retrieved_at=excluded.retrieved_at""",
                 rows,
             )
+        for item in standings:
+            self.record_source_observation(
+                entity_type="standing",
+                entity_id=f"{item.competition_id}:{item.season or 0}:{item.team_id}",
+                source_name=str(getattr(item, "source_name", None) or "unknown_provider"),
+                source_url=getattr(item, "source_url", None), retrieved_at=retrieved_at,
+                payload={"position": item.position, "played": item.played,
+                         "won": item.won, "draw": item.draw, "lost": item.lost,
+                         "goals_for": item.goals_for, "goals_against": item.goals_against,
+                         "points": item.points},
+            )
         return len(rows)
 
     def recent_team_risk_evidence(self, team_ids: Iterable[str], *, since: str) -> dict[str, list[dict]]:
@@ -405,11 +434,11 @@ class SQLiteStore:
         placeholders = ",".join("?" for _ in ids)
         with self.connect() as con:
             rows = con.execute(
-                f"SELECT subject_id,evidence_type,source_name,source_url,published_at,"
+                f"SELECT subject_id,evidence_type,status,source_name,source_url,published_at,"
                 f"retrieved_at,confidence,details_json FROM evidence "
                 f"WHERE subject_id IN ({placeholders}) "
                 "AND evidence_type IN ('injury','suspension') "
-                "AND status='reported' "
+                "AND status IN ('reported','confirmed') "
                 "AND COALESCE(published_at,retrieved_at)>=? "
                 "AND (confidence IS NULL OR confidence>=0.45) "
                 "ORDER BY COALESCE(published_at,retrieved_at) DESC",
@@ -547,6 +576,14 @@ class SQLiteStore:
                 "published_at=excluded.published_at,retrieved_at=excluded.retrieved_at",
                 rows,
             )
+        for item in articles:
+            self.record_source_observation(
+                entity_type="news_article", entity_id=item.article_id,
+                source_name=item.source_name, source_url=item.url,
+                published_at=item.published_at.isoformat() if item.published_at else None,
+                retrieved_at=retrieved_at,
+                payload={"title": item.title, "summary": item.summary},
+            )
         return len(rows)
 
     def latest_market_odds(
@@ -606,6 +643,15 @@ class SQLiteStore:
                   bookmaker_count=excluded.bookmaker_count""",
                 rows,
             )
+        for item in snapshots:
+            provider_event_id = str(item.get("provider_event_id") or "")
+            source = "api-football" if provider_event_id.startswith("apifootball:") else "the-odds-api"
+            self.record_source_observation(
+                entity_type="market_snapshot",
+                entity_id=f"{item['match_id']}:{item['market']}:{item['selection']}:{item.get('line') or 0}",
+                source_name=source, retrieved_at=str(item["captured_at"]),
+                payload=item, details={"provider_event_id": provider_event_id},
+            )
         return len(rows)
 
     def upsert_advanced_stats(self, stats_items: Iterable[dict[str, object]]) -> int:
@@ -631,6 +677,14 @@ class SQLiteStore:
                   raw_json=excluded.raw_json""",
                 rows,
             )
+        for item in stats_items:
+            self.record_source_observation(
+                entity_type="advanced_stats", entity_id=f"{item['match_id']}:{item['provider']}",
+                source_name=str(item["provider"]), retrieved_at=str(item["retrieved_at"]),
+                payload=item.get("stats") or {},
+                details={"provider_fixture_id": item.get("provider_fixture_id"),
+                         "competition_id": item.get("competition_id"), "kickoff": item.get("kickoff")},
+            )
         return len(rows)
 
     def upsert_team_stat_snapshots(self, snapshots: Iterable[dict[str, object]]) -> int:
@@ -651,6 +705,16 @@ class SQLiteStore:
                   team_name=excluded.team_name, competition_id=excluded.competition_id,
                   stats_json=excluded.stats_json""",
                 rows,
+            )
+        for item in snapshots:
+            self.record_source_observation(
+                entity_type="team_stat_snapshot",
+                entity_id=f"{item['team_id']}:{item['as_of_utc']}:{item['window_matches']}",
+                source_name=str(item.get("provider") or "derived_team_statistics"),
+                retrieved_at=str(item.get("retrieved_at") or datetime.now(timezone.utc).isoformat()),
+                payload=item.get("stats") or {},
+                details={"competition_id": item["competition_id"],
+                         "as_of_utc": item["as_of_utc"], "window_matches": item["window_matches"]},
             )
         return len(rows)
 
