@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from datetime import datetime
 from pathlib import Path
 
 from ub200_intelligence.storage import SQLiteStore
@@ -28,8 +29,6 @@ def audit(store: SQLiteStore, min_seasons: int, min_matches: int) -> dict:
             seasons: dict[str, int] = {}
             teams: set[str] = set()
             for row in rows:
-                from datetime import datetime
-
                 kickoff = datetime.fromisoformat(str(row["kickoff"]))
                 season_start = kickoff.year if kickoff.month >= 7 else kickoff.year - 1
                 season = f"{season_start}-{(season_start + 1) % 100:02d}"
