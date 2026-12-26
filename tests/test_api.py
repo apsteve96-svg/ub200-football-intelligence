@@ -132,3 +132,96 @@ def test_analyst_consensus_api_rejects_forecasts_issued_after_kickoff():
         }]},
     )
     assert response.status_code == 422
+
+
+
+def test_stored_match_decision_reads_predictions_calibration_and_bookmaker_quotes(tmp_path, monkeypatch):
+    from datetime import timedelta
+    import json
+
+    database = tmp_path / "decision.db"
+    store = SQLiteStore(database)
+    kickoff = datetime.now(timezone.utc) + timedelta(days=2)
+    fixture = Match(
+        match_id="test:decision:1", competition_id="PL",
+        home_team_id="fd:home", away_team_id="fd:away",
+        kickoff=kickoff, home_team_name="Home FC", away_team_name="Away FC",
+    )
+    store.upsert_matches([fixture])
+    generated = (kickoff - timedelta(hours=3)).isoformat()
+    store.upsert_model_prediction(
+        fixture.match_id, "test-model", generated, 1.6, 0.9,
+        {"home_win": 0.55, "draw": 0.25, "away_win": 0.20},
+    )
+    with store.connect() as con:
+        con.execute(
+            """INSERT INTO market_probabilities
+            (match_id,model_version,generated_at,market,selection,probability)
+            VALUES (?,?,?,?,?,?)""",
+            (fixture.match_id, "test-model", generated, "1X2", "1", 0.55),
+        )
+        con.execute(
+            """INSERT INTO market_probabilities
+            (match_id,model_version,generated_at,market,selection,probability)
+            VALUES (?,?,?,?,?,?)""",
+            (fixture.match_id, "test-model", generated, "1X2", "N", 0.25),
+        )
+        con.execute(
+            """INSERT INTO market_probabilities
+            (match_id,model_version,generated_at,market,selection,probability)
+            VALUES (?,?,?,?,?,?)""",
+            (fixture.match_id, "test-model", generated, "1X2", "2", 0.20),
+        )
+        con.execute(
+            """INSERT INTO market_quote_snapshots
+            (match_id,captured_at,bookmaker,market,selection,line,odds,provider)
+            VALUES (?,?,?,?,?,?,?,?)""",
+            (fixture.match_id, datetime.now(timezone.utc).isoformat(), "book-a",
+             "1X2", "1", 0.0, 2.0, "test"),
+        )
+        con.execute(
+            """INSERT INTO market_quote_snapshots
+            (match_id,captured_at,bookmaker,market,selection,line,odds,provider)
+            VALUES (?,?,?,?,?,?,?,?)""",
+            (fixture.match_id, datetime.now(timezone.utc).isoformat(), "book-a",
+             "1X2", "N", 0.0, 4.0, "test"),
+        )
+        con.execute(
+            """INSERT INTO market_quote_snapshots
+            (match_id,captured_at,bookmaker,market,selection,line,odds,provider)
+            VALUES (?,?,?,?,?,?,?,?)""",
+            (fixture.match_id, datetime.now(timezone.utc).isoformat(), "book-a",
+             "1X2", "2", 0.0, 5.0, "test"),
+        )
+    monkeypatch.setattr(api, "_path", lambda: database)
+    monkeypatch.setenv("UB200_MODEL_VERSION", "test-model")
+    response = TestClient(api.app).get(
+        f"/api/v1/matches/{fixture.match_id}/decision?model_version=test-model"
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["fixture"]["match_id"] == fixture.match_id
+    assert body["quote_count"] == 3
+    assert body["best_value"] is None  # No genuine OOS calibration archive in this fixture.
+    assert body["execution"]["enabled"] is False
+    assert body["execution"]["storage_mutation"] is False
+    with api._store().connect() as con:
+        assert con.execute("PRAGMA query_only").fetchone()[0] == 1
+
+
+def test_stored_match_decision_refuses_missing_prematch_prediction(tmp_path, monkeypatch):
+    database = tmp_path / "empty-decision.db"
+    store = SQLiteStore(database)
+    kickoff = datetime.now(timezone.utc) + timedelta(days=1)
+    fixture = Match(
+        match_id="test:no-prediction", competition_id="PL",
+        home_team_id="fd:home", away_team_id="fd:away",
+        kickoff=kickoff, home_team_name="Home FC", away_team_name="Away FC",
+    )
+    store.upsert_matches([fixture])
+    monkeypatch.setattr(api, "_path", lambda: database)
+    response = TestClient(api.app).get(
+        f"/api/v1/matches/{fixture.match_id}/decision?model_version=missing"
+    )
+    assert response.status_code == 409
+    assert response.json()["detail"] == "prematch_prediction_not_found"
