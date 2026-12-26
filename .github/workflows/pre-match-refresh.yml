@@ -1,0 +1,51 @@
+name: UB200 top-five pre-match refresh
+
+on:
+  push:
+    branches: [main, feat/multifactor-prediction-v2]
+    paths:
+      - '.github/workflows/pre-match-refresh.yml'
+      - 'scripts/pre_match_refresh.py'
+      - 'src/ub200_intelligence/providers/football_data.py'
+      - 'src/ub200_intelligence/providers/api_football_daily.py'
+      - 'src/ub200_intelligence/providers/api_football_sync.py'
+      - 'src/ub200_intelligence/storage.py'
+      - 'src/ub200_intelligence/identity.py'
+  workflow_dispatch:
+  schedule:
+    - cron: "13 */2 * * *"
+
+permissions:
+  contents: read
+
+# Share the database cache safely with the daily production workflow.
+concurrency:
+  group: ub200-production-cycle
+  cancel-in-progress: false
+
+jobs:
+  refresh-near-kickoff:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      FOOTBALL_DATA_API_KEY: ${{ secrets.FOOTBALL_DATA_API_KEY }}
+      API_FOOTBALL_KEY: ${{ secrets.API_FOOTBALL_KEY }}
+      UB200_DB_PATH: data/ub200_intelligence.db
+      UB200_PREMATCH_FIXTURE_CACHE_HOURS: "1.75"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Restore shared rolling SQLite database
+        uses: actions/cache@v4
+        with:
+          path: data/ub200_intelligence.db
+          key: ub200-db-${{ github.ref_name }}-prematch-${{ github.run_id }}
+          restore-keys: |
+            ub200-db-${{ github.ref_name }}-
+      - name: Install UB200
+        run: python -m pip install -e .
+      - name: Refresh fixtures for the next three local days
+        run: python scripts/pre_match_refresh.py
