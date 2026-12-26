@@ -195,9 +195,10 @@ def analyze_stored_match(
                WHERE mp.model_version=? AND m.competition_id=?
                  AND lower(m.status)='finished'
                  AND m.home_score IS NOT NULL AND m.away_score IS NOT NULL
-                 AND mp.generated_at < m.kickoff AND m.kickoff < ?
-                 AND datetime(m.kickoff, '+3 hours') <= ?
-                 AND m.updated_at <= ?""",
+                 AND julianday(mp.generated_at) < julianday(m.kickoff)
+                 AND julianday(m.kickoff) < julianday(?)
+                 AND julianday(m.kickoff) + (3.0/24.0) <= julianday(?)
+                 AND julianday(m.updated_at) <= julianday(?)""",
             (model_version, str(fixture["competition_id"]),
              kickoff.astimezone(timezone.utc).isoformat(),
              kickoff.astimezone(timezone.utc).isoformat(),
