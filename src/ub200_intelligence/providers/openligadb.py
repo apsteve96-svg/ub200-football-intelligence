@@ -7,7 +7,6 @@ against other sources before it can influence a production prediction.
 from __future__ import annotations
 
 import hashlib
-import os
 import time
 from datetime import datetime, timezone
 from typing import Any
