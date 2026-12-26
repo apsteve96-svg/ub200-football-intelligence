@@ -38,3 +38,12 @@ The API receives probabilities explicitly and does not fabricate them from raw s
 ## Current integration boundary
 
 These are calculation endpoints, not autonomous data-to-decision endpoints yet. The caller must supply calibrated probabilities, provenance-aware source quality, per-market OOS evidence and bookmaker-specific complete odds snapshots. The endpoint does not claim to verify those claims against the SQLite archive. The next integration step is to load these artifacts directly from the database and preserve bookmaker identity in odds storage; until then, production activation remains disabled.
+
+
+## SQLite-backed read-only endpoint
+
+GET `/api/v1/matches/{match_id}/decision` calculates from the persisted model prediction, the exact matching market-probability snapshot, rolling chronological OOS calibration evidence for the fixture's competition, source observations, and bookmaker-specific odds rows. The endpoint is protected by the same bearer-token guard as the other API routes and uses the query-only SQLite adapter.
+
+The Odds API collector now retains individual bookmaker prices in `market_quote_snapshots` alongside the existing aggregate cache. De-vigging therefore uses a complete outcome set from one bookmaker, one market/line and one timestamp; it never combines best prices from different books. Legacy databases without this table remain readable but cannot produce a value candidate until the production writer initializes the new schema and fresh bookmaker quotes are collected.
+
+The endpoint rejects fixtures whose kickoff has passed, requires the exact stored prediction timestamp for its market probabilities, and computes calibration evidence strictly before kickoff. Totals and handicap lines are separated before probability normalization. Missing predictions, market probabilities, bookmaker quotes, source freshness or OOS evidence result in abstention rather than inferred values. All operations are reads; there is no bet placement, write, or publication path.
