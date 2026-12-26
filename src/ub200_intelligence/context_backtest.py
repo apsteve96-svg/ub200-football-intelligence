@@ -46,6 +46,7 @@ def _metrics(rows, field):
 
 def evaluate_context_challenger(
     forecasts: Iterable[PairedForecast], *, minimum_matches: int = 200,
+    minimum_validation_matches: int = 200,
     minimum_per_competition: int = 50, minimum_competitions: int = 3,
 ):
     """Evaluate a context-enhanced forecast only on a later chronological holdout."""
@@ -56,6 +57,12 @@ def evaluate_context_challenger(
         return {"status": "insufficient_evidence", "matches": len(rows)}
     split = int(len(rows) * 0.7)
     validation = rows[split:]
+    if len(validation) < minimum_validation_matches:
+        return {
+            "status": "insufficient_validation_sample",
+            "matches": len(rows), "validation_matches": len(validation),
+            "minimum_validation_matches": minimum_validation_matches,
+        }
     counts = {}
     for row in validation:
         counts[row.competition_id] = counts.get(row.competition_id, 0) + 1
