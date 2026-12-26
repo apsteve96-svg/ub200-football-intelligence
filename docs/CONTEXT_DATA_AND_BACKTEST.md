@@ -8,7 +8,7 @@
 
 ## Quota controls
 
-Set `UB200_ENABLE_LINEUPS=true` to request starting XIs for fixtures within 24 hours. Set `UB200_ENABLE_PLAYER_STATS=true` to fetch cached player season statistics per team/competition/season. Both default to false to protect API-Football plans and avoid assuming the account has access. API errors are isolated by the existing pre-match job; no source is fabricated when a feature is unavailable.
+Set `UB200_ENABLE_LINEUPS=true` to request starting XIs only for fixtures within three hours (maximum five fixtures per run by default). Set `UB200_ENABLE_PLAYER_STATS=true` to fetch cached player season statistics per team/competition/season. Both default to false to protect API-Football plans and avoid assuming the account has access. API errors are isolated by the existing pre-match job; no source is fabricated when a feature is unavailable.
 
 ## Provenance and temporal integrity
 
