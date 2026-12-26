@@ -11,13 +11,19 @@ import sys
 import hashlib
 import html
 import json
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import date, timedelta, datetime, timezone
 from zoneinfo import ZoneInfo
 from pathlib import Path
 
+from ub200_intelligence.backfill import backfill_walk_forward_predictions
 from ub200_intelligence.engine import FootballAnalysisEngine
-from ub200_intelligence.markets import derive_markets, model_shortlist, screen_value
+from ub200_intelligence.calibration import fit_temperature, temperature_scale
+from ub200_intelligence.identity import audit_team_identities, normalize_team_name
+from ub200_intelligence.markets import (
+    calibrate_market_selections, derive_markets, enforce_market_readiness,
+    model_shortlist, screen_value,
+)
 from ub200_intelligence.providers.football_data import (
     FREE_TIER_COMPETITIONS, FootballDataClient, ProviderError, StandingRow,
     free_tier_competition_codes,
@@ -27,10 +33,12 @@ from ub200_intelligence.providers.odds_api import TheOddsAPIClient
 from ub200_intelligence.providers.free_sources import ExternalProviderError, SportmonksClient
 from ub200_intelligence.providers.sportmonks_sync import sync_sportmonks
 from ub200_intelligence.providers.rss_news import RSSNewsCollector
+from ub200_intelligence.providers.public_collection import (
+    DEFAULT_ARCHIVE_SEASONS, collect_open_datasets,
+)
 from ub200_intelligence.storage import SQLiteStore
 from ub200_intelligence.settlement import report_by_market, settle_pending
 from ub200_intelligence.publishing.telegram import TelegramPublisher
-from ub200_intelligence.publishing.metricool import MetricoolPublisher
 
 
 COMPETITIONS = tuple(
@@ -40,12 +48,22 @@ COMPETITIONS = tuple(
 )
 
 
+def publication_is_disabled() -> bool:
+    """Honor an explicit dry-run guard across every configured publisher."""
+    return os.getenv("UB200_DISABLE_PUBLICATION", "false").strip().lower() in {
+        "1", "true", "yes", "on",
+    }
+
+
 def publish_daily_selection(
     store: SQLiteStore,
     selection_date: str,
     candidates: list[tuple[str, object]],
     match_labels: dict[str, str],
 ) -> None:
+    if publication_is_disabled():
+        print("PUBLICATION — bloquée par UB200_DISABLE_PUBLICATION.")
+        return
     if not candidates:
         print(f"PUBLICATION — aucune sélection qualifiée pour {selection_date}")
         return
@@ -102,24 +120,13 @@ def publish_daily_selection(
         )
         return
     if result.status == "failed":
-        print(f"PUBLICATION — Telegram refusé; tentative du relais Metricool: {result.error}")
-        metricool = MetricoolPublisher().schedule(selection_date, message)
         store.finish_publication(
-            publication_id,
-            status=metricool.status,
-            message_id=(f"metricool:{metricool.post_id}" if metricool.post_id else None),
-            error=metricool.error or result.error,
+            publication_id, status="failed", message_id=None, error=result.error,
         )
-        if metricool.status == "scheduled":
-            print(
-                f"PUBLICATION — programmation Metricool confirmée pour {selection_date}; "
-                f"post_id={metricool.post_id or 'non fourni'}; réseau=Facebook"
-            )
-        else:
-            print(
-                f"PUBLICATION — Telegram refusé et Metricool {metricool.status}: "
-                f"{metricool.error}"
-            )
+        print(
+            f"PUBLICATION — Telegram refusé : {result.error}; "
+            "aucun relais externe n'est configuré."
+        )
         return
     # An ambiguous Telegram timeout is never replayed through another network:
     # the original message may already have been accepted.
@@ -127,8 +134,8 @@ def publish_daily_selection(
         publication_id, status="unknown", message_id=None, error=result.error,
     )
     print(
-        "PUBLICATION — résultat Telegram incertain; aucun relais Metricool "
-        "pour éviter une double publication."
+        "PUBLICATION — résultat Telegram incertain; aucune seconde tentative "
+        "automatique afin d’éviter une double publication."
     )
 
 
@@ -296,15 +303,97 @@ def main() -> int:
         )
     print(f"CLASSEMENTS — {standings_total} lignes au total")
 
-    collector = RSSNewsCollector()
-    articles = collector.collect()
+    if os.getenv("UB200_ENABLE_PUBLIC_DATASETS", "true").strip().lower() in {"1", "true", "yes", "on"}:
+        seasons = tuple(
+            item.strip() for item in os.getenv(
+                "UB200_PUBLIC_SEASONS",
+                os.getenv("UB200_PUBLIC_SEASON", ",".join(DEFAULT_ARCHIVE_SEASONS)),
+            ).split(",") if item.strip()
+        )
+        try:
+            report = collect_open_datasets(store, seasons=seasons)
+            print("COLLECTEURS PUBLICS — " + json.dumps(report, ensure_ascii=False, sort_keys=True))
+        except Exception as exc:
+            print(f"COLLECTEURS PUBLICS — orchestration indisponible: {type(exc).__name__}: {exc}")
+    else:
+        print("COLLECTEURS PUBLICS — désactivés par UB200_ENABLE_PUBLIC_DATASETS")
+
+    # Independent, no-key score source. It has a narrow German-league scope;
+    # each league is cached daily and failures never block canonical ingestion.
+    if os.getenv("UB200_ENABLE_OPENLIGADB", "true").strip().lower() in {"1", "true", "yes", "on"}:
+        try:
+            from ub200_intelligence.providers.openligadb import collect_openligadb
+            league_codes = tuple(
+                value.strip().lower() for value in
+                os.getenv("UB200_OPENLIGADB_LEAGUES", "bl1,bl2,bl3").split(",")
+                if value.strip()
+            )
+            openligadb = collect_openligadb(store, leagues=league_codes, cache_hours=24.0)
+            print("OPENLIGADB — " + json.dumps(openligadb, ensure_ascii=False, sort_keys=True))
+        except Exception as exc:
+            print(f"OPENLIGADB — source complémentaire indisponible : {type(exc).__name__}: {str(exc)[:180]}")
+    else:
+        print("OPENLIGADB — désactivé par UB200_ENABLE_OPENLIGADB")
+
+    collector = RSSNewsCollector(store=store, cache_hours=72.0)
+    articles, feed_health = collector.collect_with_report()
     news_saved = store.upsert_news_articles(articles)
+    feed_ok = sum(item["status"] in {"updated", "unchanged"} for item in feed_health)
+    feed_failed = sum(item["status"] == "failed" for item in feed_health)
+    feed_empty = sum(item["status"] == "empty" for item in feed_health)
+    print(
+        f"RSS SANTÉ — flux={len(feed_health)} ; OK/inchangés={feed_ok} ; "
+        f"vides={feed_empty} ; échecs={feed_failed}"
+    )
+    for item in feed_health:
+        if item["status"] == "failed":
+            print(
+                f"RSS FLUX — {item['source']}: ÉCHEC "
+                f"(HTTP={item['http_status']}, erreur={item['error']})"
+            )
     team_name_map = store.list_teams()
+    identity_collisions = audit_team_identities(team_name_map.items())
+    ambiguous_team_names = {item.normalized_name for item in identity_collisions}
+    if identity_collisions:
+        print(
+            "IDENTITÉS — collisions d'identifiants détectées : "
+            + "; ".join(
+                f"{item.normalized_name} => {','.join(item.team_ids)}"
+                for item in identity_collisions
+            )
+        )
     evidence = collector.to_evidence(articles, team_names=team_name_map)
     evidence_count = store.upsert_evidence(evidence)
     print(f"RSS — {len(articles)} articles collectés, {news_saved} archivés, {evidence_count} éléments associés à des équipes")
 
-    print("API-FOOTBALL — ignorée volontairement ; aucune requête ni dépendance à ce fournisseur.")
+    # Existing paid/free-tier providers remain optional complementary enrichers.
+    # No API key is required for the OpenFootball/RSS collectors above.
+    if os.getenv("API_FOOTBALL_KEY", "").strip():
+        try:
+            from ub200_intelligence.providers.api_football import APIFootballClient
+            from ub200_intelligence.providers.api_football_daily import sync_api_football_matchday
+
+            api_football = sync_api_football_matchday(
+                store, APIFootballClient(), COMPETITIONS,
+                now=datetime.now(timezone.utc),
+            )
+            print(
+                f"API-FOOTBALL — fixtures API={api_football['fixtures_api']} ; "
+                f"rapprochées={api_football['fixtures_api_matched']} ; "
+                f"cotes sauvegardées={api_football['odds_saved']} ; "
+                f"indisponibilités sauvegardées={api_football['injury_saved']} ; "
+                f"cache fixtures/cotes/blessures="
+                f"{api_football['fixtures_cached']}/{api_football['odds_cached']}/"
+                f"{api_football['injury_cached']} ; quota restant={api_football['requests_remaining']}"
+            )
+            for key in ("fixtures_error", "odds_error", "injury_error"):
+                if api_football.get(key):
+                    print(f"API-FOOTBALL — {key}: {api_football[key]}")
+        except Exception as exc:
+            # A secondary provider must never stop the canonical fixture cycle.
+            print(f"API-FOOTBALL — enrichissement complémentaire indisponible : {type(exc).__name__}: {str(exc)[:200]}")
+    else:
+        print("API-FOOTBALL — clé absente ; collecteur complémentaire conservé, aucune requête.")
 
     if os.getenv("SPORTMONKS_API_KEY", "").strip():
         try:
@@ -354,7 +443,51 @@ def main() -> int:
             print("RÈGLEMENT — différé : collecte partielle ; aucun match n'est réglé sur une base incomplète.")
 
         now = datetime.now(timezone.utc)
-        engine = FootballAnalysisEngine(min_history=5, min_venue_history=3)
+        model_version = "dixon-coles-multimarket-v2-goals-only"
+        backfilled_predictions = backfill_walk_forward_predictions(
+            store, collected_competitions,
+            model_version=model_version, before=now,
+        )
+        print(
+            f"BACKFILL WALK-FORWARD — {backfilled_predictions} prévisions historiques "
+            "reconstruites sans fuite temporelle pour la calibration."
+        )
+        calibration_by_competition: dict[str, float] = {}
+        for calibration_competition in collected_competitions:
+            calibration_history = store.load_calibration_history(
+                model_version, before=now, limit=250,
+                competition_id=calibration_competition,
+            )
+            calibration_by_competition[calibration_competition] = fit_temperature(
+                calibration_history
+            )
+            print(
+                f"CALIBRATION 1X2 — {calibration_competition}: "
+                f"{len(calibration_history)} résultats antérieurs admissibles; "
+                f"température={calibration_by_competition[calibration_competition]:.2f}"
+            )
+        engine = FootballAnalysisEngine(min_history=10, min_venue_history=5)
+        market_calibration_by_competition = {
+            competition: store.load_market_calibration_evidence(
+                model_version, competition_id=competition, before=now,
+                limit=500, calibration_training_minimum=100,
+            )
+            for competition in collected_competitions
+        }
+        for calibration_competition, reports in market_calibration_by_competition.items():
+            ready_reports = sum(
+                1 for report in reports.values()
+                if int(report.get("sample_size", 0)) >= engine.min_market_calibration_matches
+            )
+            print(
+                f"CALIBRATION MULTI-MARCHÉS — {calibration_competition}: "
+                f"{ready_reports}/{len(reports)} sélections disposent d'un rapport OOS exploitable."
+            )
+        print(
+            "FACTEURS PRODUCTION — historique de buts, forme pondérée et avantage du terrain; "
+            "xG, statistiques avancées et agrégats externes désactivés tant que leur gain "
+            "hors échantillon n'est pas confirmé."
+        )
         ready = abstained = 0
         daily_candidates: dict[str, list[tuple[str, object]]] = {}
         odds_enabled = os.getenv("UB200_ENABLE_ODDS_COLLECTION", "true").strip().lower() in {"1", "true", "yes", "on"}
@@ -367,6 +500,7 @@ def main() -> int:
                 print(f"COTES — collecte demandée mais indisponible : {exc}")
     
         for competition in collected_competitions:
+            calibration_temperature = calibration_by_competition.get(competition, 1.0)
             fixtures = store.upcoming_fixtures(competition, after=now, limit=100)
             print(f"FENÊTRE — {competition}: {len(fixtures)} rencontres à analyser")
             for fixture in fixtures:
@@ -458,6 +592,21 @@ def main() -> int:
                     f"fraîcheur maximale=26h"
                 )
             for fixture in fixtures:
+                home_name = fixture.home_team_name or team_name_map.get(fixture.home_team_id, "")
+                away_name = fixture.away_team_name or team_name_map.get(fixture.away_team_id, "")
+                ambiguous = [
+                    name for name in (home_name, away_name)
+                    if normalize_team_name(name) in ambiguous_team_names
+                ]
+                if ambiguous:
+                    abstained += 1
+                    print(
+                        f"ABSTENTION — {competition} / {fixture.match_id}: "
+                        "identité d'équipe ambiguë dans la base ("
+                        + ", ".join(sorted(set(ambiguous)))
+                        + "); rapprochement manuel requis."
+                    )
+                    continue
                 competition_history = store.load_history(
                     competition, before=fixture.kickoff
                 )
@@ -484,33 +633,74 @@ def main() -> int:
                     for item in [*competition_history, *team_history]
                 }
                 history = list(combined_history.values())
+                # Advanced statistics remain available for research/backtests,
+                # but no unproven factor is passed into the production predictor.
+                fixture_calibration_evidence = market_calibration_by_competition.get(
+                    competition, {}
+                )
                 result = engine.analyze(
                     fixture, history,
                     league_home_goals=league_home,
                     league_away_goals=league_away,
+                    calibration_evidence=fixture_calibration_evidence,
                 )
                 if not result.ready:
                     abstained += 1
                     print(f"ABSTENTION — {competition} / {fixture.match_id}: {','.join(result.reasons)}")
                     continue
     
-                ready += 1
-                p = result.probabilities
+                raw_p = result.probabilities
+                raw_probabilities = (raw_p.home_win, raw_p.draw, raw_p.away_win)
+                calibrated_probabilities = temperature_scale(
+                    raw_probabilities, calibration_temperature
+                )
+                p = replace(
+                    raw_p,
+                    home_win=calibrated_probabilities[0],
+                    draw=calibrated_probabilities[1],
+                    away_win=calibrated_probabilities[2],
+                )
                 generated_at = now.isoformat()
+                probability_payload = asdict(p)
+                probability_payload.update({
+                    "raw_home_win": raw_probabilities[0],
+                    "raw_draw": raw_probabilities[1],
+                    "raw_away_win": raw_probabilities[2],
+                    "calibration_temperature": calibration_temperature,
+                })
                 store.upsert_model_prediction(
                     fixture.match_id,
-                    "dixon-coles-multimarket-v1",
+                    model_version,
                     generated_at,
                     result.expected_goals_home,
                     result.expected_goals_away,
-                    asdict(p),
+                    probability_payload,
                 )
                 market_rows = derive_markets(
-                    engine.poisson.score_matrix(result.expected_goals_home, result.expected_goals_away)
+                    engine.poisson.score_matrix(result.expected_goals_home, result.expected_goals_away),
+                    one_x_two_probabilities=calibrated_probabilities,
                 )
+                market_rows = calibrate_market_selections(
+                    market_rows, fixture_calibration_evidence
+                )
+                market_rows = enforce_market_readiness(
+                    market_rows, result.market_ready
+                )
+                if not market_rows:
+                    blocked = "; ".join(
+                        f"{market}: {','.join(reasons) or 'calibration insuffisante'}"
+                        for market, reasons in (result.market_reasons or {}).items()
+                    )
+                    abstained += 1
+                    print(
+                        f"ABSTENTION — {competition} / {fixture.match_id}: "
+                        f"aucun marché autorisé; {blocked}"
+                    )
+                    continue
+                ready += 1
                 stored_markets = store.upsert_market_probabilities(
                     fixture.match_id,
-                    "dixon-coles-multimarket-v1",
+                    model_version,
                     generated_at,
                     market_rows,
                 )
@@ -557,7 +747,7 @@ def main() -> int:
                 store.upsert_daily_selections(
                     selection_date,
                     match_id,
-                    "dixon-coles-multimarket-v1",
+                    model_version,
                     now.isoformat(),
                     [selection],
                 )
@@ -579,7 +769,11 @@ def main() -> int:
             "SÉCURITÉ — aucune compétition fraîchement collectée ; analyses et nouvelles sélections suspendues."
         )
 
-    if collection_complete:
+    if publication_is_disabled():
+        print(
+            "PUBLICATION — dry-run explicite : aucun message Telegram ou social ne sera envoyé."
+        )
+    elif collection_complete:
         eligible_dates = [
             day for day, items in daily_candidates.items()
             if items and today.isoformat() <= day <= (today + timedelta(days=1)).isoformat()

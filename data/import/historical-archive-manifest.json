@@ -1,0 +1,43 @@
+{
+  "dataset": "UB200 historical matches archive",
+  "source_file": "pronos.db",
+  "export_file": "ub200_historical_matches.csv",
+  "records": 5753,
+  "bytes": 497670,
+  "sha256": "00394dad4b942dae2aa3123882231dc3058bb20f12c353aba1305b3caa49b3e5",
+  "competitions": {
+    "BL1": 998,
+    "FL1": 1006,
+    "PD": 1259,
+    "PL": 1240,
+    "SA": 1250
+  },
+  "date_range": {
+    "from": "2023-08",
+    "to": "2026-11-08"
+  },
+  "columns": [
+    "source_match_id",
+    "competition_id",
+    "kickoff",
+    "status",
+    "home_team_id",
+    "home_team_name",
+    "away_team_id",
+    "away_team_name",
+    "home_score",
+    "away_score"
+  ],
+  "filters": [
+    "finished matches only",
+    "valid home and away scores",
+    "competitions PL, PD, SA, BL1, FL1"
+  ],
+  "limitations": [
+    "advanced_match_stats table is empty",
+    "no xG, shots, corners, cards or other advanced statistics in this archive",
+    "not suitable for validating advanced-stat feature gains"
+  ],
+  "importer": "scripts/import_historical_archive.py",
+  "backtest_workflow": ".github/workflows/historical-archive-backtest.yml"
+}

@@ -1,7 +1,8 @@
 """SQLite persistence for normalized core records."""
+import hashlib
 import json
 import sqlite3
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 from typing import Iterable
@@ -31,6 +32,16 @@ CREATE TABLE IF NOT EXISTS teams (
     team_name TEXT NOT NULL,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+CREATE TABLE IF NOT EXISTS team_identity_aliases (
+    provider TEXT NOT NULL,
+    external_team_id TEXT NOT NULL,
+    canonical_team_id TEXT NOT NULL,
+    external_name TEXT NOT NULL,
+    normalized_name TEXT NOT NULL,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (provider, external_team_id)
+);
+CREATE INDEX IF NOT EXISTS idx_team_identity_canonical ON team_identity_aliases(canonical_team_id);
 CREATE TABLE IF NOT EXISTS standings (
     competition_id TEXT NOT NULL,
     season INTEGER NOT NULL,
@@ -62,6 +73,23 @@ CREATE TABLE IF NOT EXISTS evidence (
     PRIMARY KEY (evidence_id, subject_id)
 );
 CREATE INDEX IF NOT EXISTS idx_evidence_subject_type ON evidence(subject_id, evidence_type, published_at);
+
+CREATE TABLE IF NOT EXISTS source_observations (
+    observation_id TEXT PRIMARY KEY,
+    entity_type TEXT NOT NULL,
+    entity_id TEXT NOT NULL,
+    source_name TEXT NOT NULL,
+    source_url TEXT,
+    published_at TEXT,
+    retrieved_at TEXT NOT NULL,
+    evidence_status TEXT,
+    payload_sha256 TEXT NOT NULL,
+    details_json TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_source_observations_entity
+    ON source_observations(entity_type, entity_id, retrieved_at);
+CREATE INDEX IF NOT EXISTS idx_source_observations_source
+    ON source_observations(source_name, retrieved_at);
 CREATE TABLE IF NOT EXISTS news_articles (
     article_id TEXT PRIMARY KEY,
     source_name TEXT NOT NULL,
@@ -86,6 +114,19 @@ CREATE TABLE IF NOT EXISTS market_snapshots (
     PRIMARY KEY (match_id, captured_at, market, selection, line)
 );
 CREATE INDEX IF NOT EXISTS idx_market_match_time ON market_snapshots(match_id, captured_at);
+CREATE TABLE IF NOT EXISTS market_quote_snapshots (
+    match_id TEXT NOT NULL,
+    captured_at TEXT NOT NULL,
+    bookmaker TEXT NOT NULL,
+    market TEXT NOT NULL,
+    selection TEXT NOT NULL,
+    line REAL NOT NULL DEFAULT 0,
+    odds REAL NOT NULL,
+    provider TEXT NOT NULL,
+    PRIMARY KEY (match_id, captured_at, bookmaker, market, selection, line)
+);
+CREATE INDEX IF NOT EXISTS idx_market_quotes_match_time
+    ON market_quote_snapshots(match_id, captured_at, market);
 CREATE TABLE IF NOT EXISTS advanced_stats (
     match_id TEXT NOT NULL,
     provider TEXT NOT NULL,
@@ -237,12 +278,97 @@ class SQLiteStore:
                       team_name=excluded.team_name, updated_at=CURRENT_TIMESTAMP""",
                     team_rows,
                 )
+        observed_at = datetime.now(timezone.utc).isoformat()
+        for match in matches:
+            source_prefix = str(match.match_id).partition(":")[0] or "unknown"
+            source = {
+                "fd": "football-data.org",
+                "openligadb": "OpenLigaDB",
+                "apifootball": "API-Football",
+                "sportmonks": "Sportmonks",
+                "archive": "OpenFootball archive",
+            }.get(source_prefix, source_prefix)
+            self.record_source_observation(
+                entity_type="match", entity_id=match.match_id, source_name=source,
+                retrieved_at=observed_at,
+                payload={"competition_id": match.competition_id,
+                         "home_team_id": match.home_team_id, "away_team_id": match.away_team_id,
+                         "kickoff": match.kickoff.astimezone(timezone.utc).isoformat(),
+                         "status": match.status, "home_score": match.home_score,
+                         "away_score": match.away_score},
+                details={"provenance_note": "source namespace inferred from match_id",
+                         "retrieval_timestamp_basis": "local ingestion/persistence time"},
+            )
         return len(rows)
 
     def list_teams(self) -> dict[str, str]:
         with self.connect() as con:
             rows = con.execute("SELECT team_id, team_name FROM teams ORDER BY team_name").fetchall()
         return {row["team_id"]: row["team_name"] for row in rows}
+
+    def upsert_team_identity_alias(
+        self, provider: str, external_team_id: str, canonical_team_id: str, external_name: str
+    ) -> bool:
+        """Persist a provider ID link; refuse to silently remap an existing ID."""
+        from .identity import normalize_team_name
+        provider = str(provider).strip().lower()
+        external_team_id = str(external_team_id).strip()
+        canonical_team_id = str(canonical_team_id).strip()
+        external_name = str(external_name).strip()
+        normalized_name = normalize_team_name(external_name)
+        if not all((provider, external_team_id, canonical_team_id, external_name, normalized_name)):
+            return False
+        with self.connect() as con:
+            existing = con.execute(
+                "SELECT canonical_team_id FROM team_identity_aliases WHERE provider=? AND external_team_id=?",
+                (provider, external_team_id),
+            ).fetchone()
+            if existing and str(existing["canonical_team_id"]) != canonical_team_id:
+                return False
+            team = con.execute(
+                "SELECT team_name FROM teams WHERE team_id=?", (canonical_team_id,)
+            ).fetchone()
+            if team is None or normalize_team_name(team["team_name"]) != normalized_name:
+                return False
+            conflicting_name = con.execute(
+                """SELECT canonical_team_id FROM team_identity_aliases
+                   WHERE provider=? AND normalized_name=? AND canonical_team_id<>? LIMIT 1""",
+                (provider, normalized_name, canonical_team_id),
+            ).fetchone()
+            if conflicting_name:
+                return False
+            con.execute(
+                """INSERT INTO team_identity_aliases
+                   (provider,external_team_id,canonical_team_id,external_name,normalized_name)
+                   VALUES(?,?,?,?,?)
+                   ON CONFLICT(provider,external_team_id) DO UPDATE SET
+                     external_name=excluded.external_name,
+                     normalized_name=excluded.normalized_name,
+                     updated_at=CURRENT_TIMESTAMP""",
+                (provider, external_team_id, canonical_team_id, external_name, normalized_name),
+            )
+        return True
+
+    def resolve_team_identity(self, provider: str, external_team_id: str) -> str | None:
+        with self.connect() as con:
+            row = con.execute(
+                "SELECT canonical_team_id FROM team_identity_aliases WHERE provider=? AND external_team_id=?",
+                (str(provider).strip().lower(), str(external_team_id).strip()),
+            ).fetchone()
+        return str(row["canonical_team_id"]) if row else None
+
+    def list_team_identity_aliases(self, canonical_team_id: str | None = None) -> list[dict]:
+        with self.connect() as con:
+            if canonical_team_id is None:
+                rows = con.execute(
+                    "SELECT * FROM team_identity_aliases ORDER BY provider,external_team_id"
+                ).fetchall()
+            else:
+                rows = con.execute(
+                    "SELECT * FROM team_identity_aliases WHERE canonical_team_id=? ORDER BY provider,external_team_id",
+                    (canonical_team_id,),
+                ).fetchall()
+        return [dict(row) for row in rows]
 
     def get_provider_payload(self, provider: str, resource_key: str, *, max_age_hours: float) -> dict | None:
         """Return a cached JSON payload only while it is within the caller's freshness window."""
@@ -279,8 +405,15 @@ class SQLiteStore:
                 (provider, resource_key, retrieved_at,
                  json.dumps(payload, ensure_ascii=False, sort_keys=True)),
             )
+        self.record_source_observation(
+            entity_type="provider_payload", entity_id=f"{provider}:{resource_key}",
+            source_name=provider, source_url=payload.get("url") if isinstance(payload.get("url"), str) else None,
+            retrieved_at=retrieved_at, payload=payload,
+            details={"resource_key": resource_key},
+        )
 
     def upsert_standings(self, standings: Iterable[object]) -> int:
+        standings = list(standings)
         retrieved_at = datetime.now(timezone.utc).isoformat()
         rows = [
             (item.competition_id, item.season or 0, item.team_id, item.team_name,
@@ -304,6 +437,19 @@ class SQLiteStore:
                   retrieved_at=excluded.retrieved_at""",
                 rows,
             )
+        for item in standings:
+            self.record_source_observation(
+                entity_type="standing",
+                entity_id=f"{item.competition_id}:{item.season or 0}:{item.team_id}",
+                source_name=str(getattr(item, "source_name", None) or {
+                    "fd": "football-data.org", "apifootball": "API-Football"
+                }.get(str(item.team_id).partition(":")[0], "unknown_provider")),
+                source_url=getattr(item, "source_url", None), retrieved_at=retrieved_at,
+                payload={"position": item.position, "played": item.played,
+                         "won": item.won, "draw": item.draw, "lost": item.lost,
+                         "goals_for": item.goals_for, "goals_against": item.goals_against,
+                         "points": item.points},
+            )
         return len(rows)
 
     def recent_team_risk_evidence(self, team_ids: Iterable[str], *, since: str) -> dict[str, list[dict]]:
@@ -314,11 +460,11 @@ class SQLiteStore:
         placeholders = ",".join("?" for _ in ids)
         with self.connect() as con:
             rows = con.execute(
-                f"SELECT subject_id,evidence_type,source_name,source_url,published_at,"
+                f"SELECT subject_id,evidence_type,status,source_name,source_url,published_at,"
                 f"retrieved_at,confidence,details_json FROM evidence "
                 f"WHERE subject_id IN ({placeholders}) "
                 "AND evidence_type IN ('injury','suspension') "
-                "AND status='reported' "
+                "AND status IN ('reported','confirmed') "
                 "AND COALESCE(published_at,retrieved_at)>=? "
                 "AND (confidence IS NULL OR confidence>=0.45) "
                 "ORDER BY COALESCE(published_at,retrieved_at) DESC",
@@ -334,7 +480,84 @@ class SQLiteStore:
             result.setdefault(item["subject_id"], []).append(item)
         return result
 
+    def record_source_observation(
+        self, *, entity_type: str, entity_id: str, source_name: str,
+        retrieved_at: str, payload: object, source_url: str | None = None,
+        published_at: str | None = None, evidence_status: str | None = None,
+        details: dict | None = None,
+    ) -> str:
+        """Append an immutable, timestamped source observation (deduplicated by exact content/time)."""
+        retrieved = datetime.fromisoformat(str(retrieved_at).replace("Z", "+00:00"))
+        if retrieved.tzinfo is None or retrieved.utcoffset() is None:
+            raise ValueError("retrieved_at must be timezone-aware")
+        if published_at:
+            published = datetime.fromisoformat(str(published_at).replace("Z", "+00:00"))
+            if published.tzinfo is None or published.utcoffset() is None:
+                raise ValueError("published_at must be timezone-aware")
+        source_urls = {
+            "football-data.org": "https://www.football-data.org/documentation/api",
+            "OpenLigaDB": "https://api.openligadb.de",
+            "API-Football": "https://www.api-football.com/documentation-v3",
+            "Sportmonks": "https://docs.sportmonks.com/v3",
+            "OpenFootball archive": "https://github.com/openfootball/football.json",
+            "the-odds-api": "https://the-odds-api.com/liveapi/guides/v4/",
+            "api-football": "https://www.api-football.com/documentation-v3",
+            "sportmonks": "https://docs.sportmonks.com/v3",
+            "openligadb": "https://api.openligadb.de",
+            "openfootball-json": "https://github.com/openfootball/football.json",
+            "openfootball-world": "https://github.com/openfootball/world",
+        }
+        source_url = source_url or source_urls.get(source_name)
+        payload_json = json.dumps(payload, ensure_ascii=False, sort_keys=True, default=str)
+        payload_hash = hashlib.sha256(payload_json.encode("utf-8")).hexdigest()
+        identity = "|".join((
+            str(entity_type), str(entity_id), str(source_name), str(source_url or ""),
+            str(published_at or ""), str(retrieved_at), str(evidence_status or ""), payload_hash,
+        ))
+        observation_id = hashlib.sha256(identity.encode("utf-8")).hexdigest()
+        with self.connect() as con:
+            con.execute(
+                """INSERT OR IGNORE INTO source_observations
+                   (observation_id,entity_type,entity_id,source_name,source_url,
+                    published_at,retrieved_at,evidence_status,payload_sha256,details_json)
+                   VALUES(?,?,?,?,?,?,?,?,?,?)""",
+                (observation_id, entity_type, entity_id, source_name, source_url,
+                 published_at, retrieved_at, evidence_status, payload_hash,
+                 json.dumps(details or {}, ensure_ascii=False, sort_keys=True)),
+            )
+        return observation_id
+
+    def list_source_observations(
+        self, entity_type: str, entity_id: str
+    ) -> list[dict]:
+        with self.connect() as con:
+            rows = con.execute(
+                """SELECT * FROM source_observations
+                   WHERE entity_type=? AND entity_id=? ORDER BY retrieved_at,observation_id""",
+                (entity_type, entity_id),
+            ).fetchall()
+        result = []
+        for row in rows:
+            item = dict(row)
+            item["details"] = json.loads(item.pop("details_json") or "{}")
+            result.append(item)
+        return result
+
     def upsert_evidence(self, evidence_items: Iterable[object]) -> int:
+        items = list(evidence_items)
+        for item in items:
+            if (
+                item.evidence_type.value == "injury"
+                and item.status.value == "confirmed"
+                and not (
+                    item.details.get("official_source_verified") is True
+                    and str(item.details.get("confirmation_basis") or "").strip()
+                )
+            ):
+                raise ValueError(
+                    "confirmed injury requires official_source_verified=true "
+                    "and a non-empty confirmation_basis"
+                )
         rows = [
             (item.evidence_id, item.subject_id, item.evidence_type.value, item.status.value,
              item.source_name, item.source_url,
@@ -342,7 +565,7 @@ class SQLiteStore:
              item.retrieved_at.isoformat(),
              item.valid_from.isoformat() if item.valid_from else None,
              item.confidence, json.dumps(item.details, ensure_ascii=False, sort_keys=True))
-            for item in evidence_items
+            for item in items
         ]
         if not rows:
             return 0
@@ -360,13 +583,33 @@ class SQLiteStore:
                   details_json=excluded.details_json""",
                 rows,
             )
+        for item in items:
+            self.record_source_observation(
+                entity_type="evidence",
+                entity_id=f"{item.evidence_id}:{item.subject_id}",
+                source_name=item.source_name,
+                source_url=item.source_url,
+                published_at=item.published_at.isoformat() if item.published_at else None,
+                retrieved_at=item.retrieved_at.isoformat(),
+                evidence_status=item.status.value,
+                payload={
+                    "evidence_type": item.evidence_type.value,
+                    "subject_id": item.subject_id,
+                    "valid_from": item.valid_from.isoformat() if item.valid_from else None,
+                    "confidence": item.confidence,
+                    "details": item.details,
+                },
+                details={"evidence_id": item.evidence_id, "subject_id": item.subject_id},
+            )
         return len(rows)
 
     def upsert_news_articles(self, articles: Iterable[object]) -> int:
+        articles = list(articles)
         retrieved_at = datetime.now(timezone.utc).isoformat()
         rows = [
             (item.article_id, item.source_name, item.title, item.summary, item.url,
-             item.published_at.isoformat() if item.published_at else None, retrieved_at)
+             item.published_at.isoformat() if item.published_at else None,
+             item.retrieved_at.isoformat() if getattr(item, "retrieved_at", None) else retrieved_at)
             for item in articles
         ]
         if not rows:
@@ -381,6 +624,15 @@ class SQLiteStore:
                 "summary=excluded.summary,source_url=excluded.source_url,"
                 "published_at=excluded.published_at,retrieved_at=excluded.retrieved_at",
                 rows,
+            )
+        for item in articles:
+            self.record_source_observation(
+                entity_type="news_article", entity_id=item.article_id,
+                source_name=item.source_name, source_url=item.url,
+                published_at=item.published_at.isoformat() if item.published_at else None,
+                retrieved_at=(item.retrieved_at.isoformat()
+                              if getattr(item, "retrieved_at", None) else retrieved_at),
+                payload={"title": item.title, "summary": item.summary},
             )
         return len(rows)
 
@@ -419,6 +671,7 @@ class SQLiteStore:
         return result
 
     def upsert_market_snapshots(self, snapshots: Iterable[dict[str, object]]) -> int:
+        snapshots = list(snapshots)
         rows = [
             (item["match_id"], item.get("provider_event_id"), item["captured_at"],
              item["market"], item["selection"], item.get("line") or 0,
@@ -441,9 +694,42 @@ class SQLiteStore:
                   bookmaker_count=excluded.bookmaker_count""",
                 rows,
             )
+        quote_rows = []
+        for item in snapshots:
+            provider_event_id = str(item.get("provider_event_id") or "")
+            provider = "api-football" if provider_event_id.startswith("apifootball:") else "the-odds-api"
+            for quote in item.get("bookmaker_quotes") or []:
+                bookmaker = str(quote.get("bookmaker") or "").strip()
+                odds = quote.get("odds")
+                if bookmaker and isinstance(odds, (int, float)) and float(odds) > 1:
+                    quote_rows.append((
+                        str(item["match_id"]), str(item["captured_at"]), bookmaker,
+                        str(item["market"]), str(item["selection"]),
+                        float(item.get("line") or 0), float(odds), provider,
+                    ))
+        if quote_rows:
+            with self.connect() as con:
+                con.executemany(
+                    """INSERT INTO market_quote_snapshots
+                    (match_id,captured_at,bookmaker,market,selection,line,odds,provider)
+                    VALUES (?,?,?,?,?,?,?,?)
+                    ON CONFLICT(match_id,captured_at,bookmaker,market,selection,line)
+                    DO UPDATE SET odds=excluded.odds,provider=excluded.provider""",
+                    quote_rows,
+                )
+        for item in snapshots:
+            provider_event_id = str(item.get("provider_event_id") or "")
+            source = "api-football" if provider_event_id.startswith("apifootball:") else "the-odds-api"
+            self.record_source_observation(
+                entity_type="market_snapshot",
+                entity_id=f"{item['match_id']}:{item['market']}:{item['selection']}:{item.get('line') or 0}",
+                source_name=source, retrieved_at=str(item["captured_at"]),
+                payload=item, details={"provider_event_id": provider_event_id},
+            )
         return len(rows)
 
     def upsert_advanced_stats(self, stats_items: Iterable[dict[str, object]]) -> int:
+        stats_items = list(stats_items)
         rows = [
             (item["match_id"], item["provider"], item.get("provider_fixture_id"),
              item.get("competition_id"), item.get("kickoff"), item["retrieved_at"],
@@ -466,9 +752,18 @@ class SQLiteStore:
                   raw_json=excluded.raw_json""",
                 rows,
             )
+        for item in stats_items:
+            self.record_source_observation(
+                entity_type="advanced_stats", entity_id=f"{item['match_id']}:{item['provider']}",
+                source_name=str(item["provider"]), retrieved_at=str(item["retrieved_at"]),
+                payload=item.get("stats") or {},
+                details={"provider_fixture_id": item.get("provider_fixture_id"),
+                         "competition_id": item.get("competition_id"), "kickoff": item.get("kickoff")},
+            )
         return len(rows)
 
     def upsert_team_stat_snapshots(self, snapshots: Iterable[dict[str, object]]) -> int:
+        snapshots = list(snapshots)
         rows = [
             (item["team_id"], item["team_name"], item["competition_id"],
              item["as_of_utc"], item["window_matches"],
@@ -487,7 +782,195 @@ class SQLiteStore:
                   stats_json=excluded.stats_json""",
                 rows,
             )
+        for item in snapshots:
+            self.record_source_observation(
+                entity_type="team_stat_snapshot",
+                entity_id=f"{item['team_id']}:{item['as_of_utc']}:{item['window_matches']}",
+                source_name=str(item.get("provider") or "derived_team_statistics"),
+                retrieved_at=str(item.get("retrieved_at") or datetime.now(timezone.utc).isoformat()),
+                payload=item.get("stats") or {},
+                details={"competition_id": item["competition_id"],
+                         "as_of_utc": item["as_of_utc"], "window_matches": item["window_matches"]},
+            )
         return len(rows)
+
+    def load_advanced_history(self, team_ids: Iterable[str], *, before: datetime) -> list[object]:
+        """Load finished advanced-stat matches for exact team IDs across competitions.
+
+        Exact IDs only: no fuzzy team-name joins are permitted in production.
+        Missing provider metrics remain None and future matches are excluded.
+        """
+        from .advanced_features import AdvancedMatch
+
+        if before.tzinfo is None or before.utcoffset() is None:
+            raise ValueError("before must be timezone-aware")
+        requested_values = [team_ids] if isinstance(team_ids, str) else team_ids
+        ids = list(dict.fromkeys(str(item) for item in requested_values if item))
+        if not ids:
+            return []
+        # Cross-provider identity bridge: only a single exact normalized-name
+        # pair (one requested ID + one alternate ID) is eligible. Any collision
+        # or multiple aliases is deliberately left unresolved.
+        from .identity import normalize_team_name
+
+        canonical_ids = set(ids)
+        alias_to_canonical: dict[str, str] = {team_id: team_id for team_id in ids}
+        with self.connect() as con:
+            team_rows = con.execute(
+                "SELECT team_id, team_name FROM teams"
+            ).fetchall()
+        by_name: dict[str, set[str]] = {}
+        names_by_id: dict[str, str] = {}
+        for team_row in team_rows:
+            team_id = str(team_row["team_id"])
+            normalized = normalize_team_name(str(team_row["team_name"]))
+            if normalized:
+                by_name.setdefault(normalized, set()).add(team_id)
+                names_by_id[team_id] = normalized
+        requested_by_name: dict[str, list[str]] = {}
+        for requested_id in ids:
+            normalized = names_by_id.get(requested_id)
+            if normalized:
+                requested_by_name.setdefault(normalized, []).append(requested_id)
+        for normalized, requested_matches in requested_by_name.items():
+            candidates = by_name.get(normalized, set())
+            if len(requested_matches) != 1 or len(candidates) != 2:
+                continue
+            requested_id = requested_matches[0]
+            alternates = candidates - {requested_id}
+            if len(alternates) != 1:
+                continue
+            alternate_id = next(iter(alternates))
+            canonical_ids.add(alternate_id)
+            alias_to_canonical[alternate_id] = requested_id
+        ids = sorted(canonical_ids)
+        placeholders = ",".join("?" for _ in ids)
+        with self.connect() as con:
+            if len(ids) == 1 and ids[0].startswith("openmatchday:"):
+                # Backward-compatible competition-scoped diagnostic read.
+                # Production prediction calls always pass exact team IDs.
+                rows = con.execute(
+                    """SELECT m.kickoff,m.home_team_id,m.away_team_id,m.home_score,m.away_score,
+                              m.competition_id,a.stats_json
+                       FROM matches m JOIN advanced_stats a
+                         ON a.match_id=m.match_id
+                        AND a.provider=(
+                            SELECT a2.provider FROM advanced_stats a2
+                            WHERE a2.match_id=m.match_id
+                            ORDER BY a2.retrieved_at DESC, a2.provider ASC LIMIT 1
+                        )
+                       WHERE lower(m.status)='finished'
+                         AND m.home_score IS NOT NULL AND m.away_score IS NOT NULL
+                         AND m.competition_id=?
+                       ORDER BY m.kickoff""",
+                    ids,
+                ).fetchall()
+            else:
+                rows = con.execute(
+                    f"""SELECT m.kickoff,m.home_team_id,m.away_team_id,m.home_score,m.away_score,
+                               m.competition_id,a.stats_json
+                        FROM matches m JOIN advanced_stats a
+                          ON a.match_id=m.match_id
+                         AND a.provider=(
+                             SELECT a2.provider FROM advanced_stats a2
+                             WHERE a2.match_id=m.match_id
+                             ORDER BY a2.retrieved_at DESC, a2.provider ASC LIMIT 1
+                         )
+                        WHERE lower(m.status)='finished'
+                          AND m.home_score IS NOT NULL AND m.away_score IS NOT NULL
+                          AND (m.home_team_id IN ({placeholders}) OR m.away_team_id IN ({placeholders}))
+                        ORDER BY m.kickoff""",
+                    (*ids, *ids),
+                ).fetchall()
+        result = []
+        cutoff = before.astimezone(timezone.utc)
+        for row in rows:
+            kickoff = datetime.fromisoformat(row["kickoff"])
+            if kickoff.astimezone(timezone.utc) >= cutoff:
+                continue
+            try:
+                stats = json.loads(row["stats_json"] or "{}")
+            except (TypeError, ValueError, json.JSONDecodeError):
+                stats = {}
+
+            # Sportmonks stores statistics as typed rows, not flat canonical
+            # keys. Normalize only recognized labels and explicit home/away locations.
+            typed = stats.get("statistics")
+            if isinstance(typed, list):
+                aliases = {
+                    "expected goals": "xg", "expected goals (xg)": "xg", "xg": "xg",
+                    "shots total": "shots", "total shots": "shots",
+                    "shots on target": "shots_on_target", "shots on goal": "shots_on_target",
+                    "big chances": "big_chances",
+                    "corner kicks": "corners", "corners": "corners",
+                    "fouls": "fouls", "yellow cards": "yellow_cards",
+                    "red cards": "red_cards", "dangerous attacks": "dangerous_attacks",
+                }
+                for item in typed:
+                    if not isinstance(item, dict):
+                        continue
+                    location = str(item.get("location") or "").strip().casefold()
+                    if location not in {"home", "away"}:
+                        continue
+                    type_info = item.get("type")
+                    label = type_info.get("name") if isinstance(type_info, dict) else item.get("name")
+                    canonical = aliases.get(" ".join(str(label or "").casefold().split()))
+                    if not canonical:
+                        continue
+                    data = item.get("data")
+                    value = data.get("value") if isinstance(data, dict) else item.get("value")
+                    if value is not None:
+                        stats.setdefault(f"{location}_{canonical}", value)
+
+            def number(*keys: str, cast=float):
+                for key in keys:
+                    value = stats.get(key)
+                    if value is None or value == "":
+                        continue
+                    try:
+                        parsed = cast(value)
+                        if parsed >= 0:
+                            return parsed
+                    except (TypeError, ValueError, OverflowError):
+                        continue
+                return None
+
+            def minutes(*keys: str) -> tuple[int, ...]:
+                import re
+                for key in keys:
+                    value = stats.get(key)
+                    if value is None:
+                        continue
+                    found = re.findall(r"(?<!\d)(\d{1,3})(?:\+\d{1,2})?(?!\d)", str(value))
+                    parsed = tuple(int(item) for item in found if 1 <= int(item) <= 130)
+                    if parsed:
+                        return parsed
+                return ()
+
+            result.append(AdvancedMatch(
+                kickoff=kickoff,
+                home_team_id=alias_to_canonical.get(row["home_team_id"], row["home_team_id"]),
+                away_team_id=alias_to_canonical.get(row["away_team_id"], row["away_team_id"]),
+                home_goals=int(row["home_score"]),
+                away_goals=int(row["away_score"]), competition_id=row["competition_id"],
+                home_xg=number("home_xg"), away_xg=number("away_xg"),
+                home_shots=number("home_shots", cast=int), away_shots=number("away_shots", cast=int),
+                home_shots_on_target=number("home_shots_on_target", "home_sot", "home_target", cast=int),
+                away_shots_on_target=number("away_shots_on_target", "away_sot", "away_target", cast=int),
+                home_big_chances=number("home_big_chances", cast=int),
+                away_big_chances=number("away_big_chances", cast=int),
+                home_corners=number("home_corners", cast=int), away_corners=number("away_corners", cast=int),
+                home_fouls=number("home_fouls", cast=int), away_fouls=number("away_fouls", cast=int),
+                home_yellow_cards=number("home_yellow", "home_yellow_cards", cast=int),
+                away_yellow_cards=number("away_yellow", "away_yellow_cards", cast=int),
+                home_red_cards=number("home_red", "home_red_cards", cast=int),
+                away_red_cards=number("away_red", "away_red_cards", cast=int),
+                home_dangerous_attacks=number("home_dangerous_attacks", cast=int),
+                away_dangerous_attacks=number("away_dangerous_attacks", cast=int),
+                home_goal_minutes=minutes("home_goal_minutes"),
+                away_goal_minutes=minutes("away_goal_minutes"),
+            ))
+        return result
 
     def load_history(self, competition_id: str, *, before: datetime) -> list[HistoricalMatch]:
         if before.tzinfo is None or before.utcoffset() is None:
@@ -646,6 +1129,366 @@ class SQLiteStore:
             )
         return len(rows)
 
+    def load_market_calibration_evidence(
+        self, model_version: str, *, competition_id: str, before: datetime,
+        limit: int = 1500, calibration_training_minimum: int = 100,
+    ) -> dict[str, dict[str, object]]:
+        """Build per-selection calibration evidence from strictly prior stored forecasts.
+
+        Each validation probability is temperature-scaled using only outcomes that
+        occurred earlier in the chronological sequence. A forecast is eligible only
+        when it was generated before its fixture kickoff and the finished result was
+        already recorded before the target kickoff.
+        """
+        import math
+        from .calibration import (
+            binary_temperature_scale, fit_binary_temperature,
+            fit_temperature, temperature_scale,
+        )
+        from .markets import derive_markets
+        from .models.poisson import DixonColesModel
+        from .settlement import evaluate
+
+        if before.tzinfo is None or before.utcoffset() is None:
+            raise ValueError("before must be timezone-aware")
+        if limit < 1 or calibration_training_minimum < 1:
+            raise ValueError("calibration limits must be positive")
+        cutoff = before.astimezone(timezone.utc)
+        with self.connect() as con:
+            rows = con.execute(
+                """SELECT mp.generated_at,mp.expected_home_goals,mp.expected_away_goals,
+                          mp.probabilities_json,m.kickoff,m.home_score,m.away_score,
+                          m.updated_at
+                   FROM model_predictions mp
+                   JOIN matches m ON m.match_id=mp.match_id
+                   WHERE mp.model_version=? AND m.competition_id=?
+                     AND lower(m.status)='finished'
+                     AND m.home_score IS NOT NULL AND m.away_score IS NOT NULL
+                     AND mp.generated_at < m.kickoff AND m.kickoff < ?
+                   ORDER BY m.kickoff DESC LIMIT ?""",
+                (model_version, competition_id, cutoff.isoformat(), limit),
+            ).fetchall()
+
+        model = DixonColesModel()
+        binary_rows: dict[str, list[tuple[float, int, datetime, datetime]]] = {}
+        multiclass_rows: list[
+            tuple[tuple[float, float, float], int, datetime, datetime]
+        ] = []
+        for row in reversed(rows):
+            try:
+                kickoff = datetime.fromisoformat(str(row["kickoff"]))
+                if kickoff.tzinfo is None:
+                    kickoff = kickoff.replace(tzinfo=timezone.utc)
+                kickoff = kickoff.astimezone(timezone.utc)
+                if kickoff + timedelta(hours=3) > cutoff:
+                    continue
+                generated = datetime.fromisoformat(str(row["generated_at"]))
+                if generated.tzinfo is None or generated.astimezone(timezone.utc) >= kickoff:
+                    continue
+                validated = datetime.fromisoformat(str(row["updated_at"]))
+                if validated.tzinfo is None:
+                    validated = validated.replace(tzinfo=timezone.utc)
+                validated = validated.astimezone(timezone.utc)
+                if validated > cutoff:
+                    continue
+                payload = json.loads(row["probabilities_json"] or "{}")
+                raw_1x2 = (
+                    float(
+                        payload["raw_home_win"]
+                        if payload.get("raw_home_win") is not None
+                        else payload["home_win"]
+                    ),
+                    float(
+                        payload["raw_draw"]
+                        if payload.get("raw_draw") is not None
+                        else payload["draw"]
+                    ),
+                    float(
+                        payload["raw_away_win"]
+                        if payload.get("raw_away_win") is not None
+                        else payload["away_win"]
+                    ),
+                )
+                if (
+                    any(not math.isfinite(value) or value < 0 for value in raw_1x2)
+                    or sum(raw_1x2) <= 0
+                ):
+                    continue
+                total = sum(raw_1x2)
+                raw_1x2 = tuple(value / total for value in raw_1x2)
+                actual = (
+                    0 if int(row["home_score"]) > int(row["away_score"])
+                    else 1 if int(row["home_score"]) == int(row["away_score"])
+                    else 2
+                )
+                prior_multiclass = [
+                    (probabilities, outcome)
+                    for probabilities, outcome, prior_kickoff, _validated
+                    in multiclass_rows
+                    if prior_kickoff + timedelta(hours=3) <= kickoff
+                ][-250:]
+                current_1x2_temperature = (
+                    fit_temperature(prior_multiclass)
+                    if len(prior_multiclass) >= calibration_training_minimum
+                    else 1.0
+                )
+                calibrated_1x2 = temperature_scale(
+                    raw_1x2, current_1x2_temperature,
+                )
+                multiclass_rows.append((raw_1x2, actual, kickoff, validated))
+                matrix = model.score_matrix(
+                    float(row["expected_home_goals"]),
+                    float(row["expected_away_goals"]),
+                )
+                # Double-chance calibration must see the same already-calibrated
+                # 1X2 inputs that production will derive from for the target fixture.
+                selections = derive_markets(
+                    matrix, one_x_two_probabilities=calibrated_1x2,
+                )
+                for selection in selections:
+                    if selection.market == "1X2":
+                        continue
+                    outcome = evaluate(
+                        selection.market, selection.selection,
+                        int(row["home_score"]), int(row["away_score"]),
+                    )
+                    if outcome is None:
+                        continue
+                    key = f"{selection.market}|{selection.selection}"
+                    binary_rows.setdefault(key, []).append((
+                        float(selection.probability), int(outcome),
+                        kickoff, validated,
+                    ))
+            except (TypeError, ValueError, KeyError, OverflowError, json.JSONDecodeError):
+                continue
+
+        def binary_metrics(
+            observations: list[tuple[float, int]],
+        ) -> tuple[float, float, float]:
+            count = len(observations)
+            if not count:
+                return 0.0, 0.0, 0.0
+            brier = sum((probability - outcome) ** 2 for probability, outcome in observations) / count
+            log_loss = -sum(
+                math.log(max(1e-15, probability if outcome else 1.0 - probability))
+                for probability, outcome in observations
+            ) / count
+            bins = [[0, 0.0, 0.0] for _ in range(10)]
+            for probability, outcome in observations:
+                index = min(9, int(probability * 10))
+                bins[index][0] += 1
+                bins[index][1] += probability
+                bins[index][2] += outcome
+            ece = sum(
+                values[0] / count
+                * abs(values[1] / values[0] - values[2] / values[0])
+                for values in bins if values[0]
+            )
+            return brier, log_loss, ece
+
+        def make_binary_evidence(
+            key: str, observations: list[tuple[float, int, datetime, datetime]],
+        ) -> dict[str, object] | None:
+            if len(observations) <= calibration_training_minimum:
+                return None
+            scored_raw: list[tuple[float, int]] = []
+            scored_calibrated: list[tuple[float, int]] = []
+            scored_rows = []
+            # Every ten-row block is calibrated only with earlier forecasts whose
+            # results would have been available at the block's first kickoff.
+            for block_start in range(
+                calibration_training_minimum, len(observations), 10
+            ):
+                block_kickoff = observations[block_start][2]
+                prefix = [
+                    (probability, outcome)
+                    for probability, outcome, kickoff, _validated
+                    in observations[:block_start]
+                    if kickoff + timedelta(hours=3) <= block_kickoff
+                ][-250:]
+                if len(prefix) < calibration_training_minimum:
+                    continue
+                temperature = fit_binary_temperature(prefix)
+                for index in range(block_start, min(block_start + 10, len(observations))):
+                    probability, outcome, _kickoff, _validated = observations[index]
+                    scored_raw.append((probability, outcome))
+                    scored_calibrated.append((
+                        binary_temperature_scale(probability, temperature), outcome,
+                    ))
+                    scored_rows.append(observations[index])
+            if not scored_rows:
+                return None
+            raw_brier, raw_log_loss, raw_ece = binary_metrics(scored_raw)
+            brier, log_loss, ece = binary_metrics(scored_calibrated)
+            temperature = fit_binary_temperature([
+                (probability, outcome)
+                for probability, outcome, _kickoff, _validated in observations[-250:]
+            ])
+            latest_prediction = max(item[2] for item in scored_rows)
+            latest_validation = latest_prediction + timedelta(hours=3)
+            return {
+                "sample_size": len(scored_rows),
+                "ece": ece, "raw_ece": raw_ece,
+                "brier": brier, "raw_brier": raw_brier,
+                "log_loss": log_loss, "raw_log_loss": raw_log_loss,
+                "temperature": temperature,
+                "validated_at": latest_validation.isoformat(),
+                "last_validation_kickoff": latest_prediction.isoformat(),
+                "competition_id": competition_id,
+                "calibration_scope": "rolling_competition_pre_match_oos",
+            }
+
+        result: dict[str, dict[str, object]] = {}
+        for key, observations in binary_rows.items():
+            evidence = make_binary_evidence(key, observations)
+            if evidence is not None:
+                result[key] = evidence
+
+        if len(multiclass_rows) > calibration_training_minimum:
+            raw_scores: list[tuple[tuple[float, float, float], int]] = []
+            calibrated_scores: list[tuple[tuple[float, float, float], int]] = []
+            scored_multiclass_rows = []
+            for block_start in range(
+                calibration_training_minimum, len(multiclass_rows), 10
+            ):
+                block_kickoff = multiclass_rows[block_start][2]
+                prefix = [
+                    (probabilities, actual)
+                    for probabilities, actual, kickoff, _validated
+                    in multiclass_rows[:block_start]
+                    if kickoff + timedelta(hours=3) <= block_kickoff
+                ][-250:]
+                if len(prefix) < calibration_training_minimum:
+                    continue
+                temperature = fit_temperature(prefix)
+                for index in range(block_start, min(block_start + 10, len(multiclass_rows))):
+                    probabilities, actual, _kickoff, _validated = multiclass_rows[index]
+                    raw_scores.append((probabilities, actual))
+                    calibrated_scores.append((
+                        temperature_scale(probabilities, temperature), actual,
+                    ))
+                    scored_multiclass_rows.append(multiclass_rows[index])
+
+            def multiclass_metrics(
+                observations: list[tuple[tuple[float, float, float], int]],
+            ) -> tuple[float, float, float]:
+                count = len(observations)
+                brier = sum(
+                    sum((probability - int(class_index == actual)) ** 2
+                        for class_index, probability in enumerate(probabilities)) / 3.0
+                    for probabilities, actual in observations
+                ) / count
+                log_loss = -sum(
+                    math.log(max(1e-15, probabilities[actual]))
+                    for probabilities, actual in observations
+                ) / count
+                bins = [[0, 0.0, 0.0] for _ in range(10)]
+                for probabilities, actual in observations:
+                    confidence = max(probabilities)
+                    correct = int(probabilities.index(confidence) == actual)
+                    index = min(9, int(confidence * 10))
+                    bins[index][0] += 1
+                    bins[index][1] += confidence
+                    bins[index][2] += correct
+                ece = sum(
+                    values[0] / count
+                    * abs(values[1] / values[0] - values[2] / values[0])
+                    for values in bins if values[0]
+                )
+                return brier, log_loss, ece
+
+            if not scored_multiclass_rows:
+                return result
+            raw_brier, raw_log_loss, raw_ece = multiclass_metrics(raw_scores)
+            brier, log_loss, ece = multiclass_metrics(calibrated_scores)
+            final_temperature = fit_temperature([
+                (probabilities, actual)
+                for probabilities, actual, _kickoff, _validated in multiclass_rows[-250:]
+            ])
+            result["1X2"] = {
+                "sample_size": len(scored_multiclass_rows),
+                "ece": ece, "raw_ece": raw_ece,
+                "brier": brier, "raw_brier": raw_brier,
+                "log_loss": log_loss, "raw_log_loss": raw_log_loss,
+                "temperature": final_temperature,
+                "validated_at": (
+                    max(
+                        item[2] for item in scored_multiclass_rows
+                    ) + timedelta(hours=3)
+                ).isoformat(),
+                "last_validation_kickoff": max(
+                    item[2] for item in scored_multiclass_rows
+                ).isoformat(),
+                "competition_id": competition_id,
+                "calibration_scope": "rolling_competition_pre_match_oos",
+            }
+        return result
+
+    def load_calibration_history(
+        self, model_version: str, *, before: datetime, limit: int = 250,
+        competition_id: str | None = None,
+    ) -> list[tuple[tuple[float, float, float], int]]:
+        """Load only earlier finished fixtures with a prediction captured before kickoff."""
+        import math
+
+        if before.tzinfo is None or before.utcoffset() is None:
+            raise ValueError("before must be timezone-aware")
+        if limit < 1:
+            raise ValueError("limit must be positive")
+        cutoff_dt = before.astimezone(timezone.utc)
+        cutoff = cutoff_dt.isoformat()
+        query = """SELECT mp.probabilities_json,m.home_score,m.away_score,
+                          m.kickoff,m.updated_at
+                   FROM model_predictions mp
+                   JOIN matches m ON m.match_id=mp.match_id
+                   WHERE mp.model_version=?
+                     AND lower(m.status)='finished'
+                     AND m.home_score IS NOT NULL AND m.away_score IS NOT NULL
+                     AND m.kickoff < ?
+                     AND mp.generated_at < m.kickoff"""
+        params: list[object] = [model_version, cutoff]
+        if competition_id is not None:
+            query += " AND m.competition_id=?"
+            params.append(competition_id)
+        query += " ORDER BY m.kickoff DESC LIMIT ?"
+        params.append(limit)
+        with self.connect() as con:
+            rows = con.execute(query, params).fetchall()
+        history = []
+        for row in reversed(rows):
+            try:
+                kickoff = datetime.fromisoformat(str(row["kickoff"]))
+                if kickoff.tzinfo is None or kickoff.utcoffset() is None:
+                    kickoff = kickoff.replace(tzinfo=timezone.utc)
+                kickoff = kickoff.astimezone(timezone.utc)
+                if kickoff + timedelta(hours=3) > cutoff_dt:
+                    continue
+                updated_at = datetime.fromisoformat(str(row["updated_at"]))
+                if updated_at.tzinfo is None or updated_at.utcoffset() is None:
+                    updated_at = updated_at.replace(tzinfo=timezone.utc)
+                if updated_at.astimezone(timezone.utc) > cutoff_dt:
+                    continue
+                payload = json.loads(row["probabilities_json"] or "{}")
+                probabilities = (
+                    float(payload["raw_home_win"] if "raw_home_win" in payload else payload["home_win"]),
+                    float(payload["raw_draw"] if "raw_draw" in payload else payload["draw"]),
+                    float(payload["raw_away_win"] if "raw_away_win" in payload else payload["away_win"]),
+                )
+            except (TypeError, ValueError, KeyError, json.JSONDecodeError):
+                continue
+            if (
+                any(not math.isfinite(value) or value < 0 for value in probabilities)
+                or sum(probabilities) <= 0
+            ):
+                continue
+            actual = (
+                0 if row["home_score"] > row["away_score"]
+                else 1 if row["home_score"] == row["away_score"]
+                else 2
+            )
+            history.append((probabilities, actual))
+        return history
+
     def upsert_model_prediction(self, match_id: str, model_version: str, generated_at: str,
                                 expected_home_goals: float, expected_away_goals: float,
                                 probabilities: dict[str, object]) -> None:
@@ -663,6 +1506,38 @@ class SQLiteStore:
                 (match_id, model_version, generated_at, expected_home_goals,
                  expected_away_goals, json.dumps(probabilities, sort_keys=True)),
             )
+
+    def upsert_model_predictions_batch(
+        self,
+        records: Iterable[tuple[str, str, str, float, float, dict[str, object]]],
+    ) -> int:
+        """Insert walk-forward/live predictions in one SQLite transaction."""
+        rows = [
+            (
+                match_id, model_version, generated_at, expected_home_goals,
+                expected_away_goals, json.dumps(probabilities, sort_keys=True),
+            )
+            for (
+                match_id, model_version, generated_at, expected_home_goals,
+                expected_away_goals, probabilities,
+            ) in records
+        ]
+        if not rows:
+            return 0
+        with self.connect() as con:
+            con.executemany(
+                """INSERT INTO model_predictions
+                (match_id, model_version, generated_at, expected_home_goals,
+                 expected_away_goals, probabilities_json)
+                VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT(match_id, model_version) DO UPDATE SET
+                  generated_at=excluded.generated_at,
+                  expected_home_goals=excluded.expected_home_goals,
+                  expected_away_goals=excluded.expected_away_goals,
+                  probabilities_json=excluded.probabilities_json""",
+                rows,
+            )
+        return len(rows)
 
     def upsert_market_probabilities(self, match_id: str, model_version: str,
                                     generated_at: str, selections: Iterable[object]) -> int:
@@ -760,7 +1635,7 @@ class SQLiteStore:
         tables = (
             "matches", "teams", "standings", "evidence", "news_articles",
             "market_snapshots", "market_probabilities", "model_predictions", "daily_selections",
-            "advanced_stats", "team_stat_snapshots", "legacy_archive_records", "selection_settlements", "publication_log", "provider_payloads",
+            "advanced_stats", "team_stat_snapshots", "legacy_archive_records", "selection_settlements", "publication_log", "provider_payloads", "source_observations",
         )
         with self.connect() as con:
             return {

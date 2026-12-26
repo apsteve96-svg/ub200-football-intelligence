@@ -128,3 +128,45 @@ def test_odds_api_matches_common_provider_club_aliases():
     )
     assert len(rows) == 3
     assert {row["match_id"] for row in rows} == {"fd:alias"}
+
+
+def test_odds_api_maps_home_and_away_team_totals():
+    class TeamTotalsResponse:
+        status_code = 200
+
+        def json(self):
+            return [{
+                "id": "team-total-event",
+                "home_team": "Arsenal",
+                "away_team": "Chelsea",
+                "commence_time": "2026-11-27T19:00:00Z",
+                "bookmakers": [{
+                    "key": "book-a",
+                    "markets": [{
+                        "key": "team_totals",
+                        "outcomes": [
+                            {"name": "Over", "description": "Arsenal", "point": 1.5, "price": 2.0},
+                            {"name": "Under", "description": "Arsenal", "point": 1.5, "price": 1.8},
+                            {"name": "Over", "description": "Chelsea", "point": 0.5, "price": 1.9},
+                            {"name": "Under", "description": "Chelsea", "point": 0.5, "price": 1.9},
+                        ],
+                    }],
+                }],
+            }]
+
+    class TeamTotalsSession:
+        def get(self, url, **kwargs):
+            return TeamTotalsResponse()
+
+    fixture = Match(
+        "fd:team-totals", "PL", "h", "a",
+        datetime(2026, 11, 27, 19, tzinfo=timezone.utc),
+        status="timed", home_team_name="Arsenal", away_team_name="Chelsea",
+    )
+    rows = TheOddsAPIClient("not-logged", session=TeamTotalsSession()).get_snapshots(
+        "PL", [fixture], markets="team_totals",
+    )
+    assert {row["market"] for row in rows} == {
+        "home_team_goals", "away_team_goals",
+    }
+    assert {row["selection"] for row in rows} == {"Over 1.5", "Under 1.5", "Over 0.5", "Under 0.5"}
