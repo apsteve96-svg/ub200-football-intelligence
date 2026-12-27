@@ -134,8 +134,8 @@ def open_store(*, read_only: bool = False):
         import sqlite3
 
         class ReadOnlySQLiteStore(SQLiteStore):
-            def __init__(self):
-                self.path = os.getenv("UB200_DB_PATH", "data/ub200_intelligence.db")
+            def __init__(self, path):
+                self.path = str(path)
 
             def connect(self):
                 uri = f"{Path(self.path).resolve().as_uri()}?mode=ro"
