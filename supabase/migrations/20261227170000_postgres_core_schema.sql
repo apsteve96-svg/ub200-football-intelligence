@@ -4,8 +4,6 @@
 
 -- All tables remain in public for compatibility with existing repository SQL.
 
-BEGIN;
-
 CREATE TABLE IF NOT EXISTS matches (
     match_id TEXT PRIMARY KEY,
     competition_id TEXT NOT NULL,
@@ -15,7 +13,7 @@ CREATE TABLE IF NOT EXISTS matches (
     status TEXT NOT NULL,
     home_score INTEGER,
     away_score INTEGER,
-    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    updated_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP::text)
 );
 
 CREATE INDEX IF NOT EXISTS idx_matches_competition_kickoff ON matches(competition_id, kickoff);
@@ -27,7 +25,7 @@ CREATE INDEX IF NOT EXISTS idx_matches_away_kickoff ON matches(away_team_id, kic
 CREATE TABLE IF NOT EXISTS teams (
     team_id TEXT PRIMARY KEY,
     team_name TEXT NOT NULL,
-    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    updated_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP::text)
 );
 
 CREATE TABLE IF NOT EXISTS team_identity_aliases (
@@ -36,7 +34,7 @@ CREATE TABLE IF NOT EXISTS team_identity_aliases (
     canonical_team_id TEXT NOT NULL,
     external_name TEXT NOT NULL,
     normalized_name TEXT NOT NULL,
-    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP::text),
     PRIMARY KEY (provider, external_team_id)
 );
 
@@ -284,6 +282,3 @@ CREATE TABLE IF NOT EXISTS legacy_archive_records (
     imported_at TEXT NOT NULL,
     PRIMARY KEY(dataset, record_id)
 );
-
-COMMIT;
-
