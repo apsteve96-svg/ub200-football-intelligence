@@ -74,6 +74,21 @@ def build_specialist_panel(
 
     history_rows = list(history)
     advanced_rows = list(advanced_matches)
+    # The goals-only history is a valid source for form, defence and H2H.
+    # Enrich it with advanced rows where available, without double-counting
+    # fixtures represented by both stores.
+    advanced_keys = {
+        (row.kickoff.astimezone(timezone.utc), row.home_team_id, row.away_team_id)
+        for row in advanced_rows
+    }
+    for row in history_rows:
+        key = (row.kickoff.astimezone(timezone.utc), row.home_team_id, row.away_team_id)
+        if key not in advanced_keys:
+            advanced_rows.append(AdvancedMatch(
+                kickoff=row.kickoff, home_team_id=row.home_team_id,
+                away_team_id=row.away_team_id, home_goals=row.home_goals,
+                away_goals=row.away_goals, competition_id=row.competition_id,
+            ))
     home_recent = recent_team_profile(
         advanced_rows, team_id=home_team_id, before=kickoff, limit=10,
     )
