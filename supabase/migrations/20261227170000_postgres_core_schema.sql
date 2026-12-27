@@ -287,7 +287,7 @@ CREATE TABLE IF NOT EXISTS legacy_archive_records (
 CREATE OR REPLACE FUNCTION ub200.capture_sync_event()
 RETURNS trigger
 LANGUAGE plpgsql
-AS $
+AS $ub200$
 DECLARE
     row_data jsonb;
     record_id text;
