@@ -10,6 +10,16 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.SportsSoccer
+import androidx.compose.material.icons.filled.Analytics
+import androidx.compose.material.icons.filled.CompareArrows
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -189,27 +199,48 @@ private fun UB200App() {
 
     LaunchedEffect(Unit) { loadCore() }
 
-    MaterialTheme(
-        colorScheme = lightColorScheme(
-            primary = androidx.compose.ui.graphics.Color(0xFF125B45),
-            secondary = androidx.compose.ui.graphics.Color(0xFFDBA83B),
-            background = androidx.compose.ui.graphics.Color(0xFFF5F7F5),
-            surface = androidx.compose.ui.graphics.Color.White
-        )
-    ) {
+    val forest = Color(0xFF073B2E)
+    val forestLight = Color(0xFF145C47)
+    val gold = Color(0xFFE7B34C)
+    val canvas = Color(0xFFF3F6F4)
+    val ink = Color(0xFF17231F)
+    val muted = Color(0xFF64736C)
+    val scheme = lightColorScheme(
+        primary = forestLight, onPrimary = Color.White,
+        primaryContainer = Color(0xFFDCEFE5), onPrimaryContainer = forest,
+        secondary = gold, onSecondary = Color(0xFF30220A),
+        background = canvas, onBackground = ink,
+        surface = Color.White, onSurface = ink,
+        surfaceVariant = Color(0xFFE8EFEB), onSurfaceVariant = muted,
+        error = Color(0xFFB3261E), errorContainer = Color(0xFFFCE8E6),
+        onErrorContainer = Color(0xFF601410)
+    )
+    MaterialTheme(colorScheme = scheme) {
         Scaffold(
+            containerColor = canvas,
             topBar = {
                 TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = forest,
+                        titleContentColor = Color.White,
+                        actionIconContentColor = Color.White
+                    ),
                     title = {
-                        Column {
-                            Text("UB200", style = MaterialTheme.typography.titleLarge)
-                            Text(screen.title, style = MaterialTheme.typography.labelSmall)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+                            Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) {
+                                Surface(Modifier.fillMaxSize(), shape = RoundedCornerShape(13.dp), color = gold) {}
+                                Text("UB", color = forest, fontWeight = FontWeight.Black, style = MaterialTheme.typography.titleMedium)
+                            }
+                            Column {
+                                Text("UB200", fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.titleLarge)
+                                Text(screen.title.uppercase(), color = Color(0xFFB8D5C9), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
+                            }
                         }
                     },
                     actions = {
                         if (loading) CircularProgressIndicator(
-                            modifier = Modifier.size(22.dp).padding(end = 4.dp),
-                            strokeWidth = 2.dp
+                            modifier = Modifier.size(21.dp).padding(end = 4.dp),
+                            strokeWidth = 2.dp, color = gold
                         )
                         TextButton(onClick = {
                             when (screen) {
@@ -218,81 +249,69 @@ private fun UB200App() {
                                 Screen.ANALYSIS -> selected?.let { loadAnalysis(it, Screen.ANALYSIS) } ?: loadCore()
                                 else -> loadCore()
                             }
-                        }) { Text("Actualiser") }
+                        }) { Text("Actualiser", color = Color.White, fontWeight = FontWeight.SemiBold) }
                     }
                 )
             },
             bottomBar = {
-                NavigationBar {
+                NavigationBar(containerColor = forest, contentColor = Color.White, tonalElevation = 0.dp) {
                     Screen.entries.forEach { item ->
+                        val icon = when (item) {
+                            Screen.HOME -> Icons.Filled.Home
+                            Screen.MATCHES -> Icons.Filled.SportsSoccer
+                            Screen.ANALYSIS -> Icons.Filled.Analytics
+                            Screen.MARKETS -> Icons.Filled.CompareArrows
+                            Screen.HISTORY -> Icons.Filled.History
+                            Screen.SETTINGS -> Icons.Filled.Settings
+                        }
                         NavigationBarItem(
                             selected = screen == item,
                             onClick = {
                                 screen = item
                                 error = ""
-                                if (item == Screen.HOME || item == Screen.MATCHES) {
-                                    if (summary == null) loadCore()
-                                }
+                                if (item == Screen.HOME || item == Screen.MATCHES) if (summary == null) loadCore()
                                 if (item == Screen.HISTORY && history == null) loadHistory()
                             },
-                            icon = { Text(
-                                when (item) {
-                                    Screen.HOME -> "⌂"; Screen.MATCHES -> "⚽"
-                                    Screen.ANALYSIS -> "▤"; Screen.MARKETS -> "⇄"
-                                    Screen.HISTORY -> "▥"; Screen.SETTINGS -> "⚙"
-                                }
-                            ) },
-                            label = { Text(item.title, maxLines = 1) },
-                            alwaysShowLabel = false
+                            icon = { Icon(icon, contentDescription = item.title) },
+                            label = { Text(item.title, maxLines = 1, style = MaterialTheme.typography.labelSmall) },
+                            alwaysShowLabel = true,
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = forest, selectedTextColor = gold, indicatorColor = gold,
+                                unselectedIconColor = Color(0xFFC7D8D0), unselectedTextColor = Color(0xFFC7D8D0)
+                            )
                         )
                     }
                 }
             }
         ) { padding ->
             Column(
-                Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 if (error.isNotBlank()) {
-                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
+                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer), shape = RoundedCornerShape(14.dp)) {
                         Text(error, Modifier.padding(12.dp), color = MaterialTheme.colorScheme.onErrorContainer)
                     }
                 }
                 when (screen) {
-                    Screen.HOME -> DashboardScreen(
-                        summary, fixtures, connectionStatus, refreshedAt,
+                    Screen.HOME -> DashboardScreen(summary, fixtures, connectionStatus, refreshedAt,
                         onOpenMatch = { loadAnalysis(it, Screen.ANALYSIS) },
-                        onOpenMatches = { screen = Screen.MATCHES; if (summary == null) loadCore() }
-                    )
-                    Screen.MATCHES -> MatchesScreen(
-                        fixtures, competitions, search, { search = it },
-                        competitionFilter, { competitionFilter = it },
-                        onOpen = { loadAnalysis(it, Screen.ANALYSIS) }
-                    )
-                    Screen.ANALYSIS -> AnalysisScreen(
-                        selected, analysis, loading,
+                        onOpenMatches = { screen = Screen.MATCHES; if (summary == null) loadCore() })
+                    Screen.MATCHES -> MatchesScreen(fixtures, competitions, search, { search = it },
+                        competitionFilter, { competitionFilter = it }, onOpen = { loadAnalysis(it, Screen.ANALYSIS) })
+                    Screen.ANALYSIS -> AnalysisScreen(selected, analysis, loading,
                         onOpenMarkets = { selected?.let { loadAnalysis(it, Screen.MARKETS) } },
-                        onBackToMatches = { screen = Screen.MATCHES }
-                    )
-                    Screen.MARKETS -> MarketsScreen(
-                        selected, decision, loading,
-                        onChooseMatch = { screen = Screen.MATCHES }
-                    )
+                        onBackToMatches = { screen = Screen.MATCHES })
+                    Screen.MARKETS -> MarketsScreen(selected, decision, loading, onChooseMatch = { screen = Screen.MATCHES })
                     Screen.HISTORY -> HistoryScreen(history, loading)
                     Screen.SETTINGS -> SettingsScreen(
-                        apiBase, { apiBase = it },
-                        apiToken, { apiToken = it },
-                        connectionStatus, refreshedAt, syncStatus,
-                        notificationsEnabled,
+                        apiBase, { apiBase = it }, apiToken, { apiToken = it },
+                        connectionStatus, refreshedAt, syncStatus, notificationsEnabled,
                         onNotificationsChange = {
                             notificationsEnabled = it
                             prefs.edit().putBoolean("notifications_enabled", it).apply()
-                            if (it) {
-                                FixtureNotifications.enable(context)
-                                FixtureNotifications.requestPermission(context)
-                            } else {
-                                FixtureNotifications.disable(context)
-                            }
+                            if (it) { FixtureNotifications.enable(context); FixtureNotifications.requestPermission(context) }
+                            else FixtureNotifications.disable(context)
                         },
                         onTest = { ApiSecretStore.save(context, apiToken); loadCore() },
                         onSync = {
@@ -303,9 +322,8 @@ private fun UB200App() {
                                     syncStatus = AndroidSync.run(apiBase, apiToken, prefs)
                                     fixtures = AndroidSync.cachedFixtures(prefs)
                                     markRefresh()
-                                } catch (e: Exception) {
-                                    error = e.message ?: "Synchronisation impossible"
-                                } finally { loading = false }
+                                } catch (e: Exception) { error = e.message ?: "Synchronisation impossible" }
+                                finally { loading = false }
                             }
                         }
                     )
