@@ -23,10 +23,13 @@ def weighted_backtest_summary_from_dicts(reports: list[dict[str, object]]) -> di
 
 def main() -> int:
     database = Path(os.getenv("UB200_DB_PATH", "data/ub200_intelligence.db"))
-    if not database.exists():
-        print(f"BASE ABSENTE — {database}")
-        return 2
-    store = SQLiteStore(database)
+    if os.getenv("UB200_DATABASE_URL", "").strip():
+        store = open_store()
+    else:
+        if not database.exists():
+            print(f"BASE ABSENTE — {database}")
+            return 2
+        store = SQLiteStore(database)
     reports = []
     factor_holdout_reports = []
     as_of = datetime.now(timezone.utc)
