@@ -1,0 +1,61 @@
+name: UB200 Open-Matchday non-commercial data import
+
+on:
+  workflow_dispatch:
+    inputs:
+      season_code:
+        description: "Season suffix used by the publisher, e.g. 2627"
+        required: true
+        default: "2627"
+      all_leagues:
+        description: "Discover and attempt every league in the upstream index"
+        type: boolean
+        required: true
+        default: false
+      acknowledge_non_commercial:
+        description: "Confirm this dataset is used only for non-commercial purposes"
+        type: boolean
+        required: true
+        default: false
+  schedule:
+    - cron: "31 4 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ub200-openmatchday-import
+  cancel-in-progress: false
+
+jobs:
+  import-snapshots:
+    if: ${{ github.event_name == 'schedule' || inputs.acknowledge_non_commercial == true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      UB200_DATABASE_URL: ${{ secrets.UB200_DATABASE_URL }}
+      UB200_ENV: production
+      UB200_DISABLE_PUBLICATION: 'true'
+      UB200_OPENMATCHDAY_SEASON: ${{ inputs.season_code || '2627' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install UB200
+        run: python -m pip install -e ".[postgres]"
+      - name: Require production database
+        run: test -n "$UB200_DATABASE_URL"
+      - name: Apply PostgreSQL migrations
+        run: python scripts/apply_postgres_migrations.py
+      - name: Import source-namespaced snapshots
+        run: |
+          if [ "${{ inputs.all_leagues }}" = "true" ]; then
+            python scripts/ingest_openmatchday.py --all-leagues
+          else
+            python scripts/ingest_openmatchday.py
+          fi
+      - name: Verify database health
+        if: always()
+        run: python scripts/postgres_health.py
