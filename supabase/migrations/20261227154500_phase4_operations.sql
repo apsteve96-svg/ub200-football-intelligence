@@ -68,6 +68,18 @@ CREATE TABLE IF NOT EXISTS ub200.sync_events (
 CREATE INDEX IF NOT EXISTS sync_events_cursor_idx ON ub200.sync_events(occurred_at, id);
 CREATE INDEX IF NOT EXISTS sync_events_entity_idx ON ub200.sync_events(entity_type, entity_id);
 
+
+CREATE TABLE IF NOT EXISTS ub200.sync_devices (
+    device_id text PRIMARY KEY,
+    last_ack_event_id bigint NOT NULL DEFAULT 0 CHECK (last_ack_event_id >= 0),
+    last_seen_at timestamptz NOT NULL DEFAULT now(),
+    app_version text,
+    platform text NOT NULL DEFAULT 'android',
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS sync_devices_seen_idx ON ub200.sync_devices(last_seen_at DESC);
+
 CREATE TABLE IF NOT EXISTS ub200.backup_runs (
     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     backup_key text NOT NULL UNIQUE,
@@ -87,6 +99,7 @@ ALTER TABLE ub200.job_runs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE ub200.dead_letter_jobs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE ub200.sync_events ENABLE ROW LEVEL SECURITY;
 ALTER TABLE ub200.backup_runs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE ub200.sync_devices ENABLE ROW LEVEL SECURITY;
 
 REVOKE ALL ON ALL TABLES IN SCHEMA ub200 FROM PUBLIC, anon, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA ub200 TO service_role;
