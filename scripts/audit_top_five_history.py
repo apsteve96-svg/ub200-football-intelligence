@@ -7,6 +7,7 @@ from pathlib import Path
 
 from ub200_intelligence.history_coverage import audit
 from ub200_intelligence.storage import SQLiteStore
+from ub200_intelligence.postgres_store import open_store
 
 
 def main() -> int:
@@ -18,7 +19,8 @@ def main() -> int:
     args = parser.parse_args()
     if args.min_seasons < 1 or args.min_matches < 1:
         parser.error("coverage thresholds must be positive")
-    report = audit(SQLiteStore(args.db), args.min_seasons, args.min_matches)
+    store = open_store() if os.getenv('UB200_DATABASE_URL', '').strip() else SQLiteStore(args.db)
+    report = audit(store, args.min_seasons, args.min_matches)
     print("TOP-FIVE HISTORICAL COVERAGE — " + json.dumps(report, ensure_ascii=False, sort_keys=True))
     return 1 if args.strict and not report["all_meet_minimum"] else 0
 
