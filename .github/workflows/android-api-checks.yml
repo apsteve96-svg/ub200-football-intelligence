@@ -29,7 +29,38 @@ jobs:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: "8.9" }
-      - run: cd android && gradle --no-daemon assembleDebug
+      - name: Build the previous released APK for upgrade testing
+        run: |
+          git fetch --no-tags origin main:refs/remotes/origin/main
+          git worktree add /tmp/ub200-baseline refs/remotes/origin/main
+          cd /tmp/ub200-baseline/android
+          gradle --no-daemon assembleDebug
+      - name: Build current Android release candidate
+        run: cd android && gradle --no-daemon assembleDebug
+      - name: Install, upgrade and test under a constrained network
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          script: |
+            adb install /tmp/ub200-baseline/android/app/build/outputs/apk/debug/app-debug.apk
+            adb shell am start -n com.ub200.app/.MainActivity
+            sleep 5
+            adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+            adb shell dumpsys package com.ub200.app | grep -q 'versionCode=3'
+            adb logcat -c
+            adb emu network delay gprs
+            adb emu network speed gsm
+            adb shell am force-stop com.ub200.app
+            adb shell am start -n com.ub200.app/.MainActivity
+            sleep 30
+            if adb logcat -d -t 500 | grep -E 'FATAL EXCEPTION|Process: com.ub200.app'; then
+              echo "Android crashed during constrained-network smoke test"
+              exit 1
+            fi
+            adb shell dumpsys activity activities | grep -q 'com.ub200.app'
       - uses: actions/upload-artifact@v4
         with:
           name: ub200-android-debug
