@@ -11,6 +11,7 @@ from .analyst_consensus import AnalystForecast, fit_analyst_consensus
 from .specialist_analysts import build_specialist_panel
 from .storage import SQLiteStore
 from .postgres_store import open_store
+from .operations import tracked_job
 
 TOP_FIVE = ("PL", "PD", "SA", "BL1", "FL1")
 MODEL_VERSION = "specialist-panel-v1"
@@ -213,6 +214,7 @@ def run_specialist_cycle(
     }
 
 
+@tracked_job("specialist_cycle", max_attempts=2)
 def main() -> int:
     store = open_store()
     report = run_specialist_cycle(
