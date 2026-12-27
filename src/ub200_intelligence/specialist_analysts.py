@@ -8,7 +8,7 @@ out-of-sample results by analyst_consensus.fit_analyst_consensus.
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Iterable
 
 from .advanced_features import AdvancedMatch, head_to_head_profile, recent_team_profile
