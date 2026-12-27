@@ -50,6 +50,7 @@ class AnalystReliability:
     log_loss: float
     weight: float
     confidence: float
+    score_0_100: float
 
 
 @dataclass(frozen=True, slots=True)
@@ -245,6 +246,7 @@ def fit_analyst_consensus(
             analyst=name, observations=len(rows), coverage=round(coverage[name], 3),
             brier=round(mean_brier, 5), log_loss=round(mean_log, 5),
             weight=round(weights.get(name, 0.0), 5), confidence=round(confidence, 3),
+            score_0_100=round(max(0.0, 100.0 * (1.0 - mean_brier / 2.0)), 2),
         )
 
     mean_disagreement = sum(disagreements) / len(disagreements)
