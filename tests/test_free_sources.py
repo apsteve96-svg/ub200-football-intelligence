@@ -2,6 +2,7 @@ from ub200_intelligence.providers.free_sources import (
     FootballDataIOClient, SportmonksClient, TheOddsAPIClient,
 )
 from ub200_intelligence.ai_writer import MatchTextGenerator
+from ub200_intelligence.ai_provider_router import AIProviderError
 
 
 class Response:
@@ -45,17 +46,19 @@ def test_odds_api_decimal_odds_and_quota():
     assert result.quota_remaining == "42"
 
 
-def test_gemini_first_and_openai_only_after_failure(monkeypatch):
-    class A(MatchTextGenerator):
-        def _gemini(self, prompt): raise RuntimeError("not expected")
-        def _openai(self, prompt): return "fallback"
+def test_unknown_or_paid_openai_key_is_not_an_automatic_fallback(monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("FREEAI_API", raising=False)
+    monkeypatch.delenv("OPEN_ROUTER_API", raising=False)
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    monkeypatch.delenv("NVIDIA_API", raising=False)
+    monkeypatch.delenv("NVIDIA_API_KEY", raising=False)
+    monkeypatch.delenv("GROK_API", raising=False)
+    monkeypatch.delenv("XAI_API_KEY", raising=False)
     monkeypatch.setenv("OPENAI_API_KEY", "configured")
-    # Exercise fallback without making a network request.
-    a = A()
-    a._gemini = lambda prompt: (_ for _ in ()).throw(__import__(
-        "ub200_intelligence.ai_writer", fromlist=["AIProviderError"]
-    ).AIProviderError("quota"))
-    assert a.generate("analyse") == ("fallback", "openai_fallback")
+    import pytest
+    with pytest.raises(AIProviderError, match="No eligible AI provider"):
+        MatchTextGenerator().generate("analyse")
 
 
 def test_free_provider_clients_reject_empty_keys():
@@ -63,7 +66,6 @@ def test_free_provider_clients_reject_empty_keys():
     from ub200_intelligence.providers.free_sources import ExternalProviderError
     with pytest.raises(ExternalProviderError):
         FootballDataIOClient("")
-
 
 
 def test_sportmonks_league_search_and_sidelined_fixture_include():
@@ -76,7 +78,6 @@ def test_sportmonks_league_search_and_sidelined_fixture_include():
     client.fixture(123, include="participants;sidelined.player;sidelined.type;statistics.type")
     assert s.calls[1][0].endswith("/fixtures/123")
     assert s.calls[1][1]["params"]["include"] == "participants;sidelined.player;sidelined.type;statistics.type"
-
 
 
 def test_sportmonks_fixture_window_filters_supported_leagues_and_includes_absences():

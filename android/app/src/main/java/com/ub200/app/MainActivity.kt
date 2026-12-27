@@ -1,6 +1,11 @@
 package com.ub200.app
 
 import android.os.Bundle
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
@@ -693,7 +698,7 @@ private fun SettingsScreen(
                     Text("API : $connectionStatus")
                     Text("Dernière actualisation : ${refreshedAt.ifBlank { "aucune" }}")
                     Text("Synchronisation : $syncStatus")
-                    Text("Application : UB200 Android · 1.1.0")
+                    Text("Application : UB200 Android · ${BuildConfig.VERSION_NAME}")
                 }
             }
         }
@@ -708,6 +713,49 @@ private fun SettingsScreen(
                     Text(
                         "Rappels planifiés toutes les 15 minutes pour les matchs dans l'heure à venir. Android peut demander l'autorisation de notification.",
                         style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+        }
+        item {
+            val context = androidx.compose.ui.platform.LocalContext.current
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Communauté UB200", style = MaterialTheme.typography.titleMedium)
+                    Text("Rejoignez le canal officiel pour suivre les actualités et analyses.")
+                    Button(
+                        onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/UB200Nation"))) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Rejoindre le canal Telegram") }
+                }
+            }
+        }
+        item {
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val clipboard = context.getSystemService(ClipboardManager::class.java)
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Offre partenaire 1xBet", style = MaterialTheme.typography.titleMedium)
+                    Text("Code promo : UB200", style = MaterialTheme.typography.titleLarge)
+                    OutlinedButton(
+                        onClick = {
+                            clipboard.setPrimaryClip(ClipData.newPlainText("Code promo UB200", "UB200"))
+                            Toast.makeText(context, "Code UB200 copié", Toast.LENGTH_SHORT).show()
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Copier le code promo") }
+                    Button(
+                        onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://reffpa.com/L?tag=d_436289m_97c_&site=436289&ad=97"))) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Ouvrir le lien d'inscription 1xBet") }
+                    Text(
+                        "Bonus de bienvenue annoncé : 200 %, sous réserve des conditions, de l'éligibilité et des règles de 1xBet. Vérifiez aussi que le service et l'offre sont autorisés dans votre pays.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text(
+                        "18+ uniquement. Les paris comportent un risque de perte financière. Jouez de manière responsable ; aucun pronostic UB200 ne garantit un gain.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
                     )
                 }
             }

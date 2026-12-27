@@ -30,8 +30,11 @@ from ub200_intelligence.providers.football_data import (
 )
 from ub200_intelligence.domain import Match
 from ub200_intelligence.providers.odds_api import TheOddsAPIClient
-from ub200_intelligence.providers.free_sources import ExternalProviderError, SportmonksClient
+from ub200_intelligence.providers.free_sources import (
+    ExternalProviderError, FootballDataIOClient, SportmonksClient,
+)
 from ub200_intelligence.providers.sportmonks_sync import sync_sportmonks
+from ub200_intelligence.providers.context_data import sync_api_football_context
 from ub200_intelligence.providers.rss_news import RSSNewsCollector
 from ub200_intelligence.providers.public_collection import (
     DEFAULT_ARCHIVE_SEASONS, collect_open_datasets,
@@ -50,6 +53,19 @@ COMPETITIONS = tuple(
     for item in os.getenv("UB200_COMPETITIONS", ",".join(FREE_TIER_COMPETITIONS)).split(",")
     if item.strip()
 )
+
+
+
+def can_analyze_available_fixtures(succeeded_competitions: int) -> bool:
+    """Allow analysis from successful live or cache-backed fixture collections."""
+    return succeeded_competitions > 0
+
+
+def is_fixture_collection_complete(
+    failed_competitions: list[str], succeeded_competitions: int, total_competitions: int,
+) -> bool:
+    """Assess fixture completeness independently of optional catalogue discovery."""
+    return not failed_competitions and succeeded_competitions == total_competitions
 
 
 def publication_is_disabled() -> bool:
@@ -159,10 +175,16 @@ def main() -> int:
     date_from = today - timedelta(days=history_days)
     date_to = today + timedelta(days=future_days)
     store = open_store()
+    client = None
     if provider_circuit_open(store, "football-data.org"):
-        print("PROVIDER CIRCUIT OPEN — football-data.org temporairement suspendu.")
-        return 0
-    client = FootballDataClient(min_interval_seconds=9.0)
+        print("PROVIDER CIRCUIT OPEN — football-data.org suspendu ; autres sources conservées.")
+    elif os.getenv("FOOTBALL_DATA_API_KEY", "").strip():
+        try:
+            client = FootballDataClient(min_interval_seconds=9.0)
+        except ProviderError as exc:
+            print(f"FOOTBALL-DATA.ORG — client indisponible : {exc}")
+    else:
+        print("FOOTBALL-DATA.ORG — clé absente ; utilisation du cache et des sources complémentaires.")
     succeeded = 0
     collected_competitions: list[str] = []
     failed: list[str] = []
@@ -170,6 +192,8 @@ def main() -> int:
     catalogue_ok = True
     cached_catalogue = store.get_provider_payload("football-data.org", "account-competitions", max_age_hours=20.0)
     try:
+        if client is None:
+            raise ProviderError("client indisponible ou circuit ouvert")
         if cached_catalogue and isinstance(cached_catalogue.get("data"), list):
             catalogue = cached_catalogue["data"]
             catalogue_source = "cache"
@@ -210,9 +234,12 @@ def main() -> int:
             print(f"COMPÉTITIONS HORS FORFAIT GRATUIT IGNORÉES — {', '.join(extra_codes)}")
     except ProviderError as exc:
         catalogue_ok = False
-        failed.append("CATALOGUE_FOOTBALL_DATA")
+        # Catalogue discovery is optional; do not mark fixture ingestion failed.
         print(f"ÉCHEC — découverte des compétitions football-data.org : {exc}")
-        print("SÉCURITÉ — pas de pronostics tant que la liste des compétitions du compte n'est pas vérifiée.")
+        print(
+            "MODE MULTI-SOURCES — catalogue indisponible ; conservation des compétitions "
+            f"configurées ({', '.join(COMPETITIONS)}) et poursuite des autres collecteurs."
+        )
 
     print(f"UB200 production ingestion — {datetime.now(timezone.utc).isoformat()}")
     print(f"Base : {database_label()}")
@@ -242,6 +269,8 @@ def main() -> int:
                 ]
                 source = "cache"
             else:
+                if client is None:
+                    raise ProviderError("source primaire indisponible et aucun cache récent pour cette compétition")
                 matches = client.get_matches(
                     competition, date_from=date_from, date_to=date_to
                 )
@@ -293,6 +322,8 @@ def main() -> int:
             source = "cache"
         else:
             try:
+                if client is None:
+                    raise ProviderError("source primaire indisponible et aucun classement récent en cache")
                 standing_rows = client.get_standings(competition)
                 store.upsert_provider_payload(
                     "football-data.org", standings_key,
@@ -380,6 +411,35 @@ def main() -> int:
     evidence_count = store.upsert_evidence(evidence)
     print(f"RSS — {len(articles)} articles collectés, {news_saved} archivés, {evidence_count} éléments associés à des équipes")
 
+    # football-data.io is an independent optional corroboration feed. Its payload is
+    # archived with provenance; it never replaces canonical IDs or blocks other sources.
+    if os.getenv("FOOTBALLDATA_IO_API", "").strip():
+        try:
+            football_data_io = FootballDataIOClient()
+            supplemental = football_data_io.fixtures_upcoming(
+                date_from=today.isoformat(), date_to=date_to.isoformat(), limit=100,
+            )
+            store.upsert_provider_payload(
+                "footballdata.io",
+                f"fixtures-upcoming:{today.isoformat()}:{date_to.isoformat()}",
+                {"data": supplemental.data, "endpoint": supplemental.endpoint,
+                 "quota_remaining": supplemental.quota_remaining},
+                supplemental.retrieved_at,
+            )
+            payload = supplemental.data
+            rows = payload.get("data", payload.get("fixtures", [])) if isinstance(payload, dict) else payload
+            count = len(rows) if isinstance(rows, list) else 0
+            print(
+                f"FOOTBALLDATA.IO — {count} rencontres complémentaires archivées "
+                f"(corroboration uniquement; quota restant={supplemental.quota_remaining or 'non communiqué'})."
+            )
+        except ExternalProviderError as exc:
+            print(f"FOOTBALLDATA.IO — source complémentaire indisponible : {exc}")
+        except Exception as exc:
+            print(f"FOOTBALLDATA.IO — erreur isolée : {type(exc).__name__}")
+    else:
+        print("FOOTBALLDATA.IO — clé absente; autres sources inchangées.")
+
     # Existing paid/free-tier providers remain optional complementary enrichers.
     # No API key is required for the OpenFootball/RSS collectors above.
     if os.getenv("API_FOOTBALL_KEY", "").strip():
@@ -403,6 +463,25 @@ def main() -> int:
             for key in ("fixtures_error", "odds_error", "injury_error"):
                 if api_football.get(key):
                     print(f"API-FOOTBALL — {key}: {api_football[key]}")
+            if os.getenv("UB200_ENABLE_CONTEXT_DATA", "true").strip().lower() in {"1", "true", "yes", "on"}:
+                try:
+                    context = sync_api_football_context(
+                        store, APIFootballClient(), now=datetime.now(timezone.utc)
+                    )
+                    print(
+                        f"CONTEXTE PRÉ-MATCH — fixtures rapprochées={context['fixtures']} ; "
+                        f"preuves indisponibilités/compositions={context['evidence_saved']} ; "
+                        f"compositions confirmées={context['lineup_records']} ; "
+                        f"statistiques joueurs={context['player_records']} ; "
+                        f"snapshots calendrier/H2H={context['schedule_snapshots']} ; "
+                        f"lineups activées={context['lineups_enabled']} ; "
+                        f"stats joueurs activées={context['player_stats_enabled']}"
+                    )
+                except Exception as exc:
+                    print(
+                        "CONTEXTE PRÉ-MATCH — enrichissement isolé indisponible : "
+                        f"{type(exc).__name__}: {str(exc)[:180]}"
+                    )
         except Exception as exc:
             # A secondary provider must never stop the canonical fixture cycle.
             print(f"API-FOOTBALL — enrichissement complémentaire indisponible : {type(exc).__name__}: {str(exc)[:200]}")
@@ -430,9 +509,13 @@ def main() -> int:
     if corrected_dates:
         print(f"HISTORIQUE — {corrected_dates} dates de sélections réalignées sur les coups d'envoi locaux")
 
-    collection_complete = catalogue_ok and not failed and succeeded == len(COMPETITIONS)
+    collection_complete = is_fixture_collection_complete(
+        failed, succeeded, len(COMPETITIONS)
+    )
     match_labels: dict[str, str] = {}
-    analysis_available = catalogue_ok and succeeded > 0
+    # The catalogue is a discovery convenience, not a single point of failure.
+    # Configured competition codes and cached fixtures remain usable when its API is down.
+    analysis_available = can_analyze_available_fixtures(succeeded)
     if analysis_available:
         if collection_complete:
             settlement = settle_pending(store)
@@ -833,12 +916,18 @@ def main() -> int:
         error_message=", ".join(failed)[:2000] if failed else None,
     )
     if not succeeded:
-        if rate_limited and store.count_matches() > 0:            print(
-                "MODE DÉGRADÉ — collecte bloquée par la limite fournisseur ; "
-                "base conservée, mais analyses, règlement et nouvelles sélections suspendus."
+        if store.count_matches() > 0:
+            print(
+                "MODE DÉGRADÉ — aucun nouveau flux canonique disponible ; "
+                "base historique conservée, sources complémentaires exécutées, "
+                "nouveaux pronostics suspendus faute de rencontres fraîches vérifiées."
             )
         else:
-            print("ÉCHEC — aucun championnat n'a pu être collecté et aucune base exploitable n'est disponible.", file=sys.stderr)
+            print(
+                "ÉCHEC — aucun fournisseur n'a livré de rencontre et la base est vide ; "
+                "aucun pronostic ne sera produit.",
+                file=sys.stderr,
+            )
             return 1
     if failed:
         print("AVERTISSEMENT — compétitions non accessibles : " + ", ".join(failed))

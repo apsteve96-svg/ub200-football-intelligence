@@ -88,3 +88,19 @@ def test_database_label_uses_local_path_when_postgres_is_not_configured(monkeypa
     monkeypatch.delenv("UB200_DATABASE_URL", raising=False)
     monkeypatch.setenv("UB200_DB_PATH", "/tmp/ub200.db")
     assert database_label() == "/tmp/ub200.db"
+
+
+def test_catalogue_failure_does_not_disable_available_match_data():
+    from production_cycle import can_analyze_available_fixtures
+
+    # A failed catalogue lookup does not veto valid fixtures from another source/cache.
+    assert can_analyze_available_fixtures(1) is True
+    assert can_analyze_available_fixtures(0) is False
+
+
+def test_catalogue_failure_does_not_mark_successful_fixture_collection_incomplete():
+    from production_cycle import is_fixture_collection_complete
+
+    assert is_fixture_collection_complete([], 2, 2) is True
+    assert is_fixture_collection_complete(["BL1"], 1, 2) is False
+    assert is_fixture_collection_complete([], 1, 2) is False

@@ -10,6 +10,9 @@ on:
       - 'scripts/import_historical_archive.py'
       - 'data/import/pronos_historical_matches.csv'
       - 'src/ub200_intelligence/providers/**'
+      - 'src/ub200_intelligence/ai_provider_router.py'
+      - 'src/ub200_intelligence/ai_writer.py'
+      - 'src/ub200_intelligence/advanced_features.py'
       - 'src/ub200_intelligence/storage.py'
       - 'src/ub200_intelligence/postgres_store.py'
       - 'supabase/migrations/**'
@@ -51,6 +54,24 @@ jobs:
     timeout-minutes: 30
     env:
       FOOTBALL_DATA_API_KEY: ${{ secrets.FOOTBALL_DATA_API_KEY }}
+      FOOTBALLDATA_IO_API: ${{ secrets.FOOTBALLDATA_IO_API }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      NVIDIA_API: ${{ secrets.NVIDIA_API }}
+      NVIDIA_API_KEY: ${{ secrets.NVIDIA_API || secrets.NVIDIA_API_KEY }}
+      GROK_API: ${{ secrets.GROK_API }}
+      XAI_API_KEY: ${{ secrets.GROK_API || secrets.XAI_API_KEY }}
+      OPEN_ROUTER_API: ${{ secrets.OPEN_ROUTER_API }}
+      OPENROUTER_API_KEY: ${{ secrets.OPEN_ROUTER_API || secrets.OPENROUTER_API_KEY }}
+      FREEAI_API: ${{ secrets.FREEAI_API }}
+      FREEAI_MODEL: ${{ vars.FREEAI_MODEL || 'auto' }}
+      UB200_ENABLE_FREEAI: ${{ vars.UB200_ENABLE_FREEAI || 'true' }}
+      GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-2.5-flash-lite' }}
+      OPENROUTER_MODEL: ${{ vars.OPENROUTER_MODEL || 'meta-llama/llama-3.3-70b-instruct:free' }}
+      NVIDIA_MODEL: ${{ vars.NVIDIA_MODEL || 'meta/llama-3.3-70b-instruct' }}
+      XAI_MODEL: ${{ vars.XAI_MODEL || 'grok-3-mini' }}
+      UB200_ENABLE_OPENROUTER_AI: ${{ vars.UB200_ENABLE_OPENROUTER_AI || 'true' }}
+      UB200_ENABLE_NVIDIA_AI: ${{ vars.UB200_ENABLE_NVIDIA_AI || 'true' }}
+      UB200_ENABLE_XAI_AI: ${{ vars.UB200_ENABLE_XAI_AI || 'true' }}
       SPORTMONKS_API_KEY: ${{ secrets.SPORTMONKS_API_KEY }}
       API_FOOTBALL_KEY: ${{ secrets.API_FOOTBALL_KEY }}
       THE_ODDS_API_KEY: ${{ secrets.THE_ODDS_API_KEY }}
@@ -59,11 +80,29 @@ jobs:
       UB200_DATABASE_URL: ${{ secrets.UB200_DATABASE_URL }}
       UB200_ENV: production
       UB200_HISTORY_DAYS: "365"
-      UB200_FUTURE_DAYS: "14"
+      UB200_FUTURE_DAYS: "30"
       UB200_COMPETITIONS: "PL,ELC,BL1,SA,PD,FL1,DED,PPL,BSA,CL,WC,EC"
       UB200_ENABLE_ODDS_COLLECTION: ${{ vars.UB200_ENABLE_ODDS_COLLECTION || 'true' }}
       UB200_ODDS_MARKETS: ${{ vars.UB200_ODDS_MARKETS || 'h2h,totals' }}
-      UB200_DISABLE_PUBLICATION: ${{ (github.event_name == 'push' && 'true') || (inputs.dry_run && 'true') || 'false' }}
+      UB200_ENABLE_PUBLIC_DATASETS: ${{ vars.UB200_ENABLE_PUBLIC_DATASETS || 'true' }}
+      UB200_PUBLIC_SEASONS: ${{ vars.UB200_PUBLIC_SEASONS || '2015-16,2016-17,2017-18,2018-19,2019-20,2020-21,2021-22,2022-23,2023-24,2024-25,2025-26,2026-27' }}
+      UB200_ENABLE_OPENLIGADB: ${{ vars.UB200_ENABLE_OPENLIGADB || 'true' }}
+      UB200_OPENLIGADB_LEAGUES: ${{ vars.UB200_OPENLIGADB_LEAGUES || 'bl1,bl2,bl3' }}
+      UB200_EXTENDED_PROVIDER_DIAGNOSTICS: ${{ vars.UB200_EXTENDED_PROVIDER_DIAGNOSTICS || 'false' }}
+      UB200_ENABLE_LINEUPS: ${{ vars.UB200_ENABLE_LINEUPS || 'false' }}
+      UB200_ENABLE_PLAYER_STATS: ${{ vars.UB200_ENABLE_PLAYER_STATS || 'false' }}
+      UB200_ENABLE_TEAM_STATS: ${{ vars.UB200_ENABLE_TEAM_STATS || 'false' }}
+      UB200_CONTEXT_LINEUP_FIXTURE_LIMIT: ${{ vars.UB200_CONTEXT_LINEUP_FIXTURE_LIMIT || '5' }}
+      UB200_CONTEXT_PLAYER_TEAM_LIMIT: ${{ vars.UB200_CONTEXT_PLAYER_TEAM_LIMIT || '10' }}
+      UB200_ENABLE_CONTEXT_DATA: ${{ vars.UB200_ENABLE_CONTEXT_DATA || 'true' }}
+      UB200_API_FOOTBALL_FIXTURES_CACHE_HOURS: ${{ vars.UB200_API_FOOTBALL_FIXTURES_CACHE_HOURS || '23.5' }}
+      UB200_API_FOOTBALL_ODDS_CACHE_HOURS: ${{ vars.UB200_API_FOOTBALL_ODDS_CACHE_HOURS || '1.75' }}
+      UB200_API_FOOTBALL_INJURIES_CACHE_HOURS: ${{ vars.UB200_API_FOOTBALL_INJURIES_CACHE_HOURS || '1.75' }}
+      UB200_SPECIALIST_LOOKAHEAD_HOURS: ${{ vars.UB200_SPECIALIST_LOOKAHEAD_HOURS || '72' }}
+      UB200_SPECIALIST_MIN_FIXTURES: ${{ vars.UB200_SPECIALIST_MIN_FIXTURES || '200' }}
+      UB200_SPECIALIST_MIN_VALIDATION_FIXTURES: ${{ vars.UB200_SPECIALIST_MIN_VALIDATION_FIXTURES || '200' }}
+      UB200_MODEL_VERSION: ${{ vars.UB200_MODEL_VERSION || 'dixon-coles-multimarket-v2-goals-only' }}
+      UB200_DISABLE_PUBLICATION: 'true'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -72,6 +111,24 @@ jobs:
           cache: pip
       - name: Install UB200
         run: python -m pip install -e ".[postgres,api]"
+      - name: Audit provider configuration without exposing values
+        shell: bash
+        run: |
+          set +x
+          for name in FOOTBALL_DATA_API_KEY FOOTBALLDATA_IO_API SPORTMONKS_API_KEY API_FOOTBALL_KEY THE_ODDS_API_KEY GEMINI_API_KEY NVIDIA_API GROK_API OPEN_ROUTER_API FREEAI_API UB200_DATABASE_URL TELEGRAM_BOT_TOKEN TELEGRAM_BOT_TOKEN_LEGACY; do
+            if [[ -n "${!name:-}" ]]; then
+              printf 'CONFIGURED — %s\n' "$name"
+            else
+              printf 'MISSING — %s\n' "$name"
+            fi
+          done
+          for name in GEMINI_MODEL OPENROUTER_MODEL NVIDIA_MODEL XAI_MODEL UB200_ENABLE_OPENROUTER_AI UB200_ENABLE_NVIDIA_AI UB200_ENABLE_XAI_AI UB200_ENABLE_PUBLIC_DATASETS UB200_ENABLE_OPENLIGADB UB200_ENABLE_ODDS_COLLECTION UB200_ENABLE_LINEUPS UB200_ENABLE_CONTEXT_DATA UB200_ENABLE_PLAYER_STATS UB200_ENABLE_TEAM_STATS UB200_EXTENDED_PROVIDER_DIAGNOSTICS UB200_PUBLIC_SEASONS UB200_ODDS_MARKETS UB200_OPENLIGADB_LEAGUES UB200_CONTEXT_LINEUP_FIXTURE_LIMIT UB200_CONTEXT_PLAYER_TEAM_LIMIT UB200_API_FOOTBALL_FIXTURES_CACHE_HOURS UB200_API_FOOTBALL_ODDS_CACHE_HOURS UB200_API_FOOTBALL_INJURIES_CACHE_HOURS UB200_SPECIALIST_LOOKAHEAD_HOURS UB200_SPECIALIST_MIN_FIXTURES UB200_SPECIALIST_MIN_VALIDATION_FIXTURES UB200_MODEL_VERSION; do
+            if [[ -n "${!name:-}" ]]; then
+              printf 'VARIABLE_CONFIGURED — %s\n' "$name"
+            else
+              printf 'VARIABLE_DEFAULTED — %s\n' "$name"
+            fi
+          done
       - name: Require persistent PostgreSQL credentials
         run: test -n "$UB200_DATABASE_URL"
       - name: Apply versioned PostgreSQL migrations
@@ -82,8 +139,12 @@ jobs:
           python scripts/import_historical_archive.py --csv data/import/pronos_historical_matches.csv
       - name: Collect fixtures, results and reported news; analyze when history permits
         run: python scripts/production_cycle.py
-      - name: Report historical coverage of the five major leagues
-        run: python scripts/audit_top_five_history.py --min-seasons 5 --min-matches 1500
+      - name: Optional free-provider smoke checks (daily, isolated)
+        if: github.event_name == 'schedule' && github.event.schedule == '17 2 * * *'
+        continue-on-error: true
+        run: python scripts/provider_smoke.py
+      - name: Report historical coverage of the five major leagues and UEFA Champions League
+        run: python scripts/audit_top_five_history.py --min-seasons 5 --min-matches 1500 --include-ucl --ucl-min-seasons 1 --ucl-min-matches 60 --strict
       - name: Run leakage-safe rolling-origin backtest
         if: success()
         run: python scripts/backtest.py

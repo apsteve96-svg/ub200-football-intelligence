@@ -1,0 +1,133 @@
+name: UB200 Android production release
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v1.0.0"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ub200-android-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Validate signing secrets and prepare keystore
+        env:
+          UB200_RELEASE_KEYSTORE_BASE64: ${{ secrets.UB200_RELEASE_KEYSTORE_BASE64 }}
+          UB200_RELEASE_STORE_PASSWORD: ${{ secrets.UB200_RELEASE_STORE_PASSWORD }}
+          UB200_RELEASE_KEY_ALIAS: ${{ secrets.UB200_RELEASE_KEY_ALIAS }}
+          UB200_RELEASE_KEY_PASSWORD: ${{ secrets.UB200_RELEASE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$UB200_RELEASE_KEYSTORE_BASE64" || { echo "Missing UB200_RELEASE_KEYSTORE_BASE64"; exit 1; }
+          test -n "$UB200_RELEASE_STORE_PASSWORD" || { echo "Missing UB200_RELEASE_STORE_PASSWORD"; exit 1; }
+          test -n "$UB200_RELEASE_KEY_ALIAS" || { echo "Missing UB200_RELEASE_KEY_ALIAS"; exit 1; }
+          test -n "$UB200_RELEASE_KEY_PASSWORD" || { echo "Missing UB200_RELEASE_KEY_PASSWORD"; exit 1; }
+          mkdir -p android/app/build
+          printf '%s' "$UB200_RELEASE_KEYSTORE_BASE64" | base64 --decode > android/app/build/ub200-release-key.jks
+          test -s android/app/build/ub200-release-key.jks
+          chmod 600 android/app/build/ub200-release-key.jks
+
+      - name: Build signed production APK
+        env:
+          UB200_RELEASE_STORE_PASSWORD: ${{ secrets.UB200_RELEASE_STORE_PASSWORD }}
+          UB200_RELEASE_KEY_ALIAS: ${{ secrets.UB200_RELEASE_KEY_ALIAS }}
+          UB200_RELEASE_KEY_PASSWORD: ${{ secrets.UB200_RELEASE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          cd android
+          gradle --no-daemon clean assembleRelease
+
+      - name: Verify package, permissions and production signature
+        run: |
+          set -euo pipefail
+          APK="android/app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          test "$(apkanalyzer manifest application-id "$APK")" = "com.ub200.app"
+          test "$(apkanalyzer manifest version-name "$APK")" = "1.0.0"
+          test "$(apkanalyzer manifest version-code "$APK")" = "4"
+          apkanalyzer manifest permissions "$APK" | tee permissions.txt
+          ! grep -E 'android.permission.(CAMERA|RECORD_AUDIO|READ_CONTACTS|ACCESS_FINE_LOCATION|ACCESS_COARSE_LOCATION|READ_SMS|SEND_SMS)' permissions.txt
+          apksigner verify --verbose --print-certs "$APK" | tee signature.txt
+          mkdir -p dist
+          cp "$APK" dist/UB200-Android-1.0.0-release.apk
+          sha256sum dist/UB200-Android-1.0.0-release.apk | tee dist/SHA256SUMS.txt
+          {
+            echo "Application ID: com.ub200.app"
+            echo "Version: 1.0.0 (versionCode 4)"
+            echo "Source commit: $GITHUB_SHA"
+            echo "Build: Gradle 8.9 / Java 17 / Android API 35"
+            echo "Signing: verified with apksigner"
+            echo "Permissions:"
+            cat permissions.txt
+          } > dist/BUILD-INFO.txt
+          rm -f android/app/build/ub200-release-key.jks
+
+      - name: Install and launch signed APK in Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          profile: pixel_2
+          emulator-boot-timeout: 600
+          disable-linux-hw-accel: false
+          disable-animations: true
+          script: |
+            adb install dist/UB200-Android-1.0.0-release.apk
+            adb shell dumpsys package com.ub200.app | grep -q 'versionCode=4'
+            adb logcat -c
+            adb shell am start -n com.ub200.app/.MainActivity
+            sleep 20
+            if adb logcat -d -t 1000 | grep -E 'FATAL EXCEPTION|Process: com.ub200.app'; then
+              echo "UB200 crashed during release smoke test"
+              exit 1
+            fi
+            adb shell dumpsys activity activities | grep -q 'com.ub200.app'
+
+      - name: Upload reproducible release backup and verification reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: UB200-Android-1.0.0-release-backup
+          path: dist/
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Publish GitHub Release
+        if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.0
+          target_commitish: ${{ github.sha }}
+          name: UB200 Android 1.0.0
+          generate_release_notes: true
+          files: |
+            dist/UB200-Android-1.0.0-release.apk
+            dist/SHA256SUMS.txt
+            dist/BUILD-INFO.txt

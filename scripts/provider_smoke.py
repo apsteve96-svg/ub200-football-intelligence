@@ -8,13 +8,14 @@ from __future__ import annotations
 
 import os
 import sys
+from datetime import date, timedelta
 
 from ub200_intelligence.providers.free_sources import (
     FootballDataIOClient,
     SportmonksClient,
     TheOddsAPIClient,
 )
-from ub200_intelligence.ai_writer import MatchTextGenerator
+from ub200_intelligence.ai_provider_router import AIProviderRouter
 
 
 def run(name, callback, validate=lambda _value: True):
@@ -176,17 +177,75 @@ def main() -> int:
     else:
         print("NON CONFIGURÉ — The Odds API")
 
+    ai = AIProviderRouter(timeout=20.0)
+    prompt = "Réponds uniquement par OK."
     if os.getenv("GEMINI_API_KEY", "").strip():
         configured += 1
         checks.append(run(
-            "Gemini 3.5 Flash-Lite generateContent",
-            lambda: MatchTextGenerator()._gemini("Réponds uniquement par le mot OK."),
+            "Gemini generateContent",
+            lambda: ai._gemini(prompt),
             lambda d: isinstance(d, str) and bool(d.strip()),
         ))
     else:
         print("NON CONFIGURÉ — Gemini")
 
-    print("IGNORÉ — OpenAI : API payante, aucun appel de test ne sera facturé.")
+    if os.getenv("FREEAI_API", "").strip():
+        configured += 1
+        checks.append(run(
+            "Free.ai free auto route",
+            lambda: ai._free_ai(prompt),
+            lambda d: isinstance(d, str) and bool(d.strip()),
+        ))
+    else:
+        print("NON CONFIGURÉ — Free.ai")
+
+    openrouter_key = ai._env("OPEN_ROUTER_API", "OPENROUTER_API_KEY")
+    if openrouter_key:
+        configured += 1
+        checks.append(run(
+            "OpenRouter explicitly free model",
+            lambda: ai._chat_completion(
+                prompt, provider="OpenRouter", key=openrouter_key,
+                model=ai._env("OPENROUTER_MODEL", default="meta-llama/llama-3.3-70b-instruct:free"),
+                endpoint="https://openrouter.ai/api/v1/chat/completions",
+                require_free_model=True,
+            ),
+            lambda d: isinstance(d, str) and bool(d.strip()),
+        ))
+    else:
+        print("NON CONFIGURÉ — OpenRouter")
+
+    nvidia_key = ai._env("NVIDIA_API", "NVIDIA_API_KEY")
+    if nvidia_key and ai._enabled("UB200_ENABLE_NVIDIA_AI", True):
+        configured += 1
+        checks.append(run(
+            "NVIDIA NIM chat completion",
+            lambda: ai._chat_completion(
+                prompt, provider="NVIDIA NIM", key=nvidia_key,
+                model=ai._env("NVIDIA_MODEL", default="meta/llama-3.3-70b-instruct"),
+                endpoint="https://integrate.api.nvidia.com/v1/chat/completions",
+            ),
+            lambda d: isinstance(d, str) and bool(d.strip()),
+        ))
+    else:
+        print("NON CONFIGURÉ/DÉSACTIVÉ — NVIDIA NIM")
+
+    grok_key = ai._env("GROK_API", "XAI_API_KEY")
+    if grok_key and ai._enabled("UB200_ENABLE_XAI_AI", True):
+        configured += 1
+        checks.append(run(
+            "Grok chat completion",
+            lambda: ai._chat_completion(
+                prompt, provider="xAI", key=grok_key,
+                model=ai._env("XAI_MODEL", default="grok-3-mini"),
+                endpoint="https://api.x.ai/v1/chat/completions",
+            ),
+            lambda d: isinstance(d, str) and bool(d.strip()),
+        ))
+    else:
+        print("NON CONFIGURÉ/DÉSACTIVÉ — Grok")
+
+    print("IGNORÉ — OpenAI : aucune clé fournie pour ce projet.")
     print("INFO — TELEGRAM_API_ID/HASH : identifiants MTProto ; le Bot API est vérifié séparément.")
     if not configured:
         print("AVERTISSEMENT — aucun fournisseur optionnel configuré à sonder.")
