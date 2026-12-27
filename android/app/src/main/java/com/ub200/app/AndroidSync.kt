@@ -124,7 +124,7 @@ object AndroidSync {
                 val ack = JSONObject()
                     .put("device_id", deviceId)
                     .put("cursor", cursor)
-                    .put("app_version", "1.0.0")
+                    .put("app_version", "1.1.0")
                 request(root + "/api/v1/sync/ack", token, "POST", ack)
             }
             "Synchronisation terminée : $applied changement(s), curseur $cursor. Cache disponible hors ligne."
