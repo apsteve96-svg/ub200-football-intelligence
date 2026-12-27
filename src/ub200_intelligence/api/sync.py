@@ -85,7 +85,7 @@ def acknowledge_sync(payload: SyncAcknowledgement) -> dict[str, Any]:
                  last_ack_event_id=GREATEST(sync_devices.last_ack_event_id,
                                             EXCLUDED.last_ack_event_id),
                  last_seen_at=now(),
-                 app_version=COALESCE(EXCLUDED.app_version,ub200.sync_devices.app_version),
+                 app_version=COALESCE(EXCLUDED.app_version,sync_devices.app_version),
                  updated_at=now()""",
             (payload.device_id, payload.cursor, payload.app_version),
         )
