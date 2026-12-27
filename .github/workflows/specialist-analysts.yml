@@ -2,7 +2,7 @@ name: UB200 specialist analyst production cycle
 
 on:
   push:
-    branches: [main, feat/multifactor-prediction-v2, feat/phase4-cloud-backend]
+    branches: [main]
     paths:
       - '.github/workflows/specialist-analysts.yml'
       - 'src/ub200_intelligence/specialist_analysts.py'
