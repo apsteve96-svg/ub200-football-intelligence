@@ -1,4 +1,9 @@
 """Focused correctness tests for the StatsBomb research importer."""
+import sys
+from pathlib import Path
+
+# The project config intentionally exposes only src/ as pytest's python path.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from scripts.ingest_statsbomb_open_data import _compact_lineups, _event_stats
 
 
