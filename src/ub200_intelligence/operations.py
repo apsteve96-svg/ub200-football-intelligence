@@ -14,6 +14,72 @@ from .postgres_store import open_store
 F = TypeVar("F", bound=Callable[..., Any])
 
 
+def provider_circuit_open(store, provider_key: str) -> bool:
+    """Return true while the provider's persisted circuit-breaker window is open."""
+    if getattr(store, "dialect", "sqlite") != "postgres":
+        return False
+    with store.connect() as con:
+        row = con.execute(
+            """SELECT circuit_open_until > now() AS is_open
+               FROM ub200.provider_health WHERE provider_key=?""",
+            (provider_key,),
+        ).fetchone()
+    return bool(row and row["is_open"])
+
+
+def record_provider_health(
+    store,
+    provider_key: str,
+    *,
+    ok: bool,
+    degraded: bool = False,
+    latency_ms: int | None = None,
+    http_status: int | None = None,
+    error_code: str | None = None,
+    error_message: str | None = None,
+) -> None:
+    """Persist provider freshness, failure streak and a short circuit-open window."""
+    if getattr(store, "dialect", "sqlite") != "postgres":
+        return
+    status = "healthy" if ok and not degraded else "degraded" if ok else "down"
+    with store.connect() as con:
+        con.execute(
+            """INSERT INTO ub200.provider_health
+               (provider_key,status,last_checked_at,last_success_at,latency_ms,http_status,
+                error_code,error_message,consecutive_failures,circuit_open_until,updated_at)
+               VALUES(?,?,now(),CASE WHEN ? THEN now() ELSE NULL END,?,?,?,?,?,
+                      CASE WHEN ? THEN NULL ELSE NULL END,now())
+               ON CONFLICT(provider_key) DO UPDATE SET
+                 status=EXCLUDED.status,
+                 last_checked_at=now(),
+                 last_success_at=CASE WHEN EXCLUDED.status='healthy'
+                                      THEN now() ELSE ub200.provider_health.last_success_at END,
+                 latency_ms=EXCLUDED.latency_ms,
+                 http_status=EXCLUDED.http_status,
+                 error_code=EXCLUDED.error_code,
+                 error_message=EXCLUDED.error_message,
+                 consecutive_failures=CASE WHEN EXCLUDED.status='healthy'
+                                            THEN 0 ELSE ub200.provider_health.consecutive_failures+1 END,
+                 circuit_open_until=CASE
+                     WHEN EXCLUDED.status='healthy' THEN NULL
+                     WHEN ub200.provider_health.consecutive_failures+1 >= 3
+                     THEN now()+interval '5 minutes'
+                     ELSE ub200.provider_health.circuit_open_until END,
+                 updated_at=now()""",
+            (
+                provider_key,
+                status,
+                status == "healthy",
+                latency_ms,
+                http_status,
+                error_code,
+                (error_message or "")[:2000] or None,
+                0 if status == "healthy" else 1,
+                status == "healthy",
+            ),
+        )
+
+
 def tracked_job(job_key: str, *, max_attempts: int = 2, base_delay_seconds: float = 2.0) -> Callable[[F], F]:
     """Track a worker run, retry unexpected failures, and dead-letter exhaustion.
 
