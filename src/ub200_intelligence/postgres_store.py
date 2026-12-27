@@ -38,6 +38,9 @@ class HybridRow(tuple):
 
 
 def _hybrid_row(cursor):
+    # Psycopg invokes the row factory for statements without a result set too.
+    if cursor.description is None:
+        return tuple
     names = tuple(column.name for column in cursor.description)
 
     def build(values):
