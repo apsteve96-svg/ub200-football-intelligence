@@ -110,3 +110,127 @@ FOR EACH ROW EXECUTE FUNCTION ub200.capture_sync_event('news_article', 'article_
 DROP TRIGGER IF EXISTS ub200_sync_provider_payloads ON public.provider_payloads;
 CREATE TRIGGER ub200_sync_provider_payloads AFTER INSERT OR UPDATE OR DELETE ON public.provider_payloads
 FOR EACH ROW EXECUTE FUNCTION ub200.capture_sync_event('provider_payload', 'provider', 'resource_key');
+
+
+-- Queue a one-time initial snapshot so a newly installed Android client can
+-- populate its offline cache even when these rows predate the sync triggers.
+INSERT INTO ub200.sync_events(entity_type,entity_id,operation,payload)
+SELECT 'match', length(match_id)::text || ':' || match_id, 'upsert', to_jsonb(t)
+FROM public.matches AS t;
+
+INSERT INTO ub200.sync_events(entity_type,entity_id,operation,payload)
+SELECT 'team', length(team_id)::text || ':' || team_id, 'upsert', to_jsonb(t)
+FROM public.teams AS t;
+
+INSERT INTO ub200.sync_events(entity_type,entity_id,operation,payload)
+SELECT 'team_identity_alias',
+       length(provider)::text || ':' || provider || '|' ||
+       length(external_team_id)::text || ':' || external_team_id,
+       'upsert', to_jsonb(t)
+FROM public.team_identity_aliases AS t;
+
+INSERT INTO ub200.sync_events(entity_type,entity_id,operation,payload)
+SELECT 'standing',
+       length(competition_id)::text || ':' || competition_id || '|' ||
+       length(season::text)::text || ':' || season::text || '|' ||
+       length(team_id)::text || ':' || team_id,
+       'upsert', to_jsonb(t)
+FROM public.standings AS t;
+
+INSERT INTO ub200.sync_events(entity_type,entity_id,operation,payload)
+SELECT 'evidence',
+       length(evidence_id)::text || ':' || evidence_id || '|' ||
+       length(subject_id)::text || ':' || subject_id,
+       'upsert', to_jsonb(t)
+FROM public.evidence AS t;
+
+INSERT INTO ub200.sync_events(entity_type,entity_id,operation,payload)
+SELECT 'market_snapshot',
+       length(match_id)::text || ':' || match_id || '|' ||
+       length(captured_at)::text || ':' || captured_at || '|' ||
+       length(market)::text || ':' || market || '|' ||
+       length(selection)::text || ':' || selection || '|' ||
+       length(line::text)::text || ':' || line::text,
+       'upsert', to_jsonb(t)
+FROM public.market_snapshots AS t;
+
+INSERT INTO ub200.sync_events(entity_type,entity_id,operation,payload)
+SELECT 'market_quote',
+       length(match_id)::text || ':' || match_id || '|' ||
+       length(captured_at)::text || ':' || captured_at || '|' ||
+       length(bookmaker)::text || ':' || bookmaker || '|' ||
+       length(market)::text || ':' || market || '|' ||
+       length(selection)::text || ':' || selection || '|' ||
+       length(line::text)::text || ':' || line::text,
+       'upsert', to_jsonb(t)
+FROM public.market_quote_snapshots AS t;
+
+INSERT INTO ub200.sync_events(entity_type,entity_id,operation,payload)
+SELECT 'advanced_stats',
+       length(match_id)::text || ':' || match_id || '|' ||
+       length(provider)::text || ':' || provider,
+       'upsert', to_jsonb(t)
+FROM public.advanced_stats AS t;
+
+INSERT INTO ub200.sync_events(entity_type,entity_id,operation,payload)
+SELECT 'team_stat_snapshot',
+       length(team_id)::text || ':' || team_id || '|' ||
+       length(as_of_utc)::text || ':' || as_of_utc || '|' ||
+       length(window_matches::text)::text || ':' || window_matches::text,
+       'upsert', to_jsonb(t)
+FROM public.team_stat_snapshots AS t;
+
+INSERT INTO ub200.sync_events(entity_type,entity_id,operation,payload)
+SELECT 'model_prediction',
+       length(match_id)::text || ':' || match_id || '|' ||
+       length(model_version)::text || ':' || model_version,
+       'upsert', to_jsonb(t)
+FROM public.model_predictions AS t;
+
+INSERT INTO ub200.sync_events(entity_type,entity_id,operation,payload)
+SELECT 'specialist_forecast',
+       length(match_id)::text || ':' || match_id || '|' ||
+       length(model_version)::text || ':' || model_version || '|' ||
+       length(analyst)::text || ':' || analyst,
+       'upsert', to_jsonb(t)
+FROM public.specialist_forecasts AS t;
+
+INSERT INTO ub200.sync_events(entity_type,entity_id,operation,payload)
+SELECT 'market_probability',
+       length(match_id)::text || ':' || match_id || '|' ||
+       length(model_version)::text || ':' || model_version || '|' ||
+       length(market)::text || ':' || market || '|' ||
+       length(selection)::text || ':' || selection,
+       'upsert', to_jsonb(t)
+FROM public.market_probabilities AS t;
+
+INSERT INTO ub200.sync_events(entity_type,entity_id,operation,payload)
+SELECT 'daily_selection',
+       length(selection_date)::text || ':' || selection_date || '|' ||
+       length(match_id)::text || ':' || match_id || '|' ||
+       length(model_version)::text || ':' || model_version || '|' ||
+       length(market)::text || ':' || market || '|' ||
+       length(selection)::text || ':' || selection,
+       'upsert', to_jsonb(t)
+FROM public.daily_selections AS t;
+
+INSERT INTO ub200.sync_events(entity_type,entity_id,operation,payload)
+SELECT 'selection_settlement',
+       length(selection_date)::text || ':' || selection_date || '|' ||
+       length(match_id)::text || ':' || match_id || '|' ||
+       length(model_version)::text || ':' || model_version || '|' ||
+       length(market)::text || ':' || market || '|' ||
+       length(selection)::text || ':' || selection,
+       'upsert', to_jsonb(t)
+FROM public.selection_settlements AS t;
+
+INSERT INTO ub200.sync_events(entity_type,entity_id,operation,payload)
+SELECT 'news_article', length(article_id)::text || ':' || article_id, 'upsert', to_jsonb(t)
+FROM public.news_articles AS t;
+
+INSERT INTO ub200.sync_events(entity_type,entity_id,operation,payload)
+SELECT 'provider_payload',
+       length(provider)::text || ':' || provider || '|' ||
+       length(resource_key)::text || ':' || resource_key,
+       'upsert', to_jsonb(t)
+FROM public.provider_payloads AS t;
