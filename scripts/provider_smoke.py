@@ -15,7 +15,7 @@ from ub200_intelligence.providers.free_sources import (
     SportmonksClient,
     TheOddsAPIClient,
 )
-from ub200_intelligence.ai_provider_router import AIProviderRouter, AIProviderError
+from ub200_intelligence.ai_provider_router import AIProviderRouter
 
 
 def run(name, callback, validate=lambda _value: True):
