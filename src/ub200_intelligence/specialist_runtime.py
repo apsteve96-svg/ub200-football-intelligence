@@ -112,7 +112,10 @@ def _fit_and_store_consensus(
         minimum_validation_fixtures=minimum_validation_fixtures,
     )
     report = result.to_dict()
-    training_fixtures = max(0, len({item.fixture_id for item in forecasts}) - result.validation_fixtures)
+    training_fixtures = (
+        max(0, len({item.fixture_id for item in forecasts}) - result.validation_fixtures)
+        if result.status == "validated_candidate" else 0
+    )
     # This candidate is deliberately monitor-only until a separate walk-forward
     # comparison against UB200's incumbent model demonstrates non-inferiority.
     activation_status = (
