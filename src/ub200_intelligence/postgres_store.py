@@ -157,6 +157,8 @@ def open_store(*, read_only: bool = False):
     dsn = os.getenv("UB200_DATABASE_URL", "").strip()
     if dsn:
         return PostgresStore(dsn, read_only=read_only)
+    if os.getenv("UB200_ENV", "development").lower() == "production":
+        raise RuntimeError("UB200_DATABASE_URL is required in production; SQLite fallback is disabled")
     if read_only:
         from pathlib import Path
         import sqlite3
