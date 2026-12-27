@@ -313,7 +313,10 @@ BEGIN
         operation_name,
         CASE WHEN operation_name = 'delete' THEN NULL ELSE row_data END
     );
-    RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
+    IF TG_OP = 'DELETE' THEN
+        RETURN OLD;
+    END IF;
+    RETURN NEW;
 END;
 $;
 
@@ -340,3 +343,13 @@ FOR EACH ROW EXECUTE FUNCTION ub200.capture_sync_event('daily_selection', 'match
 DROP TRIGGER IF EXISTS ub200_sync_specialist_forecasts ON public.specialist_forecasts;
 CREATE TRIGGER ub200_sync_specialist_forecasts AFTER INSERT OR UPDATE OR DELETE ON public.specialist_forecasts
 FOR EACH ROW EXECUTE FUNCTION ub200.capture_sync_event('specialist_forecast', 'match_id');
+
+-- Grant runtime table access only when the Supabase service role exists.
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role') THEN
+        GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO service_role;
+        GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO service_role;
+    END IF;
+END;
+$$;
