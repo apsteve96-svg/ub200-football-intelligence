@@ -69,6 +69,34 @@ def _event_stats(events: list[dict[str, Any]], home: str, away: str) -> dict[str
     return output
 
 
+def _compact_lineups(lineups: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Keep source-backed squad identities and positions without guessing availability."""
+    return [
+        {
+            "team_id": team.get("team_id"),
+            "team_name": team.get("team_name"),
+            "players": [
+                {
+                    "player_id": player.get("player_id"),
+                    "player_name": player.get("player_name"),
+                    "jersey_number": player.get("jersey_number"),
+                    "positions": [
+                        {
+                            "position_id": position.get("position_id"),
+                            "position": position.get("position"),
+                            "from": position.get("from"),
+                            "to": position.get("to"),
+                        }
+                        for position in player.get("positions", [])
+                    ],
+                }
+                for player in team.get("lineup", [])
+            ],
+        }
+        for team in lineups
+    ]
+
+
 def _fetch_json(downloader: PublicFileDownloader, url: str) -> Any:
     return json.loads(downloader.text(url))
 
@@ -139,30 +167,7 @@ def main() -> int:
         try:
             lineups = _fetch_json(downloader, lineups_url)
             # Compact, auditable snapshot; never infer injury or availability.
-            stats["lineups"] = [
-                {
-                    "team_id": team.get("team_id"),
-                    "team_name": team.get("team_name"),
-                    "players": [
-                        {
-                            "player_id": player.get("player_id"),
-                            "player_name": player.get("player_name"),
-                            "jersey_number": player.get("jersey_number"),
-                            "positions": [
-                                {
-                                    "position_id": position.get("position_id"),
-                                    "position": position.get("position"),
-                                    "from": position.get("from"),
-                                    "to": position.get("to"),
-                                }
-                                for position in player.get("positions", [])
-                            ],
-                        }
-                        for player in team.get("lineup", [])
-                    ],
-                }
-                for team in lineups
-            ]
+            stats["lineups"] = _compact_lineups(lineups)
             stats["lineups_status"] = "available"
         except Exception as exc:
             stats["lineups_status"] = "unavailable"
