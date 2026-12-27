@@ -2,7 +2,7 @@
 
 ## Specialist panel
 
-POST `/api/v1/analysts/specialists/analyze` produces separate pre-match forecasts for the following analysts:
+The scheduled production cycle (`python -m ub200_intelligence.specialist_runtime`) produces and persists separate pre-match forecasts. The API endpoint `GET /api/v1/matches/{match_id}/analysts` exposes the stored forecasts and latest consensus for a fixture. The stateless `POST /api/v1/analysts/specialists/analyze` remains available for diagnostics. The panel includes:
 
 - `form`: recent goals scored/conceded, shrunk toward competition priors;
 - `attack_xg`: xG produced versus opponent xGA; requires paired xG coverage;
@@ -14,7 +14,7 @@ Every analyst returns a 1X2 probability vector, expected goals, evidence count, 
 
 ## Scoring and measured weights
 
-POST `/api/v1/analysts/consensus/evaluate` accepts historical analyst forecasts with their issue time, kickoff and actual result. It:
+The production cycle settles stored forecasts after matches finish, then evaluates their actual results with a chronological split. The diagnostic endpoint `POST /api/v1/analysts/consensus/evaluate` accepts a supplied historical dataset. The evaluator:
 1. rejects forecasts issued at or after kickoff, duplicate analyst/fixture rows and inconsistent results;
 2. splits fixtures chronologically;
 3. fits non-negative simplex weights on the older training segment by minimizing multiclass log loss;
