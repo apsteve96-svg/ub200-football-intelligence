@@ -60,7 +60,11 @@ def create_backup(output: Path) -> dict:
             raise RuntimeError(f"pg_dump failed: {dump_error.decode('utf-8','replace')[-1500:]}")
         if age.returncode != 0:
             raise RuntimeError(f"age encryption failed: {age_error.decode('utf-8','replace')[-1500:]}")
-        digest = hashlib.sha256(output.read_bytes()).hexdigest()
+        hasher = hashlib.sha256()
+        with output.open("rb") as backup_file:
+            for chunk in iter(lambda: backup_file.read(1024 * 1024), b""):
+                hasher.update(chunk)
+        digest = hasher.hexdigest()
         size = output.stat().st_size
         artifact_uri = (
             f"https://github.com/{os.getenv('GITHUB_REPOSITORY','')}/actions/runs/"
