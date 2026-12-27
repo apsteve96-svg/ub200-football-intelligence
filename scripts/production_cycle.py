@@ -143,6 +143,13 @@ def publish_daily_selection(
     )
 
 
+def database_label() -> str:
+    """Describe the configured store without ever printing a database URL or secret."""
+    if os.getenv("UB200_DATABASE_URL", "").strip():
+        return "PostgreSQL (connexion configurée)"
+    return os.getenv("UB200_DB_PATH", "data/ub200_intelligence.db")
+
+
 @tracked_job("production_cycle", max_attempts=2)
 def main() -> int:
     global COMPETITIONS
@@ -208,7 +215,7 @@ def main() -> int:
         print("SÉCURITÉ — pas de pronostics tant que la liste des compétitions du compte n'est pas vérifiée.")
 
     print(f"UB200 production ingestion — {datetime.now(timezone.utc).isoformat()}")
-    print(f"Base : {db_path}")
+    print(f"Base : {database_label()}")
     print(f"Fenêtre : {date_from} → {date_to}")
 
     for competition in COMPETITIONS:
