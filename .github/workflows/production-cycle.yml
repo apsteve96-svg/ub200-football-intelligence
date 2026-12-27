@@ -74,6 +74,9 @@ jobs:
       UB200_ENABLE_LINEUPS: ${{ vars.UB200_ENABLE_LINEUPS || 'false' }}
       UB200_CONTEXT_LINEUP_FIXTURE_LIMIT: ${{ vars.UB200_CONTEXT_LINEUP_FIXTURE_LIMIT || '5' }}
       UB200_CONTEXT_PLAYER_TEAM_LIMIT: ${{ vars.UB200_CONTEXT_PLAYER_TEAM_LIMIT || '10' }}
+      UB200_ENABLE_CONTEXT_DATA: ${{ vars.UB200_ENABLE_CONTEXT_DATA || 'true' }}
+      UB200_ENABLE_PLAYER_STATS: ${{ vars.UB200_ENABLE_PLAYER_STATS || 'false' }}
+      UB200_ENABLE_TEAM_STATS: ${{ vars.UB200_ENABLE_TEAM_STATS || 'false' }}
       UB200_API_FOOTBALL_FIXTURES_CACHE_HOURS: ${{ vars.UB200_API_FOOTBALL_FIXTURES_CACHE_HOURS || '23.5' }}
       UB200_API_FOOTBALL_ODDS_CACHE_HOURS: ${{ vars.UB200_API_FOOTBALL_ODDS_CACHE_HOURS || '1.75' }}
       UB200_API_FOOTBALL_INJURIES_CACHE_HOURS: ${{ vars.UB200_API_FOOTBALL_INJURIES_CACHE_HOURS || '1.75' }}
@@ -118,6 +121,10 @@ jobs:
           python scripts/import_historical_archive.py --csv data/import/pronos_historical_matches.csv
       - name: Collect fixtures, results and reported news; analyze when history permits
         run: python scripts/production_cycle.py
+      - name: Optional free-provider smoke checks (daily, isolated)
+        if: github.event_name == 'schedule' && github.event.schedule == '17 2 * * *'
+        continue-on-error: true
+        run: python scripts/provider_smoke.py
       - name: Report historical coverage of the five major leagues
         run: python scripts/audit_top_five_history.py --min-seasons 5 --min-matches 1500
       - name: Run leakage-safe rolling-origin backtest
