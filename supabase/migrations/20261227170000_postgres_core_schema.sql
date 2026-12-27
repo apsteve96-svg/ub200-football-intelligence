@@ -318,7 +318,7 @@ BEGIN
     END IF;
     RETURN NEW;
 END;
-$;
+$ub200$;
 
 DROP TRIGGER IF EXISTS ub200_sync_matches ON public.matches;
 CREATE TRIGGER ub200_sync_matches AFTER INSERT OR UPDATE OR DELETE ON public.matches
