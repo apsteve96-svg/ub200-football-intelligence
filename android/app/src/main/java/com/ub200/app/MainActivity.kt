@@ -211,7 +211,14 @@ private fun UB200App() {
                             modifier = Modifier.size(22.dp).padding(end = 4.dp),
                             strokeWidth = 2.dp
                         )
-                        TextButton(onClick = { loadCore() }) { Text("Actualiser") }
+                        TextButton(onClick = {
+                            when (screen) {
+                                Screen.HISTORY -> loadHistory()
+                                Screen.MARKETS -> selected?.let { loadAnalysis(it, Screen.MARKETS) } ?: loadCore()
+                                Screen.ANALYSIS -> selected?.let { loadAnalysis(it, Screen.ANALYSIS) } ?: loadCore()
+                                else -> loadCore()
+                            }
+                        }) { Text("Actualiser") }
                     }
                 )
             },
@@ -582,10 +589,7 @@ private fun HistoryScreen(data: JSONObject?, loading: Boolean, onRefresh: () -> 
     val recentItems = data?.optJSONArray("items") ?: JSONArray()
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Historique et performances", style = MaterialTheme.typography.headlineSmall)
-                TextButton(onClick = onRefresh) { Text("Actualiser") }
-            }
+            Text("Historique et performances", style = MaterialTheme.typography.headlineSmall)
         }
         if (loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
         if (summary == null) item {
