@@ -35,6 +35,8 @@ Le dépôt peut exécuter les cycles planifiés via GitHub Actions, tester le mo
 
 ## Documentation
 - [Architecture](docs/ARCHITECTURE.md)
+- [Architecture d'alimentation multi-sources](docs/DATA_FEED_ARCHITECTURE.md)
+- [Audit production transversal](docs/PRODUCTION_AUDIT_2026-12-27.md)
 - [Plan de réalisation](docs/ROADMAP.md)
 - [Préparation de la production UB200 Nation](docs/PRODUCTION_READINESS.md)
 - [Audit de la base historique pronos.db](docs/LEGACY_DATABASE_AUDIT.json)
@@ -64,7 +66,7 @@ python -m ub200_intelligence news
 python -m ub200_intelligence analyze --competition PL
 ```
 
-Les données sont stockées dans `data/ub200_intelligence.db` par défaut. Les commandes ne publient rien sur Telegram et ne produisent pas de pronostic tant que l'historique, les caractéristiques et les contrôles de qualité ne le permettent pas. Le fournisseur peut limiter les saisons et compétitions selon le forfait de la clé.
+Les données sont stockées dans `data/ub200_intelligence.db` par défaut. En production, le workflow hebdomadaire « UB200 public football archive refresh » alimente aussi PostgreSQL avec les archives publiques CC0 d'OpenFootball et les résultats OpenLigaDB (ODbL, attribution requise), sans écraser les identifiants des fournisseurs principaux. Les commandes ne publient rien sur Telegram et ne produisent pas de pronostic tant que l'historique, les caractéristiques et les contrôles de qualité ne le permettent pas. Le fournisseur peut limiter les saisons et compétitions selon le forfait de la clé.
 
 ## Modèles et backtests chronologiques
 
