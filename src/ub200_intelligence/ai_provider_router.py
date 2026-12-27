@@ -1,9 +1,8 @@
 """Free-first AI text/extraction router.
 
-This router is deliberately separate from the numeric prediction engine. Model output
-must never be treated as verified match statistics or used as a probability feature.
-Only OpenRouter models explicitly ending in :free are enabled by default. NVIDIA NIM
-and xAI are opt-in because an API key alone does not establish zero-cost access.
+AI providers are used for evidence-grounded text tasks only, never numeric forecasts.
+Credentials accept the exact environment names configured by the project owner and
+legacy aliases for compatibility. Paid/unknown-cost providers stay opt-in.
 """
 from __future__ import annotations
 
@@ -18,26 +17,30 @@ class AIProviderError(RuntimeError):
 
 
 class AIProviderRouter:
-    """Try configured text providers in a controlled, cost-aware order."""
-
     def __init__(self, *, session: Any = None, timeout: float = 25.0):
         if timeout <= 0:
             raise ValueError("timeout must be positive")
         self.session = session or requests.Session()
         self.timeout = timeout
+        self._prompt = ""
+
+    @staticmethod
+    def _env(*names: str, default: str = "") -> str:
+        for name in names:
+            value = os.getenv(name, "").strip()
+            if value:
+                return value
+        return default
 
     @staticmethod
     def _enabled(name: str, default: bool = False) -> bool:
         return os.getenv(name, str(default).lower()).strip().lower() in {"1", "true", "yes", "on"}
 
-    def _chat_completion(self, *, provider: str, key_name: str, model_name: str,
-                         default_model: str, endpoint: str,
+    def _chat_completion(self, *, provider: str, key: str, model: str, endpoint: str,
                          extra_headers: dict[str, str] | None = None,
                          require_free_model: bool = False) -> str:
-        key = os.getenv(key_name, "").strip()
         if not key:
             raise AIProviderError(f"{provider}: credential not configured")
-        model = os.getenv(model_name, default_model).strip()
         if not model:
             raise AIProviderError(f"{provider}: model not configured")
         if require_free_model and not model.endswith(":free"):
@@ -67,10 +70,10 @@ class AIProviderRouter:
             raise AIProviderError(f"{provider}: response error ({type(exc).__name__})") from exc
 
     def _gemini(self) -> str:
-        key = os.getenv("GEMINI_API_KEY", "").strip()
+        key = self._env("GEMINI_API_KEY")
+        model = self._env("GEMINI_MODEL", default="gemini-2.5-flash-lite")
         if not key:
             raise AIProviderError("Gemini: credential not configured")
-        model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash-lite").strip()
         try:
             response = self.session.post(
                 f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
@@ -85,10 +88,10 @@ class AIProviderRouter:
                 raise AIProviderError("Gemini: credential or access rejected")
             if response.status_code >= 400:
                 raise AIProviderError(f"Gemini: HTTP {response.status_code}")
-            text = response.json()["candidates"][0]["content"]["parts"][0]["text"]
-            if not isinstance(text, str) or not text.strip():
+            content = response.json()["candidates"][0]["content"]["parts"][0]["text"]
+            if not isinstance(content, str) or not content.strip():
                 raise AIProviderError("Gemini: empty response")
-            return text.strip()
+            return content.strip()
         except AIProviderError:
             raise
         except (requests.RequestException, ValueError, KeyError, IndexError, TypeError) as exc:
@@ -99,28 +102,30 @@ class AIProviderRouter:
             raise ValueError("prompt cannot be empty")
         self._prompt = prompt.strip()
         providers = []
-        if os.getenv("GEMINI_API_KEY", "").strip():
+        gemini_key = self._env("GEMINI_API_KEY")
+        openrouter_key = self._env("OPEN_ROUTER_API", "OPENROUTER_API_KEY")
+        nvidia_key = self._env("NVIDIA_API", "NVIDIA_API_KEY")
+        xai_key = self._env("GROK_API", "XAI_API_KEY")
+        if gemini_key:
             providers.append(("gemini", self._gemini))
-        if (os.getenv("OPENROUTER_API_KEY", "").strip()
-                and self._enabled("UB200_ENABLE_OPENROUTER_AI", True)):
+        if openrouter_key and self._enabled("UB200_ENABLE_OPENROUTER_AI", True):
             providers.append(("openrouter", lambda: self._chat_completion(
-                provider="OpenRouter", key_name="OPENROUTER_API_KEY",
-                model_name="OPENROUTER_MODEL", default_model="meta-llama/llama-3.3-70b-instruct:free",
+                provider="OpenRouter", key=openrouter_key,
+                model=self._env("OPENROUTER_MODEL", default="meta-llama/llama-3.3-70b-instruct:free"),
                 endpoint="https://openrouter.ai/api/v1/chat/completions",
                 extra_headers={"HTTP-Referer": "https://github.com/apsteve96-svg/ub200-football-intelligence",
                                "X-Title": "UB200 Football Intelligence"},
                 require_free_model=True)))
-        if (os.getenv("NVIDIA_API_KEY", "").strip()
-                and self._enabled("UB200_ENABLE_NVIDIA_AI", False)):
+        if nvidia_key and self._enabled("UB200_ENABLE_NVIDIA_AI", False):
             providers.append(("nvidia", lambda: self._chat_completion(
-                provider="NVIDIA NIM", key_name="NVIDIA_API_KEY",
-                model_name="NVIDIA_MODEL", default_model="meta/llama-3.3-70b-instruct",
+                provider="NVIDIA NIM", key=nvidia_key,
+                model=self._env("NVIDIA_MODEL", default="meta/llama-3.3-70b-instruct"),
                 endpoint="https://integrate.api.nvidia.com/v1/chat/completions")))
-        if (os.getenv("XAI_API_KEY", "").strip()
-                and self._enabled("UB200_ENABLE_XAI_AI", False)):
+        if xai_key and self._enabled("UB200_ENABLE_XAI_AI", False):
             providers.append(("xai", lambda: self._chat_completion(
-                provider="xAI", key_name="XAI_API_KEY", model_name="XAI_MODEL",
-                default_model="grok-3-mini", endpoint="https://api.x.ai/v1/chat/completions")))
+                provider="xAI", key=xai_key,
+                model=self._env("XAI_MODEL", default="grok-3-mini"),
+                endpoint="https://api.x.ai/v1/chat/completions")))
         errors = []
         for name, call in providers:
             try:
