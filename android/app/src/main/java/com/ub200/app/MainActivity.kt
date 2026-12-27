@@ -492,24 +492,63 @@ private fun MarketsScreen(
         }
         if (loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
         if (decision != null) {
+            val status = decision.optString("status", "indisponible")
+            val modal = decision.optJSONObject("most_likely_result")
+            val best = decision.optJSONObject("best_value")
+            val confidence = decision.optJSONObject("confidence")
             item {
-                val status = decision.optString("status", "non disponible")
                 StatusCard(
-                    "Décision : $status",
-                    decision.optString("reason", "Contrôles de fraîcheur, calibration et valeur appliqués par le moteur."),
-                    status.equals("eligible", true) || status.equals("ready", true)
+                    "État : $status",
+                    (decision.optJSONArray("explanations")?.joinStrings()
+                        ?: "Le moteur a appliqué ses contrôles de calibration, fraîcheur et valeur."),
+                    status == "value_candidate"
                 )
             }
+            if (modal != null) item {
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text("Résultat le plus probable", style = MaterialTheme.typography.titleMedium)
+                        Text("${modal.optString("selection")} · ${(modal.optDouble("probability") * 100).toInt()} %",
+                            style = MaterialTheme.typography.headlineSmall)
+                        Text("Cote théorique : ${modal.optString("fair_odds", "—")}")
+                        Text("Attention : issue la plus probable ne signifie pas automatiquement valeur positive.",
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
             item {
-                Text("Contrôle des données", style = MaterialTheme.typography.titleMedium)
+                Text("Valeur potentielle", style = MaterialTheme.typography.titleMedium)
+                if (best == null) {
+                    EmptyState(
+                        "Aucune valeur validée",
+                        "Le modèle ne trouve pas de sélection qui passe tous les seuils de calibration, de fraîcheur, de cote et d'avantage marché."
+                    )
+                } else {
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Text("${best.optString("market")} · ${best.optString("selection")}",
+                                style = MaterialTheme.typography.titleLarge)
+                            Text("Probabilité modèle : ${(best.optDouble("probability") * 100).toInt()} %")
+                            Text("Cote observée : ${best.optString("offered_odds")} · cote théorique : ${best.optString("fair_odds")}")
+                            Text("Valeur attendue : ${(best.optDouble("expected_value") * 100).toInt()} %")
+                            Text("Écart au marché : ${(best.optDouble("market_edge") * 100).toInt()} %")
+                            Text("Bookmaker : ${best.optString("bookmaker")}")
+                        }
+                    }
+                }
+            }
+            item {
+                Text("Confiance et fraîcheur", style = MaterialTheme.typography.titleMedium)
+                Text("Score de confiance : ${confidence?.optInt("score") ?: 0} / 100")
+                Text("Historique : ${confidence?.optInt("sample_size") ?: 0} matchs · calibration : ${confidence?.optInt("calibration_matches") ?: 0}")
                 Text("Cotes observées : ${decision.optInt("quote_count", 0)}")
-                Text("Dernière prédiction : ${decision.optString("prediction_generated_at", "indisponible")}")
-                Text("Dernière source : ${decision.optString("source_data_latest_at", "indisponible")}")
+                Text("Prédiction enregistrée : ${decision.optString("prediction_generated_at", "indisponible")}")
+                Text("Dernière donnée source : ${decision.optString("source_data_latest_at", "indisponible")}")
                 Text("Validation marché : ${decision.optJSONObject("market_validation")?.toString(2) ?: "non disponible"}")
             }
             item {
                 Text(
-                    "Le comparateur ne crée aucune mise et n'exécute aucune transaction. Une absence de cote ou de validation entraîne une abstention.",
+                    "Aucune mise n'est exécutée. Le comparateur présente des estimations et peut refuser toute sélection lorsque les données ou la validation sont insuffisantes.",
                     style = MaterialTheme.typography.bodySmall
                 )
             }
