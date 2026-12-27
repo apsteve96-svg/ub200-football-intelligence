@@ -520,7 +520,7 @@ private fun MarketsScreen(
 private fun HistoryScreen(data: JSONObject?, loading: Boolean, onRefresh: () -> Unit) {
     val summary = data?.optJSONObject("summary")
     val byMarket = data?.optJSONArray("by_market") ?: JSONArray()
-    val items = data?.optJSONArray("items") ?: JSONArray()
+    val recentItems = data?.optJSONArray("items") ?: JSONArray()
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -572,11 +572,11 @@ private fun HistoryScreen(data: JSONObject?, loading: Boolean, onRefresh: () -> 
                 }
             }
             item { Text("Derniers pronostics réglés", style = MaterialTheme.typography.titleLarge) }
-            if (items.length() == 0) item {
+            if (recentItems.length() == 0) item {
                 EmptyState("Aucun pronostic réglé", "Les résultats apparaîtront ici après le règlement des sélections.")
             }
-            items(items.length()) { index ->
-                val row = items.optJSONObject(index) ?: JSONObject()
+            items(recentItems.length()) { index ->
+                val row = recentItems.optJSONObject(index) ?: JSONObject()
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text("${row.optString("home_team")} — ${row.optString("away_team")}",
