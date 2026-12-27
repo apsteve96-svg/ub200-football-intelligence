@@ -67,7 +67,7 @@ def main() -> int:
         events = con.execute(
             """SELECT COUNT(*) AS count FROM ub200.sync_events
                WHERE entity_type='match' AND entity_id=?""",
-            (match_id,),
+            (f"{len(match_id)}:{match_id}",),
         ).fetchone()
         assert int(events["count"]) >= 1
         job = con.execute(
