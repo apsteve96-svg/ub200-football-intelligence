@@ -20,7 +20,7 @@ on:
 permissions:
   contents: read
 
-# Share the database cache safely with the daily production workflow.
+# Reuse the canonical PostgreSQL database used by the production cycle.
 concurrency:
   group: ub200-production-cycle
   cancel-in-progress: false
