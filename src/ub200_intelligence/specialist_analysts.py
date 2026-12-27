@@ -12,7 +12,7 @@ from datetime import datetime
 from typing import Iterable
 
 from .advanced_features import AdvancedMatch, head_to_head_profile, recent_team_profile
-from .features import HistoricalMatch, TeamRates, team_rates
+from .features import HistoricalMatch, team_rates
 from .models.poisson import DixonColesModel
 
 
