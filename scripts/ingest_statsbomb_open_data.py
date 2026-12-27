@@ -108,6 +108,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--db", default=os.getenv("UB200_DB_PATH", "data/ub200_intelligence.db"))
     parser.add_argument("--max-matches", type=int, default=0, help="0 imports all available matches")
+    parser.add_argument("--offset", type=int, default=0, help="Skip this many matches in the stable sorted archive")
     parser.add_argument("--workers", type=int, default=4)
     args = parser.parse_args()
     store = open_store() if os.getenv("UB200_DATABASE_URL", "").strip() else SQLiteStore(Path(args.db))
@@ -144,6 +145,10 @@ def main() -> int:
     # Keep a stable bounded set for workflow smoke runs; default is the complete archive.
     match_rows = targets_match
     match_rows.sort(key=lambda row: (row[1], row[2], row[0].get("match_date", "")))
+    if args.offset < 0 or args.max_matches < 0:
+        parser.error("--offset and --max-matches must be non-negative")
+    total_matches_discovered = len(match_rows)
+    match_rows = match_rows[args.offset:]
     if args.max_matches > 0:
         match_rows = match_rows[:args.max_matches]
 
@@ -192,7 +197,8 @@ def main() -> int:
     persisted = persist_public_matches(store, collected) if collected else {"matches": 0, "advanced_stats": 0}
     report = {
         "source": "statsbomb-open-data", "license": "StatsBomb research data terms",
-        "matches_discovered": len(match_rows), "records_imported": len(collected),
+        "matches_discovered": total_matches_discovered, "offset": args.offset,
+        "batch_matches_selected": len(match_rows), "records_imported": len(collected),
         "persisted": persisted, "failures": failures,
         "attribution_required": "StatsBomb (and StatsBomb logo for published research)",
         "production_prediction_feed": False,
