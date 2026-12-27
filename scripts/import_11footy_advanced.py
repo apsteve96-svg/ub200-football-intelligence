@@ -6,6 +6,7 @@ non-commercial research and keeps the source database outside the repository.
 from __future__ import annotations
 
 import argparse
+import os
 import json
 import sqlite3
 import sys
