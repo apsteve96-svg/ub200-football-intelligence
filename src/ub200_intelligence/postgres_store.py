@@ -117,7 +117,10 @@ class PostgresConnection:
         return self._connection.execute(translate_sql(statement), params)
 
     def executemany(self, statement: str, params):
-        return self._connection.executemany(translate_sql(statement), params)
+        # psycopg 3 exposes executemany on Cursor, not Connection.
+        cursor = self._connection.cursor()
+        cursor.executemany(translate_sql(statement), params)
+        return cursor
 
     def close(self):
         self._connection.close()
