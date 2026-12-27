@@ -8,7 +8,6 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from .advanced_features import AdvancedMatch
 from .analyst_consensus import AnalystForecast, fit_analyst_consensus
 from .specialist_analysts import build_specialist_panel
 from .storage import SQLiteStore
