@@ -264,16 +264,26 @@ def check_telegram() -> None:
 
 def main() -> int:
     print("UB200 Nation — contrôles réels, lecture seule")
-    try:
-        check_football_data()
-        if os.getenv("API_FOOTBALL_KEY", "").strip():
-            check_api_football()
-        else:
+    failures: list[str] = []
+    checks = [
+        ("football-data.org", check_football_data, True),
+        ("API-Football", check_api_football if os.getenv("API_FOOTBALL_KEY", "").strip() else None, False),
+        ("Metricool", check_metricool, False),
+        ("Telegram", check_telegram, True),
+    ]
+    for name, check, required in checks:
+        if check is None:
             print("NON CONFIGURÉ — API_FOOTBALL_KEY")
-        check_metricool()
-        check_telegram()
-    except (RuntimeError, requests.RequestException, ValueError) as exc:
-        print(f"ÉCHEC — {exc}", file=sys.stderr)
+            continue
+        try:
+            check()
+        except (RuntimeError, requests.RequestException, ValueError) as exc:
+            level = "ÉCHEC" if required else "ALERTE"
+            print(f"{level} — {name}: {exc}", file=sys.stderr)
+            if required:
+                failures.append(name)
+    if failures:
+        print("ÉCHEC — contrôles obligatoires : " + ", ".join(failures), file=sys.stderr)
         return 1
     for name in ("API_FOOTBALL_KEY", "FOOTBALLDATA_IO_API", "SPORTMONKS_API_KEY", "THE_ODDS_API_KEY",
                  "GEMINI_API_KEY", "OPENAI_API_KEY", "TELEGRAM_API_ID", "TELEGRAM_API_HASH", "METRICOOL_API_TOKEN"):
