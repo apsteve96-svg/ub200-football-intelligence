@@ -11,6 +11,9 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from ub200_intelligence.analyst_consensus import AnalystForecast, fit_analyst_consensus
+from ub200_intelligence.features import HistoricalMatch
+from ub200_intelligence.advanced_features import AdvancedMatch
+from ub200_intelligence.specialist_analysts import build_specialist_panel
 from ub200_intelligence.decision import Quote, build_decision
 
 router = APIRouter()
@@ -303,4 +306,86 @@ def analyze_stored_match(
             "enabled": False, "action": "none", "storage_mutation": False,
             "description": "Lecture seule : aucune mise, écriture ou modification n'est exécutée.",
         },
+    }
+
+
+
+class HistoricalMatchInput(BaseModel):
+    kickoff: datetime
+    home_team_id: str
+    away_team_id: str
+    home_goals: int = Field(ge=0)
+    away_goals: int = Field(ge=0)
+    competition_id: str
+
+
+class AdvancedMatchInput(BaseModel):
+    kickoff: datetime
+    home_team_id: str
+    away_team_id: str
+    home_goals: int = Field(ge=0)
+    away_goals: int = Field(ge=0)
+    competition_id: str
+    home_xg: float | None = Field(default=None, ge=0)
+    away_xg: float | None = Field(default=None, ge=0)
+    home_shots: int | None = Field(default=None, ge=0)
+    away_shots: int | None = Field(default=None, ge=0)
+    home_shots_on_target: int | None = Field(default=None, ge=0)
+    away_shots_on_target: int | None = Field(default=None, ge=0)
+    home_big_chances: int | None = Field(default=None, ge=0)
+    away_big_chances: int | None = Field(default=None, ge=0)
+    home_corners: int | None = Field(default=None, ge=0)
+    away_corners: int | None = Field(default=None, ge=0)
+    home_fouls: int | None = Field(default=None, ge=0)
+    away_fouls: int | None = Field(default=None, ge=0)
+    home_yellow_cards: int | None = Field(default=None, ge=0)
+    away_yellow_cards: int | None = Field(default=None, ge=0)
+    home_red_cards: int | None = Field(default=None, ge=0)
+    away_red_cards: int | None = Field(default=None, ge=0)
+    home_dangerous_attacks: int | None = Field(default=None, ge=0)
+    away_dangerous_attacks: int | None = Field(default=None, ge=0)
+    home_goal_minutes: tuple[int, ...] = ()
+    away_goal_minutes: tuple[int, ...] = ()
+
+
+class SpecialistPanelInput(BaseModel):
+    home_team_id: str = Field(min_length=1, max_length=120)
+    away_team_id: str = Field(min_length=1, max_length=120)
+    kickoff: datetime
+    league_home_goals: float = Field(gt=0, le=8)
+    league_away_goals: float = Field(gt=0, le=8)
+    history: list[HistoricalMatchInput] = Field(min_length=1, max_length=5000)
+    advanced_matches: list[AdvancedMatchInput] = Field(default_factory=list, max_length=5000)
+
+
+@router.post("/analysts/specialists/analyze")
+def analyze_specialists(payload: SpecialistPanelInput) -> dict[str, Any]:
+    """Return separate, evidence-gated specialist forecasts without arbitrary weights."""
+    if payload.home_team_id == payload.away_team_id:
+        raise HTTPException(status_code=422, detail="home_and_away_must_differ")
+    try:
+        history = [HistoricalMatch(**item.model_dump()) for item in payload.history]
+        advanced = [AdvancedMatch(**item.model_dump()) for item in payload.advanced_matches]
+        forecasts = build_specialist_panel(
+            home_team_id=payload.home_team_id,
+            away_team_id=payload.away_team_id,
+            kickoff=payload.kickoff,
+            history=history,
+            advanced_matches=advanced,
+            league_home_goals=payload.league_home_goals,
+            league_away_goals=payload.league_away_goals,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {
+        "status": "specialists_available" if forecasts else "insufficient_specialist_evidence",
+        "forecasts": [item.to_dict() for item in forecasts],
+        "weights": None,
+        "weight_status": "not_fitted_without_chronological_out_of_sample_results",
+        "execution_enabled": False,
+        "explanation": (
+            "Chaque analyste utilise son propre domaine de données. Les analystes sans couverture suffisante sont exclus. "
+            "Les poids ne sont pas inventés : appelez /analysts/consensus/evaluate avec leurs historiques de prévisions "
+            "et résultats pour apprendre des poids sur la période ancienne puis les évaluer sur la période future."
+        ),
     }
