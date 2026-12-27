@@ -4,9 +4,13 @@ on:
   workflow_dispatch:
     inputs:
       max_matches:
-        description: "Maximum matches to import (0 means all available)"
+        description: "Maximum matches to import (0 means all remaining available)"
         required: true
         default: "2000"
+      offset:
+        description: "Skip this many matches in the stable archive order to continue a previous batch"
+        required: true
+        default: "0"
       acknowledge_research_terms:
         description: "Confirm use is limited to StatsBomb's permitted research purposes and attribution"
         type: boolean
@@ -44,7 +48,7 @@ jobs:
       - name: Apply migrations
         run: python scripts/apply_postgres_migrations.py
       - name: Import StatsBomb matches and events
-        run: python scripts/ingest_statsbomb_open_data.py --max-matches "${{ inputs.max_matches }}" | tee statsbomb-import-report.json
+        run: python scripts/ingest_statsbomb_open_data.py --offset "${{ inputs.offset }}" --max-matches "${{ inputs.max_matches }}" | tee statsbomb-import-report.json
       - name: Verify PostgreSQL
         if: always()
         run: python scripts/postgres_health.py
