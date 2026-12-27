@@ -4,7 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -172,7 +172,7 @@ def run_specialist_cycle(
         )
         for fixture in fixtures:
             kickoff = fixture.kickoff.astimezone(timezone.utc)
-            if kickoff > current.astimezone(timezone.utc).replace() + __import__("datetime").timedelta(hours=lookahead_hours):
+            if kickoff > current.astimezone(timezone.utc) + timedelta(hours=lookahead_hours):
                 continue
             history = store.load_history(competition, before=kickoff)
             if len(history) < 10:
