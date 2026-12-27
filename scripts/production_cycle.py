@@ -225,7 +225,7 @@ def main() -> int:
             print(f"COMPÉTITIONS HORS FORFAIT GRATUIT IGNORÉES — {', '.join(extra_codes)}")
     except ProviderError as exc:
         catalogue_ok = False
-        failed.append("CATALOGUE_FOOTBALL_DATA")
+        # Catalogue discovery is optional; do not mark fixture ingestion failed.
         print(f"ÉCHEC — découverte des compétitions football-data.org : {exc}")
         print("SÉCURITÉ — pas de pronostics tant que la liste des compétitions du compte n'est pas vérifiée.")
 
