@@ -76,6 +76,13 @@ def test_sync_persists_injuries_standings_and_uses_team_stats(tmp_path):
     assert result["season"] == 2026
     assert result["current_season_available"] is True
     assert result["injuries"] == 1
+    with store.connect() as con:
+        injury = con.execute(
+            "SELECT status,details_json FROM evidence WHERE evidence_type='injury'"
+        ).fetchone()
+    import json
+    assert injury["status"] == "reported"
+    assert json.loads(injury["details_json"])["confirmation_state"] == "reported_not_officially_confirmed"
     assert result["standings_saved"] == 1
     assert result["team_stats_saved"] == 2
     assert result["external_team_stats"]["fd:10"]["home_goals_for"] == 2.1

@@ -181,6 +181,25 @@ class APIFootballClient:
             "page": page,
         })
 
+    def fixture_lineups(self, fixture_id: int) -> APIFootballPayload:
+        """Fetch the provider-published starting XI and substitutes for a fixture."""
+        if fixture_id <= 0:
+            raise ValueError("fixture_id must be positive")
+        return self._get("fixtures/lineups", {"fixture": fixture_id})
+
+    def player_statistics(
+        self, competition: str, *, season: int, team_id: int, page: int = 1
+    ) -> APIFootballPayload:
+        """Fetch season-to-date player statistics for one provider team."""
+        league = LEAGUE_IDS.get(competition.upper())
+        if league is None:
+            raise ValueError(f"Unsupported competition: {competition}")
+        if team_id <= 0 or page < 1:
+            raise ValueError("team_id and page must be positive")
+        return self._get("players", {
+            "league": league, "season": season, "team": team_id, "page": page,
+        })
+
     def fixture_statistics(self, fixture_id: int) -> APIFootballPayload:
         if fixture_id <= 0:
             raise ValueError("fixture_id must be positive")

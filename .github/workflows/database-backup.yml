@@ -1,0 +1,87 @@
+name: UB200 encrypted database backup and restore test
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ub200-database-backup
+  cancel-in-progress: false
+
+jobs:
+  backup-and-restore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: ub200_restore
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d ub200_restore"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      UB200_DATABASE_URL: ${{ secrets.UB200_DATABASE_URL }}
+      UB200_BACKUP_AGE_RECIPIENT: ${{ secrets.UB200_BACKUP_AGE_RECIPIENT }}
+      UB200_BACKUP_AGE_IDENTITY: ${{ secrets.UB200_BACKUP_AGE_IDENTITY }}
+      UB200_ENV: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install runtime dependencies and age
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[postgres]"
+          sudo apt-get update
+          sudo apt-get install -y age
+      - name: Require database and encryption secrets
+        run: |
+          test -n "$UB200_DATABASE_URL"
+          test -n "$UB200_BACKUP_AGE_RECIPIENT"
+          test -n "$UB200_BACKUP_AGE_IDENTITY"
+      - name: Create encrypted PostgreSQL backup
+        run: |
+          mkdir -p "$RUNNER_TEMP/ub200-backup"
+          python scripts/backup_postgres.py --output "$RUNNER_TEMP/ub200-backup/ub200.dump.age"
+      - name: Store encrypted backup artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ub200-encrypted-db-${{ github.run_id }}
+          path: ${{ runner.temp }}/ub200-backup/ub200.dump.age
+          if-no-files-found: error
+          retention-days: 30
+      - name: Decrypt backup for isolated restore test
+        run: |
+          printf '%s' "$UB200_BACKUP_AGE_IDENTITY" > "$RUNNER_TEMP/ub200-backup/identity.txt"
+          chmod 600 "$RUNNER_TEMP/ub200-backup/identity.txt"
+          age -d -i "$RUNNER_TEMP/ub200-backup/identity.txt" \
+            -o "$RUNNER_TEMP/ub200-backup/ub200.dump" \
+            "$RUNNER_TEMP/ub200-backup/ub200.dump.age"
+      - name: Restore into disposable PostgreSQL 17
+        env:
+          RESTORE_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ub200_restore
+        run: |
+          docker run --rm --network host \
+            -e RESTORE_DATABASE_URL \
+            -v "$RUNNER_TEMP/ub200-backup/ub200.dump:/ub200.dump:ro" \
+            postgres:17 sh -c 'pg_restore --dbname="$RESTORE_DATABASE_URL" --no-owner --no-acl /ub200.dump'
+      - name: Verify restored schema and data
+        env:
+          UB200_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ub200_restore
+        run: python scripts/postgres_health.py
+      - name: Mark source backup as restore-tested
+        env:
+          UB200_DATABASE_URL: ${{ secrets.UB200_DATABASE_URL }}
+        run: python scripts/mark_backup_restore.py --backup-key "gha:${{ github.run_id }}"

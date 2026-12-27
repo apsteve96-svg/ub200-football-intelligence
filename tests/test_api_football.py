@@ -131,3 +131,23 @@ def test_api_football_date_wide_fixtures_include_timezone_without_season():
     assert session.calls[0][1]["params"] == {
         "date": "2026-11-25", "timezone": "Africa/Porto-Novo"
     }
+
+def test_api_football_lineups_and_player_statistics_endpoints():
+    session = Session({"response": [{"team": {"id": 39}, "startXI": []}], "errors": []})
+    client = APIFootballClient("key", session=session, min_interval_seconds=0)
+    client.fixture_lineups(12345)
+    client.player_statistics("FL1", season=2026, team_id=61, page=2)
+    assert session.calls[0][0].endswith("/fixtures/lineups")
+    assert session.calls[0][1]["params"] == {"fixture": 12345}
+    assert session.calls[1][0].endswith("/players")
+    assert session.calls[1][1]["params"] == {
+        "league": 61, "season": 2026, "team": 61, "page": 2
+    }
+
+
+def test_api_football_rejects_invalid_lineup_or_player_ids():
+    client = APIFootballClient("key", session=Session({"response": [], "errors": []}), min_interval_seconds=0)
+    with pytest.raises(ValueError):
+        client.fixture_lineups(0)
+    with pytest.raises(ValueError):
+        client.player_statistics("PL", season=2026, team_id=0)

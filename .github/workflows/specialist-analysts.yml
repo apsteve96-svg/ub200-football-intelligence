@@ -1,0 +1,65 @@
+name: UB200 specialist analyst production cycle
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/specialist-analysts.yml'
+      - 'src/ub200_intelligence/specialist_analysts.py'
+      - 'src/ub200_intelligence/specialist_runtime.py'
+      - 'src/ub200_intelligence/analyst_consensus.py'
+      - 'src/ub200_intelligence/storage.py'
+      - 'src/ub200_intelligence/postgres_store.py'
+      - 'supabase/migrations/**'
+      - 'scripts/apply_postgres_migrations.py'
+      - 'scripts/import_11footy_advanced.py'
+  workflow_dispatch:
+  schedule:
+    - cron: "43 */2 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ub200-production-cycle
+  cancel-in-progress: false
+
+jobs:
+  specialists:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      UB200_DATABASE_URL: ${{ secrets.UB200_DATABASE_URL }}
+      UB200_ENV: production
+      UB200_SPECIALIST_LOOKAHEAD_HOURS: "72"
+      UB200_SPECIALIST_MIN_FIXTURES: "200"
+      UB200_SPECIALIST_MIN_VALIDATION_FIXTURES: "200"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install UB200 PostgreSQL runtime
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev,api,postgres]"
+      - name: Require persistent PostgreSQL credentials
+        run: test -n "$UB200_DATABASE_URL"
+      - name: Apply versioned PostgreSQL migrations
+        run: python scripts/apply_postgres_migrations.py
+
+      - name: Run specialist forecasts, settlements and OOS consensus
+        run: |
+          mkdir -p reports
+          set -o pipefail
+          python -m ub200_intelligence.specialist_runtime | tee reports/specialist-cycle.json
+      - name: Verify persistent PostgreSQL and synchronization health
+        run: python scripts/postgres_health.py
+      - name: Publish specialist cycle report
+        uses: actions/upload-artifact@v4
+        with:
+          name: ub200-specialists-${{ github.run_id }}
+          path: reports/specialist-cycle.json
+          if-no-files-found: error
+          retention-days: 30

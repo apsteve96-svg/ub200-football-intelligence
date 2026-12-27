@@ -29,6 +29,10 @@ pytest
 ## Configuration
 Copier `.env.example` vers `.env`. Les secrets restent locaux et ne doivent jamais être commités.
 
+## Exploitation GitHub-only
+
+Le dépôt peut exécuter les cycles planifiés via GitHub Actions, tester le moteur et publier des artefacts de contrôle téléchargeables. Les snapshots de base joints aux exécutions sont conservés au maximum 90 jours ; le cache Actions sert uniquement de continuité glissante et n'est pas une sauvegarde durable. Une API FastAPI n'est pas accessible en permanence depuis un dépôt GitHub seul : elle nécessite ultérieurement un hébergement et une base persistante. Voir [l'exploitation GitHub-only](docs/GITHUB_ONLY_OPERATIONS.md).
+
 ## Documentation
 - [Architecture](docs/ARCHITECTURE.md)
 - [Plan de réalisation](docs/ROADMAP.md)

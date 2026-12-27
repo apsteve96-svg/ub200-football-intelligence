@@ -1,8 +1,6 @@
 """Daily API-Football enrichment: injuries, standings and team statistics."""
 from __future__ import annotations
 
-import re
-import unicodedata
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from typing import Any, Callable
@@ -29,35 +27,8 @@ class APIFootballStandingRow:
 
 
 def _norm(value: str) -> str:
-    value = unicodedata.normalize("NFKD", value or "")
-    value = "".join(ch for ch in value if not unicodedata.combining(ch))
-    folded = re.sub(r"[^a-z0-9]+", " ", value.lower()).strip()
-    folded = re.sub(r"\b(fc|afc|cf|sc|football club)\b", " ", folded)
-    compact = re.sub(r"[^a-z0-9]+", "", folded)
-    aliases = {
-        "intermilan": "internazionale",
-        "internazionalemilano": "internazionale",
-        "clubatleticodemadrid": "atleticomadrid",
-        "bayer04leverkusen": "bayerleverkusen",
-        "wolves": "wolverhamptonwanderers",
-        "wolverhampton": "wolverhamptonwanderers",
-        "psv": "psveindhoven",
-        "benfica": "slbenfica",
-        "porto": "fcporto",
-        "realbetis": "realbetisbalompie",
-        "manutd": "manchesterunited",
-        "mancity": "manchestercity",
-        "bayernmunich": "bayernmunchen",
-        "monchengladbach": "borussiamonchengladbach",
-        "athleticbilbao": "athleticclub",
-        "psg": "parissaintgermain",
-        "ajax": "ajaxamsterdam",
-        "racingsantander": "realracingclubsantander",
-        "realracingclubdesantander": "realracingclubsantander",
-        "realracingclubsantander": "realracingclubsantander",
-    }
-    return aliases.get(compact, compact)
-
+    from ..identity import normalize_team_name
+    return normalize_team_name(value)
 
 def _cached(
     store: SQLiteStore,
@@ -115,7 +86,8 @@ def _injuries(
     retrieved_at: datetime,
     competition_by_fixture: dict[str, str] | None = None,
 ) -> list[Evidence]:
-    local_by_name = {_norm(name): team_id for team_id, name in local_teams.items()}
+    from ..identity import build_canonical_team_name_index
+    local_by_name = build_canonical_team_name_index(local_teams.items())
     output = []
     for item in rows:
         player = item.get("player") or {}
@@ -162,6 +134,9 @@ def _injuries(
                     if "questionable" in player_type
                     else "structured_provider_report"
                 ),
+                "confirmation_state": "reported_not_officially_confirmed",
+                "source_authority": "third_party_structured_provider",
+                "provider_record_id": f"{fixture_id}:{player['id']}",
             },
         ))
     return output
@@ -335,6 +310,19 @@ def sync_competition(
         upcoming_injuries, competition=competition,
         local_teams=local_teams, retrieved_at=injury_retrieved_at,
     )
+
+    # Link external provider IDs only when the normalized name identifies one
+    # unambiguous canonical team already present in UB200.
+    from ..identity import build_canonical_team_name_index
+    local_identity_index = build_canonical_team_name_index(local_teams.items())
+    for item in upcoming_injuries:
+        team = item.get("team") or {}
+        external_id, external_name = team.get("id"), str(team.get("name") or "")
+        canonical_id = local_identity_index.get(_norm(external_name))
+        if external_id is not None and canonical_id:
+            store.upsert_team_identity_alias(
+                "api-football", str(external_id), canonical_id, external_name
+            )
     evidence_saved = 0 if injuries_cached else store.upsert_evidence(evidence)
 
     standing_rows = _standings(standings, competition, season)
@@ -343,9 +331,10 @@ def sync_competition(
     # Enrich the teams from the first four upcoming fixtures (max eight teams
     # per league/day), keeping the free-tier request budget predictable.
     local_fixtures = store.upcoming_fixtures(
-        competition, after=datetime.now(timezone.utc), limit=4
+        competition, after=datetime(today.year, today.month, today.day, tzinfo=timezone.utc), limit=4
     )
-    local_by_name = {_norm(name): team_id for team_id, name in local_teams.items()}
+    from ..identity import build_canonical_team_name_index
+    local_by_name = build_canonical_team_name_index(local_teams.items())
     teams_to_enrich: dict[int, tuple[str, str]] = {}
     for local_fixture in local_fixtures:
         local_home = _norm(local_fixture.home_team_name or "")
@@ -373,6 +362,9 @@ def sync_competition(
                 team_name = str(team.get("name") or "")
                 local_team_id = local_by_name.get(_norm(team_name))
                 if api_team_id and local_team_id:
+                    store.upsert_team_identity_alias(
+                        "api-football", str(api_team_id), local_team_id, team_name
+                    )
                     teams_to_enrich[int(api_team_id)] = (local_team_id, team_name)
             break
 
@@ -403,6 +395,8 @@ def sync_competition(
                 "team_name": team_name,
                 "competition_id": competition,
                 "as_of_utc": team_retrieved_at,
+                "retrieved_at": team_retrieved_at,
+                "provider": "API-Football",
                 "window_matches": window_matches,
                 "stats": statistics,
             }])

@@ -200,6 +200,10 @@ class TheOddsAPIClient:
                     "average_odds": sum(prices) / len(prices),
                     "fair_probability": None,
                     "bookmaker_count": len({name for name, _ in quotes}),
+                    "bookmaker_quotes": [
+                        {"bookmaker": name, "odds": price}
+                        for name, price in quotes
+                    ],
                 })
         self.snapshots_generated = len(output)
         return output

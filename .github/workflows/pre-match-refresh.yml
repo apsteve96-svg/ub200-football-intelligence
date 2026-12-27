@@ -1,0 +1,51 @@
+name: UB200 top-five pre-match refresh
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/pre-match-refresh.yml'
+      - 'scripts/pre_match_refresh.py'
+      - 'src/ub200_intelligence/providers/football_data.py'
+      - 'src/ub200_intelligence/providers/api_football_daily.py'
+      - 'src/ub200_intelligence/providers/api_football_sync.py'
+      - 'src/ub200_intelligence/storage.py'
+      - 'src/ub200_intelligence/postgres_store.py'
+      - 'supabase/migrations/**'
+      - 'src/ub200_intelligence/identity.py'
+  workflow_dispatch:
+  schedule:
+    - cron: "13 */2 * * *"
+
+permissions:
+  contents: read
+
+# Reuse the canonical PostgreSQL database used by the production cycle.
+concurrency:
+  group: ub200-production-cycle
+  cancel-in-progress: false
+
+jobs:
+  refresh-near-kickoff:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      FOOTBALL_DATA_API_KEY: ${{ secrets.FOOTBALL_DATA_API_KEY }}
+      API_FOOTBALL_KEY: ${{ secrets.API_FOOTBALL_KEY }}
+      UB200_DATABASE_URL: ${{ secrets.UB200_DATABASE_URL }}
+      UB200_ENV: production
+      UB200_PREMATCH_FIXTURE_CACHE_HOURS: "1.75"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install UB200
+        run: python -m pip install -e ".[postgres]"
+      - name: Require persistent PostgreSQL credentials
+        run: test -n "$UB200_DATABASE_URL"
+      - name: Apply versioned PostgreSQL migrations
+        run: python scripts/apply_postgres_migrations.py
+      - name: Refresh fixtures for the next three local days
+        run: python scripts/pre_match_refresh.py

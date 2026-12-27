@@ -2,8 +2,6 @@
 from __future__ import annotations
 
 import json
-import re
-import unicodedata
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
 
@@ -17,14 +15,8 @@ SPORTMONKS_DOCS = "https://docs.sportmonks.com/v3"
 
 
 def _norm(value: str) -> str:
-    value = unicodedata.normalize("NFKD", value or "")
-    value = "".join(ch for ch in value if not unicodedata.combining(ch))
-    folded = re.sub(r"[^a-z0-9]+", " ", value.lower()).strip()
-    folded = re.sub(r"^\d+\s+", "", folded)
-    folded = re.sub(r"\b(fc|afc|cf|sc|football club)\b", " ", folded)
-    compact = re.sub(r"[^a-z0-9]+", "", folded)
-    return compact.replace("munchen", "munich")
-
+    from ..identity import normalize_team_name
+    return normalize_team_name(value)
 
 def _dt(value: Any) -> datetime | None:
     if not value:
@@ -106,7 +98,8 @@ def _match_for_fixture(fixture: dict[str, Any], local_matches: list[dict[str, An
 
 
 def _participant_team_map(fixture: dict[str, Any], local_teams: dict[str, str]) -> dict[int, str]:
-    local_by_name = {_norm(name): team_id for team_id, name in local_teams.items()}
+    from ..identity import build_canonical_team_name_index
+    local_by_name = build_canonical_team_name_index(local_teams.items())
     mapping = {}
     for participant in fixture.get("participants") or []:
         team_id = local_by_name.get(_norm(str(participant.get("name") or "")))
@@ -180,6 +173,9 @@ def _sidelined_evidence(
                 "start_date": start_date,
                 "end_date": end_date,
                 "completed": completed,
+                "confirmation_state": "reported_not_officially_confirmed",
+                "source_authority": "third_party_structured_provider",
+                "provider_record_id": str(sideline_id),
             },
         ))
     return output
@@ -269,6 +265,16 @@ def sync_sportmonks(
         if not detail_cached:
             details_fetched += 1
         participant_map = _participant_team_map(detail, local_teams)
+        from ..identity import build_canonical_team_name_index
+        local_identity_index = build_canonical_team_name_index(local_teams.items())
+        for participant in detail.get("participants") or []:
+            external_id = participant.get("id")
+            external_name = str(participant.get("name") or "")
+            canonical_id = local_identity_index.get(_norm(external_name))
+            if external_id is not None and canonical_id:
+                store.upsert_team_identity_alias(
+                    "sportmonks", str(external_id), canonical_id, external_name
+                )
         evidence_items.extend(
             _sidelined_evidence(detail, participant_map, retrieved_at=detail_retrieved_at)
         )

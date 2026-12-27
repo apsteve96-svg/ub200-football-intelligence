@@ -17,6 +17,8 @@ postgres = ["psycopg[binary]>=3.2,<4"]
 
 [project.scripts]
 ub200 = "ub200_intelligence.cli:main"
+ub200-api = "uvicorn.main:main"
+ub200-specialists = "ub200_intelligence.specialist_runtime:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -33,4 +35,4 @@ target-version = "py311"
 select = ["E4", "E7", "E9", "F"]
 
 [tool.vercel]
-entrypoint = "api/index.py"
+entrypoint = "main:app"

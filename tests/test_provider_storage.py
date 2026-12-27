@@ -116,7 +116,7 @@ def test_summary_counts_cover_every_operational_dataset(tmp_path):
     assert set(counts) == {
         "matches", "teams", "standings", "evidence", "news_articles",
         "market_snapshots", "market_probabilities", "model_predictions", "daily_selections",
-        "advanced_stats", "team_stat_snapshots", "legacy_archive_records", "selection_settlements", "publication_log", "provider_payloads",
+        "advanced_stats", "team_stat_snapshots", "legacy_archive_records", "selection_settlements", "publication_log", "provider_payloads", "source_observations",
     }
     assert all(value == 0 for value in counts.values())
 
@@ -308,3 +308,200 @@ def test_latest_market_odds_compares_latest_quote_per_provider(tmp_path):
     )
     # Use the latest quote per provider, then choose the best current price.
     assert result["fd:multi"][("1X2", "1")] == 2.35
+
+
+def test_load_advanced_history_normalizes_public_match_stats_and_pre_match_cutoff(tmp_path):
+    from ub200_intelligence.storage import SQLiteStore
+
+    store = SQLiteStore(tmp_path / "advanced-history.db")
+    kickoff = datetime(2026, 12, 1, 20, tzinfo=timezone.utc)
+    match = Match(
+        "openmatchday:abc", "openmatchday:ENG_1_premier-league",
+        "public-team:arsenal", "public-team:chelsea", kickoff,
+        status="finished", home_score=2, away_score=1,
+        home_team_name="Arsenal", away_team_name="Chelsea",
+    )
+    store.upsert_matches([match])
+    store.upsert_advanced_stats([{
+        "match_id": match.match_id,
+        "provider": "openmatchday",
+        "competition_id": match.competition_id,
+        "kickoff": kickoff.isoformat(),
+        "retrieved_at": datetime.now(timezone.utc).isoformat(),
+        "stats": {
+            "home_xg": 1.7, "away_xg": 0.8, "home_shots": 15,
+            "away_shots": 7, "home_target": 6, "away_target": 2,
+            "home_corners": 8, "away_corners": 3, "home_yellow": 2,
+        },
+    }])
+    history = store.load_advanced_history(
+        match.competition_id, before=kickoff + timedelta(days=1)
+    )
+    assert len(history) == 1
+    assert history[0].home_xg == 1.7
+    assert history[0].away_shots_on_target == 2
+    assert history[0].home_corners == 8
+    assert history[0].home_yellow_cards == 2
+    assert store.load_advanced_history(match.competition_id, before=kickoff) == []
+
+
+
+def test_team_identity_aliases_are_persistent_and_cannot_be_silently_remapped(tmp_path):
+    from datetime import datetime, timezone
+    from ub200_intelligence.domain import Match
+    from ub200_intelligence.storage import SQLiteStore
+
+    store = SQLiteStore(tmp_path / "identity.sqlite")
+    match = Match(
+        "fd:fixture-1", "PL", "fd:1", "fd:2",
+        datetime(2026, 1, 1, tzinfo=timezone.utc),
+        home_team_name="Manchester United", away_team_name="Arsenal",
+    )
+    store.upsert_matches([match])
+    assert store.upsert_team_identity_alias(
+        "API-Football", "33", "fd:1", "Man United"
+    )
+    assert store.resolve_team_identity("api-football", "33") == "fd:1"
+    assert not store.upsert_team_identity_alias(
+        "api-football", "33", "fd:2", "Man United"
+    )
+    assert store.resolve_team_identity("api-football", "33") == "fd:1"
+
+
+def test_team_identity_alias_requires_matching_canonical_name_and_is_stable(tmp_path):
+    store = SQLiteStore(tmp_path / "team-alias.db")
+    store.upsert_matches([
+        Match(
+            "fd:match", "PL", "fd:arsenal", "fd:chelsea",
+            datetime(2026, 11, 24, tzinfo=timezone.utc),
+            home_team_name="Arsenal FC", away_team_name="Chelsea FC",
+        )
+    ])
+    assert store.upsert_team_identity_alias(
+        "OpenLigaDB", "team-101", "fd:arsenal", "Arsenal"
+    ) is True
+    assert store.resolve_team_identity("openligadb", "team-101") == "fd:arsenal"
+    assert store.upsert_team_identity_alias(
+        "openligadb", "team-101", "fd:chelsea", "Chelsea"
+    ) is False
+    assert store.upsert_team_identity_alias(
+        "openligadb", "team-102", "fd:arsenal", "Chelsea"
+    ) is False
+
+
+def test_team_identity_alias_rejects_same_provider_name_for_other_canonical_club(tmp_path):
+    store = SQLiteStore(tmp_path / "team-alias-collision.db")
+    store.upsert_matches([
+        Match(
+            "fd:one", "PL", "fd:one-team", "fd:two-team",
+            datetime(2026, 11, 24, tzinfo=timezone.utc),
+            home_team_name="Arsenal", away_team_name="Chelsea",
+        ),
+        Match(
+            "fd:three", "PL", "fd:three-team", "fd:four-team",
+            datetime(2026, 11, 25, tzinfo=timezone.utc),
+            home_team_name="Arsenal FC", away_team_name="Tottenham",
+        ),
+    ])
+    assert store.upsert_team_identity_alias(
+        "provider-x", "external-1", "fd:one-team", "Arsenal FC"
+    ) is True
+    assert store.upsert_team_identity_alias(
+        "provider-x", "external-2", "fd:three-team", "Arsenal"
+    ) is False
+
+
+def test_confirmed_injury_requires_verified_official_source_and_basis(tmp_path):
+    store = SQLiteStore(tmp_path / "confirmed-injury.db")
+    now = datetime.now(timezone.utc)
+    unverified = Evidence(
+        "injury-unverified", "fd:arsenal", EvidenceType.INJURY,
+        EvidenceStatus.CONFIRMED, "BBC Sport", "https://example.test/story",
+        now, now, details={"confirmation_state": "reported"},
+    )
+    with pytest.raises(ValueError, match="official_source_verified"):
+        store.upsert_evidence([unverified])
+
+    verified = Evidence(
+        "injury-official", "fd:arsenal", EvidenceType.INJURY,
+        EvidenceStatus.CONFIRMED, "Arsenal official",
+        "https://www.arsenal.com/news/example", now, now,
+        details={
+            "official_source_verified": True,
+            "confirmation_basis": "Official club statement explicitly confirms injury",
+        },
+    )
+    assert store.upsert_evidence([verified]) == 1
+    risks = store.recent_team_risk_evidence(
+        ["fd:arsenal"], since=(now - timedelta(days=1)).isoformat()
+    )
+    assert risks["fd:arsenal"][0]["status"] == "confirmed"
+
+
+def test_evidence_provenance_keeps_each_collection_observation(tmp_path):
+    store = SQLiteStore(tmp_path / "evidence-observations.db")
+    first = datetime(2026, 12, 25, 10, tzinfo=timezone.utc)
+    second = datetime(2026, 12, 25, 12, tzinfo=timezone.utc)
+    for retrieved in (first, second):
+        item = Evidence(
+            "injury-1", "fd:arsenal", EvidenceType.INJURY,
+            EvidenceStatus.REPORTED, "BBC Sport",
+            "https://example.test/arsenal-injury",
+            first - timedelta(hours=1), retrieved,
+            details={"confirmation_state": "reported_not_confirmed"},
+        )
+        store.upsert_evidence([item])
+    observations = store.list_source_observations("evidence", "injury-1:fd:arsenal")
+    assert len(observations) == 2
+    assert observations[0]["source_name"] == "BBC Sport"
+    assert observations[0]["source_url"] == "https://example.test/arsenal-injury"
+    assert observations[0]["evidence_status"] == "reported"
+    assert observations[0]["retrieved_at"] != observations[1]["retrieved_at"]
+
+
+def test_provider_payload_and_match_collection_are_recorded_with_provenance(tmp_path):
+    store = SQLiteStore(tmp_path / "source-observations.db")
+    retrieved = datetime.now(timezone.utc).isoformat()
+    store.upsert_provider_payload(
+        "api-football", "injuries:PL:2026", {"data": [{"player": 7}]}, retrieved
+    )
+    store.upsert_matches([Match(
+        "fd:77", "PL", "fd:arsenal", "fd:chelsea",
+        datetime(2026, 12, 26, 18, tzinfo=timezone.utc),
+        status="timed", home_team_name="Arsenal", away_team_name="Chelsea",
+    )])
+    payload_obs = store.list_source_observations(
+        "provider_payload", "api-football:injuries:PL:2026"
+    )
+    match_obs = store.list_source_observations("match", "fd:77")
+    assert payload_obs[0]["source_name"] == "api-football"
+    assert payload_obs[0]["retrieved_at"] == retrieved
+    assert match_obs[0]["source_name"] == "football-data.org"
+
+
+def test_market_snapshots_keep_individual_bookmaker_prices_for_same_market(tmp_path):
+    store = SQLiteStore(tmp_path / "bookmaker-quotes.db")
+    captured = datetime.now(timezone.utc).isoformat()
+    store.upsert_market_snapshots([{
+        "match_id": "fd:quotes",
+        "provider_event_id": "odds-event-1",
+        "captured_at": captured,
+        "market": "1X2",
+        "selection": "1",
+        "best_odds": 2.1,
+        "average_odds": 2.0,
+        "bookmaker_count": 2,
+        "bookmaker_quotes": [
+            {"bookmaker": "book-a", "odds": 2.1},
+            {"bookmaker": "book-b", "odds": 1.9},
+        ],
+    }])
+    with store.connect() as con:
+        rows = con.execute(
+            """SELECT bookmaker,odds FROM market_quote_snapshots
+               WHERE match_id=? ORDER BY bookmaker""",
+            ("fd:quotes",),
+        ).fetchall()
+    assert [(row["bookmaker"], row["odds"]) for row in rows] == [
+        ("book-a", 2.1), ("book-b", 1.9),
+    ]
