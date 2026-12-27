@@ -51,3 +51,20 @@ def test_top_five_history_audit_does_not_count_unfinished_or_other_leagues(tmp_p
     assert report["competitions"]["PL"]["finished_matches"] == 0
     assert "ELC" not in report["competitions"]
     assert report["all_meet_minimum"] is False
+
+
+def test_top_five_audit_accepts_common_finished_status_aliases(tmp_path):
+    store = SQLiteStore(tmp_path / "coverage-statuses.db")
+    store.upsert_matches([
+        Match(
+            match_id=f"PL:{status}", competition_id="PL",
+            home_team_id=f"home:{status}", away_team_id=f"away:{status}",
+            kickoff=datetime(2025, 9, 1, tzinfo=timezone.utc),
+            status=status, home_score=2, away_score=1,
+            home_team_name="Home", away_team_name="Away",
+        )
+        for status in ("FT", "AET", "PEN")
+    ])
+    report = audit(store, min_seasons=1, min_matches=3)
+    assert report["competitions"]["PL"]["finished_matches"] == 3
+    assert report["all_meet_minimum"] is False
