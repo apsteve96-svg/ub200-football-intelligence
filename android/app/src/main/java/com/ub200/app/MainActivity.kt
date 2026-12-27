@@ -4,6 +4,8 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -385,9 +387,12 @@ private fun MatchesScreen(
             )
         }
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
                 FilterChip(selectedCompetition == "Tous", { onCompetition("Tous") }, label = { Text("Tous") })
-                competitions.take(5).forEach { code ->
+                competitions.forEach { code ->
                     FilterChip(selectedCompetition == code, { onCompetition(code) }, label = { Text(code) })
                 }
             }
@@ -455,6 +460,13 @@ private fun AnalysisScreen(
                     Text(
                         "Ces probabilités ne signifient pas que les marchés ont passé les contrôles de validation.",
                         style = MaterialTheme.typography.bodySmall
+                    )
+                }
+                item {
+                    StatusCard(
+                        "Contexte avancé à compléter",
+                        "La version actuelle ne fournit pas encore une synthèse H2H, les tirs, corners, cartons, ni les absences/blessures vérifiées. Ces informations ne sont pas simulées et ne sont pas utilisées comme facteurs confirmés.",
+                        false
                     )
                 }
                 item {
@@ -615,6 +627,7 @@ private fun HistoryScreen(data: JSONObject?, loading: Boolean, onRefresh: () -> 
                         Text(row.optString("market"), style = MaterialTheme.typography.titleMedium)
                         Text("${row.optInt("wins")} gagnés / ${row.optInt("settled")} réglés · réussite $hit")
                         Text("Cotes enregistrées : ${row.optInt("priced")}")
+                        ProbabilityRow("Taux de réussite", row.optDouble("hit_rate"))
                     }
                 }
             }
