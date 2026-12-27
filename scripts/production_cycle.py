@@ -37,6 +37,7 @@ from ub200_intelligence.providers.public_collection import (
     DEFAULT_ARCHIVE_SEASONS, collect_open_datasets,
 )
 from ub200_intelligence.storage import SQLiteStore
+from ub200_intelligence.postgres_store import open_store
 from ub200_intelligence.settlement import report_by_market, settle_pending
 from ub200_intelligence.publishing.telegram import TelegramPublisher
 
