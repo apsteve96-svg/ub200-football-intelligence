@@ -344,6 +344,31 @@ DROP TRIGGER IF EXISTS ub200_sync_specialist_forecasts ON public.specialist_fore
 CREATE TRIGGER ub200_sync_specialist_forecasts AFTER INSERT OR UPDATE OR DELETE ON public.specialist_forecasts
 FOR EACH ROW EXECUTE FUNCTION ub200.capture_sync_event('specialist_forecast', 'match_id');
 
+
+DROP TRIGGER IF EXISTS ub200_sync_market_snapshots ON public.market_snapshots;
+CREATE TRIGGER ub200_sync_market_snapshots AFTER INSERT OR UPDATE OR DELETE ON public.market_snapshots
+FOR EACH ROW EXECUTE FUNCTION ub200.capture_sync_event('market_snapshot', 'match_id');
+
+DROP TRIGGER IF EXISTS ub200_sync_market_quotes ON public.market_quote_snapshots;
+CREATE TRIGGER ub200_sync_market_quotes AFTER INSERT OR UPDATE OR DELETE ON public.market_quote_snapshots
+FOR EACH ROW EXECUTE FUNCTION ub200.capture_sync_event('market_quote', 'match_id');
+
+DROP TRIGGER IF EXISTS ub200_sync_advanced_stats ON public.advanced_stats;
+CREATE TRIGGER ub200_sync_advanced_stats AFTER INSERT OR UPDATE OR DELETE ON public.advanced_stats
+FOR EACH ROW EXECUTE FUNCTION ub200.capture_sync_event('advanced_stats', 'match_id');
+
+DROP TRIGGER IF EXISTS ub200_sync_model_predictions ON public.model_predictions;
+CREATE TRIGGER ub200_sync_model_predictions AFTER INSERT OR UPDATE OR DELETE ON public.model_predictions
+FOR EACH ROW EXECUTE FUNCTION ub200.capture_sync_event('model_prediction', 'match_id');
+
+DROP TRIGGER IF EXISTS ub200_sync_news_articles ON public.news_articles;
+CREATE TRIGGER ub200_sync_news_articles AFTER INSERT OR UPDATE OR DELETE ON public.news_articles
+FOR EACH ROW EXECUTE FUNCTION ub200.capture_sync_event('news_article', 'article_id');
+
+DROP TRIGGER IF EXISTS ub200_sync_evidence ON public.evidence;
+CREATE TRIGGER ub200_sync_evidence AFTER INSERT OR UPDATE OR DELETE ON public.evidence
+FOR EACH ROW EXECUTE FUNCTION ub200.capture_sync_event('evidence', 'evidence_id');
+
 -- Grant runtime table access only when the Supabase service role exists.
 DO $$
 BEGIN
