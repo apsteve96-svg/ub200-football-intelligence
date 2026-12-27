@@ -43,5 +43,7 @@ jobs:
         env:
           UB200_PUBLIC_SEASONS: ${{ inputs.seasons || '2022-23,2023-24,2024-25,2025-26,2026-27' }}
         run: python scripts/ingest_public_datasets.py
+      - name: Refresh independent OpenLigaDB match archive with attribution
+        run: python scripts/ingest_openligadb.py
       - name: Verify database and archive persistence
         run: python scripts/postgres_health.py
