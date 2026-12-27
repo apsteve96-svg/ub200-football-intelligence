@@ -206,8 +206,10 @@ def collect_open_datasets(
 
     for source in ("open-matchday", "openplay", "statsbomb-open-data", "11footy-dataset"):
         reports.append({
-            "source": source, "status": "blocked_by_license_policy",
+            "source": source,
+            "status": "research_lane_available_not_yet_imported",
             "policy": SOURCE_POLICY[source],
+            "next_step": "run isolated non-commercial research importer/backtest; do not mix into live production fixtures",
         })
 
     return {
