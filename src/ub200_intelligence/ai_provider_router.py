@@ -73,9 +73,12 @@ class AIProviderRouter:
         key = self._env("FREEAI_API")
         if not key:
             raise AIProviderError("Free.ai: credential not configured")
+        model = self._env("FREEAI_MODEL", default="auto")
+        if model != "auto":
+            raise AIProviderError("Free.ai disabled: only the documented free auto route is enabled")
         return self._chat_completion(
             prompt, provider="Free.ai", key=key,
-            model=self._env("FREEAI_MODEL", default="auto"),
+            model=model,
             endpoint="https://api.free.ai/v1/chat/completions",
         )
 
