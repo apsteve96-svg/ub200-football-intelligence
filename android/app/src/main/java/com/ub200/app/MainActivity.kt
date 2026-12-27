@@ -539,7 +539,7 @@ private fun MarketsScreen(
             }
             item {
                 Text("Confiance et fraîcheur", style = MaterialTheme.typography.titleMedium)
-                Text("Score de confiance : ${confidence?.optInt("score") ?: 0} / 100")
+                Text("Score de confiance : ${(confidence?.optDouble("score")?.times(100.0)?.toInt() ?: 0)} / 100")
                 Text("Historique : ${confidence?.optInt("sample_size") ?: 0} matchs · calibration : ${confidence?.optInt("calibration_matches") ?: 0}")
                 Text("Cotes observées : ${decision.optInt("quote_count", 0)}")
                 Text("Prédiction enregistrée : ${decision.optString("prediction_generated_at", "indisponible")}")
