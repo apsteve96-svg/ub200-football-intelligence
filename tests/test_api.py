@@ -107,7 +107,7 @@ def test_analyst_consensus_api_fits_weights_without_activating_them():
             })
     response = TestClient(api.app).post(
         "/api/v1/analysts/consensus/evaluate",
-        json={"forecasts": forecasts, "minimum_fixtures": 200},
+        json={"forecasts": forecasts, "minimum_fixtures": 200, "minimum_validation_fixtures": 50},
     )
     assert response.status_code == 200
     payload = response.json()
