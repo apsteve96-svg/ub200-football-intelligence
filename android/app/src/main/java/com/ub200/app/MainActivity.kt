@@ -749,7 +749,7 @@ private fun SettingsScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) { Text("Ouvrir le lien d'inscription 1xBet") }
                     Text(
-                        "Bonus de bienvenue annoncé : jusqu'à 200 %, selon les conditions, l'éligibilité et les règles de 1xBet. Vérifiez les conditions officielles avant toute inscription.",
+                        "Bonus de bienvenue annoncé : 200 %, sous réserve des conditions, de l'éligibilité et des règles de 1xBet. Vérifiez aussi que le service et l'offre sont autorisés dans votre pays.",
                         style = MaterialTheme.typography.bodySmall
                     )
                     Text(
