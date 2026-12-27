@@ -2,12 +2,14 @@
 from __future__ import annotations
 
 import argparse
+import os
 import csv
 from datetime import datetime, timezone
 from pathlib import Path
 
 from ub200_intelligence.domain import Match
 from ub200_intelligence.storage import SQLiteStore
+from ub200_intelligence.postgres_store import open_store
 
 ALLOWED_COMPETITIONS = {"PL", "PD", "SA", "BL1", "FL1"}
 REQUIRED_COLUMNS = {
@@ -137,7 +139,7 @@ def main() -> int:
     if args.dry_run:
         print(f"VALIDATION OK: {len(matches)} finished matches; no database changed.")
         return 0
-    store = SQLiteStore(args.db)
+    store = open_store() if os.getenv('UB200_DATABASE_URL', '').strip() else SQLiteStore(args.db)
     to_write, report = reconcile_archive(store, matches)
     written = store.upsert_matches(to_write)
     print(

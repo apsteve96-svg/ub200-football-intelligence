@@ -10,6 +10,8 @@ from zoneinfo import ZoneInfo
 from ub200_intelligence.domain import Match
 from ub200_intelligence.providers.football_data import FootballDataClient, ProviderError
 from ub200_intelligence.storage import SQLiteStore
+from ub200_intelligence.postgres_store import open_store
+from ub200_intelligence.operations import tracked_job
 
 TOP_FIVE = ("PL", "PD", "SA", "BL1", "FL1")
 LOCAL_TZ = ZoneInfo("Africa/Porto-Novo")
@@ -28,14 +30,14 @@ def _restore_matches(rows: list[dict]) -> list[Match]:
     ]
 
 
+@tracked_job("pre_match_refresh", max_attempts=2)
 def main() -> int:
     now = datetime.now(timezone.utc)
     local_today = now.astimezone(LOCAL_TZ).date()
     date_from = local_today
     date_to = local_today + timedelta(days=3)
     cache_hours = max(0.25, float(os.getenv("UB200_PREMATCH_FIXTURE_CACHE_HOURS", "1.75")))
-    db_path = Path(os.getenv("UB200_DB_PATH", "data/ub200_intelligence.db"))
-    store = SQLiteStore(db_path)
+    store = open_store()
     client = FootballDataClient(min_interval_seconds=9.0)
     successes = 0
     failures = []

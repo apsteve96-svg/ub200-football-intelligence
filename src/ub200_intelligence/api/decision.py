@@ -165,9 +165,16 @@ def analyze_stored_match(
                ORDER BY generated_at DESC LIMIT 1""",
             (match_id, model_version, kickoff.isoformat()),
         ).fetchone()
-        quote_table = con.execute(
-            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='market_quote_snapshots'"
-        ).fetchone()
+        if getattr(store, "dialect", "sqlite") == "postgres":
+            quote_table = con.execute(
+                "SELECT 1 FROM information_schema.tables "
+                "WHERE table_schema=current_schema() AND table_name=?",
+                ("market_quote_snapshots",),
+            ).fetchone()
+        else:
+            quote_table = con.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='market_quote_snapshots'"
+            ).fetchone()
         quote_rows = (
             con.execute(
                 """SELECT bookmaker,market,selection,odds,captured_at,line

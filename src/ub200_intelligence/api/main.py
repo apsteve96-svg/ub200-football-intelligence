@@ -14,7 +14,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from ub200_intelligence.domain import Match
 from ub200_intelligence.engine import FootballAnalysisEngine
 from ub200_intelligence.storage import SQLiteStore
+from ub200_intelligence.postgres_store import PostgresStore
 from ub200_intelligence.api.decision import router as decision_router, analyze_stored_match
+from ub200_intelligence.api.sync import router as sync_router
+from ub200_intelligence.api.operations import router as operations_router
 
 APP_VERSION = "1.0.0"
 app = FastAPI(title="UB200 Football Intelligence API", version=APP_VERSION)
@@ -39,6 +42,14 @@ class ReadOnlySQLiteStore(SQLiteStore):
 
 
 def _store() -> SQLiteStore:
+    database_url = os.getenv("UB200_DATABASE_URL", "").strip()
+    if database_url:
+        try:
+            return PostgresStore(database_url, read_only=True)
+        except RuntimeError as exc:
+            raise HTTPException(503, "postgres_database_not_configured") from exc
+    if os.getenv("UB200_ENV", "development").lower() == "production":
+        raise HTTPException(503, "postgres_database_url_missing")
     path = _path()
     if not path.is_file():
         raise HTTPException(503, "database_not_initialized")
@@ -55,6 +66,8 @@ def require_api_token(authorization: str | None = Header(default=None)) -> None:
         raise HTTPException(401, "unauthorized", headers={"WWW-Authenticate": "Bearer"})
 
 app.include_router(decision_router, prefix="/api/v1", dependencies=[Depends(require_api_token)])
+app.include_router(sync_router, prefix="/api/v1", dependencies=[Depends(require_api_token)])
+app.include_router(operations_router, prefix="/api/v1", dependencies=[Depends(require_api_token)])
 
 def _serialize(row: sqlite3.Row) -> dict[str, Any]:
     return {"id": row["match_id"], "competition": row["competition_id"], "home_team_id": row["home_team_id"], "away_team_id": row["away_team_id"], "home_team": row["home_team_name"] or row["home_team_id"], "away_team": row["away_team_name"] or row["away_team_id"], "kickoff": datetime.fromisoformat(row["kickoff"]).astimezone(timezone.utc).isoformat(), "status": row["status"], "home_score": row["home_score"], "away_score": row["away_score"]}
@@ -63,23 +76,25 @@ def _query_match(store: SQLiteStore, match_id: str):
     with store.connect() as con:
         return con.execute("SELECT m.*,h.team_name AS home_team_name,a.team_name AS away_team_name FROM matches m LEFT JOIN teams h ON h.team_id=m.home_team_id LEFT JOIN teams a ON a.team_id=m.away_team_id WHERE m.match_id=?", (match_id,)).fetchone()
 
+@app.get("/health/live")
 @app.get("/health")
 def health():
-    return {"status":"ok","version":APP_VERSION,"database":"ready" if _path().is_file() else "not_initialized"}
+    configured = bool(os.getenv("UB200_DATABASE_URL", "").strip()) or _path().is_file()
+    return {"status": "ok", "version": APP_VERSION,
+            "database": "configured" if configured else "not_initialized"}
 
 
+@app.get("/health/ready")
 @app.get("/ready")
 def ready():
-    if not _path().is_file():
-        raise HTTPException(503, "database_not_initialized")
     if os.getenv("UB200_ENV", "development").lower() == "production" and not os.getenv("UB200_API_TOKEN", "").strip():
         raise HTTPException(503, "api_token_not_configured")
     try:
         with _store().connect() as con:
             con.execute("SELECT 1").fetchone()
-    except sqlite3.Error as exc:
+    except Exception as exc:
         raise HTTPException(503, "database_not_ready") from exc
-    return {"status":"ready","version":APP_VERSION}
+    return {"status": "ready", "version": APP_VERSION}
 
 @app.get("/api/v1/summary", dependencies=[Depends(require_api_token)])
 def summary():

@@ -9,6 +9,7 @@ from pathlib import Path
 from ub200_intelligence.backtesting import rolling_backtest, weighted_backtest_summary
 from ub200_intelligence.providers.football_data import FREE_TIER_COMPETITIONS
 from ub200_intelligence.storage import SQLiteStore
+from ub200_intelligence.postgres_store import open_store
 
 
 def weighted_backtest_summary_from_dicts(reports: list[dict[str, object]]) -> dict[str, object]:
@@ -22,10 +23,13 @@ def weighted_backtest_summary_from_dicts(reports: list[dict[str, object]]) -> di
 
 def main() -> int:
     database = Path(os.getenv("UB200_DB_PATH", "data/ub200_intelligence.db"))
-    if not database.exists():
-        print(f"BASE ABSENTE — {database}")
-        return 2
-    store = SQLiteStore(database)
+    if os.getenv("UB200_DATABASE_URL", "").strip():
+        store = open_store()
+    else:
+        if not database.exists():
+            print(f"BASE ABSENTE — {database}")
+            return 2
+        store = SQLiteStore(database)
     reports = []
     factor_holdout_reports = []
     as_of = datetime.now(timezone.utc)
