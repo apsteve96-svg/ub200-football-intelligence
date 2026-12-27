@@ -10,6 +10,7 @@ from typing import Any
 from ub200_intelligence.challenger_backtest import rolling_goal_rate_backtest
 from ub200_intelligence.providers.football_data import FREE_TIER_COMPETITIONS
 from ub200_intelligence.storage import SQLiteStore
+from ub200_intelligence.postgres_store import open_store
 
 
 _METRICS = (
@@ -44,11 +45,13 @@ def _weighted_summary(reports: list[dict[str, Any]]) -> dict[str, Any]:
 
 def main() -> int:
     database = Path(os.getenv("UB200_DB_PATH", "data/ub200_intelligence.db"))
-    if not database.exists():
-        print(f"BASE ABSENTE — {database}")
-        return 2
-
-    store = SQLiteStore(database)
+    if os.getenv("UB200_DATABASE_URL", "").strip():
+        store = open_store()
+    else:
+        if not database.exists():
+            print(f"BASE ABSENTE — {database}")
+            return 2
+        store = SQLiteStore(database)
     as_of = datetime.now(timezone.utc)
     factors = (
         "combined", "xg", "shots", "shots_on_target", "big_chances",
