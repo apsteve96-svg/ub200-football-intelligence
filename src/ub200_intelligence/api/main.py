@@ -227,6 +227,9 @@ def stored_specialist_analysis(
             "validation_fixtures": int(consensus["validation_fixtures"]),
             "activation_status": consensus["activation_status"],
         }
+        reliability = metrics.get("analysts", {}) if isinstance(metrics, dict) else {}
+        for item in forecasts:
+            item["validation"] = reliability.get(item["analyst"])
         available = {
             item["analyst"]: weights.get(item["analyst"], 0.0)
             for item in forecasts
