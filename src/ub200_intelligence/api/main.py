@@ -14,6 +14,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from ub200_intelligence.domain import Match
 from ub200_intelligence.engine import FootballAnalysisEngine
 from ub200_intelligence.storage import SQLiteStore
+from ub200_intelligence.postgres_store import PostgresStore
 from ub200_intelligence.api.decision import router as decision_router, analyze_stored_match
 
 APP_VERSION = "1.0.0"
@@ -39,6 +40,12 @@ class ReadOnlySQLiteStore(SQLiteStore):
 
 
 def _store() -> SQLiteStore:
+    database_url = os.getenv("UB200_DATABASE_URL", "").strip()
+    if database_url:
+        try:
+            return PostgresStore(database_url, read_only=True)
+        except RuntimeError as exc:
+            raise HTTPException(503, "postgres_database_not_configured") from exc
     path = _path()
     if not path.is_file():
         raise HTTPException(503, "database_not_initialized")
@@ -65,21 +72,21 @@ def _query_match(store: SQLiteStore, match_id: str):
 
 @app.get("/health")
 def health():
-    return {"status":"ok","version":APP_VERSION,"database":"ready" if _path().is_file() else "not_initialized"}
+    configured = bool(os.getenv("UB200_DATABASE_URL", "").strip()) or _path().is_file()
+    return {"status": "ok", "version": APP_VERSION,
+            "database": "configured" if configured else "not_initialized"}
 
 
 @app.get("/ready")
 def ready():
-    if not _path().is_file():
-        raise HTTPException(503, "database_not_initialized")
     if os.getenv("UB200_ENV", "development").lower() == "production" and not os.getenv("UB200_API_TOKEN", "").strip():
         raise HTTPException(503, "api_token_not_configured")
     try:
         with _store().connect() as con:
             con.execute("SELECT 1").fetchone()
-    except sqlite3.Error as exc:
+    except Exception as exc:
         raise HTTPException(503, "database_not_ready") from exc
-    return {"status":"ready","version":APP_VERSION}
+    return {"status": "ready", "version": APP_VERSION}
 
 @app.get("/api/v1/summary", dependencies=[Depends(require_api_token)])
 def summary():
