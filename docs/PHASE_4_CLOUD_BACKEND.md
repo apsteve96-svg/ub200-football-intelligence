@@ -10,6 +10,7 @@ Implemented in the branch:
 - A checksum-protected migration runner.
 - An idempotent SQLite-to-PostgreSQL import/reconciliation utility.
 - Android incremental sync endpoints: `GET /api/v1/sync/changes` and `POST /api/v1/sync/ack`.
+- Authenticated provider status endpoint: `GET /api/v1/providers/status`.
 - Database triggers writing change events for fixtures, teams, standings, odds, advanced statistics, predictions, evidence, news and selections.
 - GitHub worker workflows changed to use `UB200_DATABASE_URL`, not Actions cache, as the canonical store.
 - PostgreSQL service-backed CI checks and health/smoke scripts.
