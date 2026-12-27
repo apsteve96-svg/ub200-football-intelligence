@@ -129,12 +129,12 @@ class AIProviderRouter:
                 extra_headers={"HTTP-Referer": "https://github.com/apsteve96-svg/ub200-football-intelligence",
                                "X-Title": "UB200 Football Intelligence"},
                 require_free_model=True)))
-        if nvidia_key and self._enabled("UB200_ENABLE_NVIDIA_AI", False):
+        if nvidia_key and self._enabled("UB200_ENABLE_NVIDIA_AI", True):
             providers.append(("nvidia", lambda: self._chat_completion(
                 prompt, provider="NVIDIA NIM", key=nvidia_key,
                 model=self._env("NVIDIA_MODEL", default="meta/llama-3.3-70b-instruct"),
                 endpoint="https://integrate.api.nvidia.com/v1/chat/completions")))
-        if xai_key and self._enabled("UB200_ENABLE_XAI_AI", False):
+        if xai_key and self._enabled("UB200_ENABLE_XAI_AI", True):
             providers.append(("xai", lambda: self._chat_completion(
                 prompt, provider="xAI", key=xai_key,
                 model=self._env("XAI_MODEL", default="grok-3-mini"),
