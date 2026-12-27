@@ -29,10 +29,10 @@ jobs:
       UB200_ENABLE_OPENROUTER_AI: ${{ vars.UB200_ENABLE_OPENROUTER_AI || 'true' }}
       NVIDIA_API: ${{ secrets.NVIDIA_API }}
       NVIDIA_MODEL: ${{ vars.NVIDIA_MODEL || 'meta/llama-3.3-70b-instruct' }}
-      UB200_ENABLE_NVIDIA_AI: ${{ vars.UB200_ENABLE_NVIDIA_AI || 'false' }}
+      UB200_ENABLE_NVIDIA_AI: ${{ vars.UB200_ENABLE_NVIDIA_AI || 'true' }}
       GROK_API: ${{ secrets.GROK_API }}
       XAI_MODEL: ${{ vars.XAI_MODEL || 'grok-3-mini' }}
-      UB200_ENABLE_XAI_AI: ${{ vars.UB200_ENABLE_XAI_AI || 'false' }}
+      UB200_ENABLE_XAI_AI: ${{ vars.UB200_ENABLE_XAI_AI || 'true' }}
       UB200_DATABASE_URL: ${{ secrets.UB200_DATABASE_URL }}
       UB200_ENV: production
       UB200_HISTORY_DAYS: "365"
