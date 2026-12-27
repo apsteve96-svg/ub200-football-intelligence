@@ -25,7 +25,7 @@ def make_dataset(n=240):
 
 
 def test_learns_weights_from_older_matches_and_reports_future_validation():
-    result = fit_analyst_consensus(make_dataset())
+    result = fit_analyst_consensus(make_dataset(), minimum_validation_fixtures=60)
     assert result.status == "validated_candidate"
     assert result.validation_fixtures >= 60
     assert result.weights["alpha"] > result.weights["beta"]
@@ -60,4 +60,12 @@ def test_invalid_probabilities_rejected():
 def test_validation_is_chronological_and_not_in_training():
     records = make_dataset()
     result = fit_analyst_consensus(records)
+    assert result.validation_fixtures == 72
+
+
+
+def test_default_holdout_gate_refuses_small_validation_sample():
+    result = fit_analyst_consensus(make_dataset())
+    assert result.status == "insufficient_validation_evidence"
+    assert result.weights == {}
     assert result.validation_fixtures == 72
