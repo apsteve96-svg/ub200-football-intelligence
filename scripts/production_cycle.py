@@ -34,6 +34,7 @@ from ub200_intelligence.providers.free_sources import (
     ExternalProviderError, FootballDataIOClient, SportmonksClient,
 )
 from ub200_intelligence.providers.sportmonks_sync import sync_sportmonks
+from ub200_intelligence.providers.context_data import sync_api_football_context
 from ub200_intelligence.providers.rss_news import RSSNewsCollector
 from ub200_intelligence.providers.public_collection import (
     DEFAULT_ARCHIVE_SEASONS, collect_open_datasets,
@@ -462,6 +463,25 @@ def main() -> int:
             for key in ("fixtures_error", "odds_error", "injury_error"):
                 if api_football.get(key):
                     print(f"API-FOOTBALL — {key}: {api_football[key]}")
+            if os.getenv("UB200_ENABLE_CONTEXT_DATA", "true").strip().lower() in {"1", "true", "yes", "on"}:
+                try:
+                    context = sync_api_football_context(
+                        store, APIFootballClient(), now=datetime.now(timezone.utc)
+                    )
+                    print(
+                        f"CONTEXTE PRÉ-MATCH — fixtures rapprochées={context['fixtures']} ; "
+                        f"preuves indisponibilités/compositions={context['evidence_saved']} ; "
+                        f"compositions confirmées={context['lineup_records']} ; "
+                        f"statistiques joueurs={context['player_records']} ; "
+                        f"snapshots calendrier/H2H={context['schedule_snapshots']} ; "
+                        f"lineups activées={context['lineups_enabled']} ; "
+                        f"stats joueurs activées={context['player_stats_enabled']}"
+                    )
+                except Exception as exc:
+                    print(
+                        "CONTEXTE PRÉ-MATCH — enrichissement isolé indisponible : "
+                        f"{type(exc).__name__}: {str(exc)[:180]}"
+                    )
         except Exception as exc:
             # A secondary provider must never stop the canonical fixture cycle.
             print(f"API-FOOTBALL — enrichissement complémentaire indisponible : {type(exc).__name__}: {str(exc)[:200]}")
