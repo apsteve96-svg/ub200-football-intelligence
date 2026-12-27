@@ -61,20 +61,19 @@ def record_provider_health(
                                             THEN 0 ELSE provider_health.consecutive_failures+1 END,
                  circuit_open_until=CASE
                      WHEN EXCLUDED.last_success_at IS NOT NULL THEN NULL
-                     WHEN ub200.provider_health.consecutive_failures+1 >= 3
+                     WHEN provider_health.consecutive_failures+1 >= 3
                      THEN now()+interval '5 minutes'
                      ELSE provider_health.circuit_open_until END,
                  updated_at=now()""",
             (
                 provider_key,
                 status,
-                status == "healthy",
+                ok,
                 latency_ms,
                 http_status,
                 error_code,
                 (error_message or "")[:2000] or None,
-                0 if status == "healthy" else 1,
-                ok,
+                0 if ok else 1,
             ),
         )
 
