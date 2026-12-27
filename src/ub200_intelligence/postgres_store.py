@@ -50,6 +50,34 @@ _QMARK = re.compile(r"(?<!\?)\?(?!\?)")
 _JULIANDAY = re.compile(r"julianday\(([^()]*)\)", re.IGNORECASE)
 
 
+
+def _translate_placeholders(sql: str) -> str:
+    """Replace positional placeholders without altering quoted SQL literals."""
+    output = []
+    quote = None
+    index = 0
+    while index < len(sql):
+        char = sql[index]
+        if quote:
+            output.append(char)
+            if char == quote:
+                if index + 1 < len(sql) and sql[index + 1] == quote:
+                    output.append(sql[index + 1])
+                    index += 2
+                    continue
+                quote = None
+            index += 1
+            continue
+        if char in ("'", '"'):
+            quote = char
+            output.append(char)
+        elif char == "?":
+            output.append("%s")
+        else:
+            output.append(char)
+        index += 1
+    return "".join(output)
+
 def translate_sql(statement: str) -> str:
     """Translate the limited SQLite SQL dialect used by UB200 into PostgreSQL."""
     sql = statement.strip()
@@ -67,7 +95,7 @@ def translate_sql(statement: str) -> str:
         lambda match: f"(EXTRACT(EPOCH FROM ({match.group(1)}::timestamptz)) / 86400.0)",
         sql,
     )
-    return _QMARK.sub("%s", sql)
+    return _translate_placeholders(sql)
 
 
 class PostgresConnection:
