@@ -142,13 +142,12 @@ def publish_daily_selection(
 
 def main() -> int:
     global COMPETITIONS
-    db_path = Path(os.getenv("UB200_DB_PATH", "data/ub200_intelligence.db"))
     history_days = max(30, min(int(os.getenv("UB200_HISTORY_DAYS", "365")), 730))
     future_days = max(1, min(int(os.getenv("UB200_FUTURE_DAYS", "14")), 60))
     today = datetime.now(ZoneInfo("Africa/Porto-Novo")).date()
     date_from = today - timedelta(days=history_days)
     date_to = today + timedelta(days=future_days)
-    store = SQLiteStore(db_path)
+    store = open_store()
     client = FootballDataClient(min_interval_seconds=9.0)
     succeeded = 0
     collected_competitions: list[str] = []
