@@ -109,6 +109,7 @@ private fun UB200App() {
     var selected by remember { mutableStateOf<Fixture?>(null) }
     var analysis by remember { mutableStateOf<JSONObject?>(null) }
     var decision by remember { mutableStateOf<JSONObject?>(null) }
+    var history by remember { mutableStateOf<JSONObject?>(null) }
     var search by remember { mutableStateOf("") }
     var competitionFilter by remember { mutableStateOf("Tous") }
     var loading by remember { mutableStateOf(false) }
@@ -144,6 +145,19 @@ private fun UB200App() {
             } catch (e: Exception) {
                 error = e.message ?: "Connexion impossible"
                 connectionStatus = "Échec de connexion"
+            } finally { loading = false }
+        }
+    }
+
+    fun loadHistory() {
+        scope.launch {
+            loading = true
+            error = ""
+            try {
+                history = apiGet(apiBase, apiToken, "/api/v1/history/performance?limit=100")
+                markRefresh()
+            } catch (e: Exception) {
+                error = e.message ?: "Historique indisponible"
             } finally { loading = false }
         }
     }
@@ -208,6 +222,7 @@ private fun UB200App() {
                                 if (item == Screen.HOME || item == Screen.MATCHES) {
                                     if (summary == null) loadCore()
                                 }
+                                if (item == Screen.HISTORY && history == null) loadHistory()
                             },
                             icon = { Text(
                                 when (item) {
@@ -252,7 +267,7 @@ private fun UB200App() {
                         selected, decision, loading,
                         onChooseMatch = { screen = Screen.MATCHES }
                     )
-                    Screen.HISTORY -> HistoryScreen()
+                    Screen.HISTORY -> HistoryScreen(history, loading, onRefresh = { loadHistory() })
                     Screen.SETTINGS -> SettingsScreen(
                         apiBase, { apiBase = it },
                         apiToken, { apiToken = it },
@@ -502,22 +517,76 @@ private fun MarketsScreen(
 }
 
 @Composable
-private fun HistoryScreen() {
+private fun HistoryScreen(data: JSONObject?, loading: Boolean, onRefresh: () -> Unit) {
+    val summary = data?.optJSONObject("summary")
+    val byMarket = data?.optJSONArray("by_market") ?: JSONArray()
+    val items = data?.optJSONArray("items") ?: JSONArray()
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
-            Text("Historique et performances", style = MaterialTheme.typography.headlineSmall)
-            StatusCard(
-                "Données de performance non exposées par l'API",
-                "Le backtest global existe côté serveur, mais aucun endpoint mobile de consultation des anciens pronostics, résultats et métriques n'est encore disponible. Aucun chiffre ne sera inventé.",
-                false
-            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Historique et performances", style = MaterialTheme.typography.headlineSmall)
+                TextButton(onClick = onRefresh) { Text("Actualiser") }
+            }
         }
-        item {
-            Text("À connecter dans le prochain incrément :", style = MaterialTheme.typography.titleMedium)
-            Text("• Pronostics enregistrés et résultats réels")
-            Text("• Précision, Brier score et log loss par marché")
-            Text("• Calibration et couverture des abstentions")
-            Text("• Historique temporel du modèle et comparaison aux références")
+        if (loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+        if (summary == null) item {
+            EmptyState("Historique non chargé", "Connectez l'API avec votre jeton puis actualisez cet écran.")
+        } else {
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MetricCard("Pronostics réglés", summary.optInt("settled").toString(), Modifier.weight(1f))
+                    MetricCard("Gagnés", summary.optInt("wins").toString(), Modifier.weight(1f))
+                    MetricCard("Perdus", summary.optInt("losses").toString(), Modifier.weight(1f))
+                }
+            }
+            item {
+                val hitRate = if (summary.isNull("hit_rate")) "—"
+                    else "%.1f%%".format(summary.optDouble("hit_rate") * 100.0)
+                val roi = if (summary.isNull("roi_percent")) "Non calculable"
+                    else "%.1f%%".format(summary.optDouble("roi_percent"))
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text("Mesures observées", style = MaterialTheme.typography.titleMedium)
+                        Text("Taux de réussite : $hitRate")
+                        Text("Sélections avec cote réelle : ${summary.optInt("priced")}")
+                        Text("ROI : $roi")
+                        Text("Profit : ${if (summary.isNull("profit_units")) "Non calculable" else "%.2f unités".format(summary.optDouble("profit_units"))}")
+                        Text("Le ROI n'est calculé que sur les sélections avec une cote réelle enregistrée.",
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+            item { Text("Performances par marché", style = MaterialTheme.typography.titleLarge) }
+            if (byMarket.length() == 0) item {
+                EmptyState("Aucun résultat par marché", "Les premiers pronostics doivent être réglés avant de produire des statistiques.")
+            }
+            items(byMarket.length()) { index ->
+                val row = byMarket.optJSONObject(index) ?: JSONObject()
+                val hit = if (row.isNull("hit_rate")) "—" else "%.1f%%".format(row.optDouble("hit_rate") * 100.0)
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text(row.optString("market"), style = MaterialTheme.typography.titleMedium)
+                        Text("${row.optInt("wins")} gagnés / ${row.optInt("settled")} réglés · réussite $hit")
+                        Text("Cotes enregistrées : ${row.optInt("priced")}")
+                    }
+                }
+            }
+            item { Text("Derniers pronostics réglés", style = MaterialTheme.typography.titleLarge) }
+            if (items.length() == 0) item {
+                EmptyState("Aucun pronostic réglé", "Les résultats apparaîtront ici après le règlement des sélections.")
+            }
+            items(items.length()) { index ->
+                val row = items.optJSONObject(index) ?: JSONObject()
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("${row.optString("home_team")} — ${row.optString("away_team")}",
+                            style = MaterialTheme.typography.titleMedium)
+                        Text("${row.optString("competition")} · ${row.optString("market")} · ${row.optString("selection")}")
+                        Text("Score ${row.optString("score")} · ${row.optString("outcome").uppercase()}",
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
         }
     }
 }
