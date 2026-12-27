@@ -30,7 +30,9 @@ from ub200_intelligence.providers.football_data import (
 )
 from ub200_intelligence.domain import Match
 from ub200_intelligence.providers.odds_api import TheOddsAPIClient
-from ub200_intelligence.providers.free_sources import ExternalProviderError, SportmonksClient
+from ub200_intelligence.providers.free_sources import (
+    ExternalProviderError, FootballDataIOClient, SportmonksClient,
+)
 from ub200_intelligence.providers.sportmonks_sync import sync_sportmonks
 from ub200_intelligence.providers.rss_news import RSSNewsCollector
 from ub200_intelligence.providers.public_collection import (
@@ -426,6 +428,47 @@ def main() -> int:
             print(f"SPORTMONKS — fournisseur indisponible : {exc}")
     else:
         print("SPORTMONKS — SPORTMONKS_API_KEY absente ; enrichissement ignoré.")
+    # football-data.io is retained as an independent corroboration feed. Its
+    # payload is archived with provenance first; it is NOT promoted into the
+    # canonical fixture table until IDs, timestamps, status and score semantics
+    # have passed a dedicated cross-provider reconciliation test.
+    if os.getenv("FOOTBALLDATA_IO_API", "").strip():
+        try:
+            corroboration_key = f"upcoming:{date_from.isoformat()}:{date_to.isoformat()}"
+            corroboration = store.get_provider_payload(
+                "footballdata.io", corroboration_key, max_age_hours=4.0
+            )
+            if corroboration is None:
+                payload = FootballDataIOClient().fixtures_upcoming(
+                    date_from=date_from.isoformat(), date_to=date_to.isoformat(), limit=100
+                )
+                store.upsert_provider_payload(
+                    "footballdata.io", corroboration_key,
+                    {"data": payload.data, "endpoint": payload.endpoint},
+                    payload.retrieved_at,
+                )
+                payload_data = payload.data
+                payload_source = "API"
+            else:
+                payload_data = corroboration.get("data")
+                payload_source = "cache"
+            if isinstance(payload_data, list):
+                item_count = len(payload_data)
+            elif isinstance(payload_data, dict):
+                candidate = payload_data.get("data", payload_data.get("fixtures"))
+                item_count = len(candidate) if isinstance(candidate, list) else 0
+            else:
+                item_count = 0
+            print(
+                f"FOOTBALL-DATA.IO — {item_count} éléments archivés "
+                f"(source={payload_source}); corroboration uniquement, "
+                "aucune donnée brute injectée dans les probabilités."
+            )
+        except ExternalProviderError as exc:
+            print(f"FOOTBALL-DATA.IO — source complémentaire indisponible : {exc}")
+    else:
+        print("FOOTBALL-DATA.IO — clé absente ; source complémentaire ignorée.")
+
     corrected_dates = store.normalize_daily_selection_dates("Africa/Porto-Novo")
     if corrected_dates:
         print(f"HISTORIQUE — {corrected_dates} dates de sélections réalignées sur les coups d'envoi locaux")
