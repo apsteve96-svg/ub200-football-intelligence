@@ -164,6 +164,41 @@ CREATE TABLE IF NOT EXISTS model_predictions (
     probabilities_json TEXT NOT NULL,
     PRIMARY KEY (match_id, model_version)
 );
+CREATE TABLE IF NOT EXISTS specialist_forecasts (
+    match_id TEXT NOT NULL,
+    model_version TEXT NOT NULL,
+    analyst TEXT NOT NULL,
+    issued_at TEXT NOT NULL,
+    kickoff TEXT NOT NULL,
+    home_probability REAL NOT NULL,
+    draw_probability REAL NOT NULL,
+    away_probability REAL NOT NULL,
+    expected_home_goals REAL NOT NULL,
+    expected_away_goals REAL NOT NULL,
+    evidence_matches INTEGER NOT NULL,
+    evidence_coverage REAL NOT NULL,
+    explanation TEXT NOT NULL,
+    outcome TEXT,
+    settled_at TEXT,
+    PRIMARY KEY (match_id, model_version, analyst)
+);
+CREATE INDEX IF NOT EXISTS idx_specialist_forecasts_kickoff
+    ON specialist_forecasts(kickoff, outcome, analyst);
+CREATE TABLE IF NOT EXISTS specialist_consensus_runs (
+    run_id TEXT PRIMARY KEY,
+    model_version TEXT NOT NULL,
+    generated_at TEXT NOT NULL,
+    status TEXT NOT NULL,
+    training_fixtures INTEGER NOT NULL,
+    validation_fixtures INTEGER NOT NULL,
+    weights_json TEXT NOT NULL,
+    metrics_json TEXT NOT NULL,
+    confidence REAL NOT NULL,
+    activation_status TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_specialist_consensus_latest
+    ON specialist_consensus_runs(model_version, generated_at);
+
 CREATE TABLE IF NOT EXISTS market_probabilities (
     match_id TEXT NOT NULL,
     model_version TEXT NOT NULL,
