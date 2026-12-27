@@ -6,6 +6,8 @@ on:
     paths:
       - '.github/workflows/production-cycle.yml'
       - 'scripts/production_cycle.py'
+      - 'scripts/collect_rss_news.py'
+      - 'src/ub200_intelligence/providers/rss_news.py'
       - 'scripts/audit_top_five_history.py'
       - 'scripts/import_historical_archive.py'
       - 'data/import/pronos_historical_matches.csv'
@@ -66,7 +68,7 @@ jobs:
       UB200_COMPETITIONS: "PL,ELC,BL1,SA,PD,FL1,DED,PPL,BSA,CL,WC,EC"
       UB200_ENABLE_ODDS_COLLECTION: ${{ vars.UB200_ENABLE_ODDS_COLLECTION || 'true' }}
       UB200_ODDS_MARKETS: ${{ vars.UB200_ODDS_MARKETS || 'h2h,totals' }}
-      UB200_DISABLE_PUBLICATION: ${{ (github.event_name == 'push' && 'true') || (inputs.dry_run && 'true') || 'false' }}
+      UB200_DISABLE_PUBLICATION: 'true'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -94,7 +96,9 @@ jobs:
         run: |
           python scripts/import_historical_archive.py --csv data/import/pronos_historical_matches.csv --dry-run
           python scripts/import_historical_archive.py --csv data/import/pronos_historical_matches.csv
-      - name: Collect fixtures, results and reported news; analyze when history permits
+      - name: Collect RSS and Atom team-news feeds (reported evidence only)
+        run: python scripts/collect_rss_news.py
+      - name: Collect fixtures, results and analyze when history permits
         run: python scripts/production_cycle.py
       - name: Report historical coverage of the five major leagues
         run: python scripts/audit_top_five_history.py --min-seasons 5 --min-matches 1500
