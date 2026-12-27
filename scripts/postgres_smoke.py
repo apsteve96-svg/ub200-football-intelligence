@@ -5,6 +5,7 @@ import os
 from datetime import datetime, timezone
 
 from ub200_intelligence.postgres_store import PostgresStore
+from ub200_intelligence.operations import record_provider_health, tracked_job
 
 
 def main() -> int:
@@ -12,6 +13,25 @@ def main() -> int:
     if not dsn:
         raise RuntimeError("UB200_DATABASE_URL is required")
     store = PostgresStore(dsn)
+    record_provider_health(store, "phase4-smoke-provider", ok=True, latency_ms=4, http_status=200)
+
+    @tracked_job("phase4-smoke-job", max_attempts=1)
+    def successful_job():
+        return 0
+
+    successful_job()
+
+    @tracked_job("phase4-smoke-dead-letter", max_attempts=1)
+    def failing_job():
+        raise ValueError("intentional disposable CI dead-letter test")
+
+    try:
+        failing_job()
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("failed job should be re-raised after dead-letter persistence")
+
     now = datetime.now(timezone.utc).isoformat()
     match_id = "phase4-smoke:fixture-001"
     with store.connect() as con:
@@ -45,6 +65,22 @@ def main() -> int:
             (match_id,),
         ).fetchone()
         assert int(events["count"]) >= 1
+        job = con.execute(
+            """SELECT status FROM ub200.job_runs
+               WHERE job_key='phase4-smoke-job' ORDER BY created_at DESC LIMIT 1"""
+        ).fetchone()
+        assert job is not None and job["status"] == "succeeded"
+        dead_letter = con.execute(
+            """SELECT COUNT(*) AS count FROM ub200.dead_letter_jobs
+               WHERE job_key='phase4-smoke-dead-letter'"""
+        ).fetchone()
+        assert int(dead_letter["count"]) == 1
+        provider = con.execute(
+            """SELECT status,consecutive_failures FROM ub200.provider_health
+               WHERE provider_key='phase4-smoke-provider'"""
+        ).fetchone()
+        assert provider is not None and provider["status"] == "healthy"
+        assert int(provider["consecutive_failures"]) == 0
         tables = con.execute(
             """SELECT COUNT(*) AS count FROM information_schema.tables
                WHERE table_schema='public' AND table_name IN
