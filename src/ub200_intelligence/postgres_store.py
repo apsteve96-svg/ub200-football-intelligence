@@ -46,17 +46,17 @@ def _hybrid_row(cursor):
     return build
 
 
-_QMARK = re.compile(r"(?<!\\?)\\?(?!\\?)")
-_JULIANDAY = re.compile(r"julianday\\(([^()]*)\\)", re.IGNORECASE)
+_QMARK = re.compile(r"(?<!\?)\?(?!\?)")
+_JULIANDAY = re.compile(r"julianday\(([^()]*)\)", re.IGNORECASE)
 
 
 def translate_sql(statement: str) -> str:
     """Translate the limited SQLite SQL dialect used by UB200 into PostgreSQL."""
     sql = statement.strip()
-    ignore_insert = bool(re.match(r"INSERT\\s+OR\\s+IGNORE\\s+INTO", sql, re.IGNORECASE))
+    ignore_insert = bool(re.match(r"INSERT\s+OR\s+IGNORE\s+INTO", sql, re.IGNORECASE))
     if ignore_insert:
         sql = re.sub(
-            r"^INSERT\\s+OR\\s+IGNORE\\s+INTO",
+            r"^INSERT\s+OR\s+IGNORE\s+INTO",
             "INSERT INTO",
             sql,
             count=1,
