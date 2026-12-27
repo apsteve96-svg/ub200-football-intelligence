@@ -46,10 +46,10 @@ Les probabilités sont des estimations, pas des garanties. Le projet ne promet a
 ## Collecte réelle des données
 
 Les connecteurs de collecte sont organisés par fournisseur et activables séparément :
-- football-data.org v4 : calendriers, résultats et classements selon les compétitions autorisées par le compte ;
+- football-data.org v4 : calendriers, résultats et classements selon les compétitions autorisées par le compte, dont l'UEFA Champions League (`CL`) lorsque le catalogue du compte l'expose ;
 - Footballdata.io : fixtures du jour et à venir via Bearer token ;
 - Sportmonks v3 : fixtures ; le forfait gratuit est limité notamment à la Danish Superliga et à la Scottish Premiership ;
-- The Odds API v4 : catalogue des sports et cotes selon quota, régions et marchés disponibles ;
+- The Odds API v4 : catalogue des sports et cotes selon quota, régions et marchés disponibles, avec le mapping dédié de l'UEFA Champions League (`soccer_uefa_champs_league`) ;
 - RSS : actualités rapportées, jamais converties automatiquement en faits confirmés.
 
 Les offres gratuites ne donnent pas une couverture illimitée : chaque fournisseur peut limiter les ligues, les saisons, les appels et les données. Le système doit conserver la provenance et s'abstenir lorsqu'une source ne couvre pas un match. Il ne doit jamais remplacer une donnée absente par une supposition.
@@ -84,7 +84,7 @@ python scripts/backtest.py
 
 Le ROI reste volontairement non calculé tant que des cotes bookmaker historiques horodatées ne sont pas disponibles. Une cote actuelle ne peut pas servir à simuler une décision prise dans le passé.
 
-API-Football n'est plus appelée par le cycle de production et n'est plus une dépendance du pipeline. Les sources actives restent indépendantes : football-data.org pour les matchs et résultats, RSS pour les informations rapportées, Sportmonks lorsqu'une clé et une couverture valides sont disponibles, et The Odds API pour les prix réels dans les limites du quota.
+Le cycle de production peut également collecter des snapshots de contexte pré-match via API-Football lorsque `API_FOOTBALL_KEY` est configurée et que `UB200_ENABLE_CONTEXT_DATA` est activée. Les contextes calendrier/repos et les éléments de disponibilité sont conservés avec leur provenance ; ils ne modifient pas automatiquement les probabilités tant que leur intégration et leur validation hors échantillon ne sont pas démontrées. Les statistiques joueurs API-Football restent limitées aux cinq ligues domestiques dont le mapping est validé. Pour l'UEFA Champions League (`CL`), les calendriers/résultats sont collectés via football-data.org, les cotes via The Odds API et les snapshots locaux de calendrier/repos sont activés. Les données UCL sont auditées séparément des cinq championnats domestiques.
 
 ## Import des bases historiques
 
@@ -112,11 +112,11 @@ Le dépôt contient également la configuration non secrète du canal UB200 Nati
 ## Priorité aux API gratuites et IA à coût contrôlé
 
 Les variables d'environnement exactes sont documentées dans `.env.example` :
-- `FOOTBALL_DATA_API_KEY`, `FOOTBALLDATA_IO_API`, `SPORTMONKS_API_KEY`, `THE_ODDS_API_KEY` ;
-- `GEMINI_API_KEY` avec `GEMINI_MODEL=gemini-3.1-flash-lite` par défaut ;
-- `OPENAI_API_KEY` et `OPENAI_MODEL` uniquement comme secours payant ;
+- `FOOTBALL_DATA_API_KEY`, `FOOTBALLDATA_IO_API`, `SPORTMONKS_API_KEY`, `API_FOOTBALL_KEY`, `THE_ODDS_API_KEY` ;
+- `GEMINI_API_KEY`, `FREEAI_API` (route gratuite `auto`), `OPEN_ROUTER_API` (modèles explicitement `:free`), `NVIDIA_API` et `GROK_API` avec activation contrôlée ;
+- aucun appel OpenAI n'est nécessaire dans le chemin de génération configuré pour UB200 ;
 - `BOT_TOKEN` pour le Bot API Telegram. `TELEGRAM_API_ID` et `TELEGRAM_API_HASH` ne sont nécessaires que pour une fonctionnalité MTProto distincte.
 
-Le générateur IA essaie Gemini en premier. OpenAI n'est appelé qu'en cas d'échec Gemini et si la clé OpenAI est configurée. Le contrôle de production ne sonde volontairement pas OpenAI afin d'éviter une dépense de test. Attention : le fallback OpenAI peut être facturé lorsqu'une vraie génération de production l'utilise.
+Le routeur IA essaie les fournisseurs configurés dans l'ordre de priorité défini dans le code et passe au suivant en cas d'échec. Free.ai est limité à la route `auto` et OpenRouter aux identifiants `:free`. NVIDIA et Grok peuvent être désactivés par variables. Les réponses IA sont des outils de rédaction/extraction : elles ne constituent pas une source factuelle indépendante et ne changent pas directement les probabilités numériques.
 
 Les contrôles de connectivité `production-smoke` et `provider-smoke` sont en lecture seule. Ils vérifient les fournisseurs configurés mais ne lancent aucune publication Telegram. Pour lancer le contrôle : GitHub → Actions → UB200 production smoke test → Run workflow.
