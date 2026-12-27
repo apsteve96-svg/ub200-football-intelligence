@@ -45,4 +45,7 @@ jobs:
         run: python scripts/ingest_public_datasets.py
       - name: Refresh independent OpenLigaDB match archive with attribution
         run: python scripts/ingest_openligadb.py
-      - name: Collect RSS and Atom team-news feeds (reported evidence only)\n        run: python scripts/collect_rss_news.py\n      - name: Verify database and archive persistence\n        run: python scripts/postgres_health.py
+      - name: Collect RSS and Atom team-news feeds (reported evidence only)
+        run: python scripts/collect_rss_news.py
+      - name: Verify database and archive persistence
+        run: python scripts/postgres_health.py
