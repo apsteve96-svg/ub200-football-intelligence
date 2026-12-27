@@ -53,6 +53,7 @@ jobs:
       FOOTBALL_DATA_API_KEY: ${{ secrets.FOOTBALL_DATA_API_KEY }}
       FOOTBALLDATA_IO_API: ${{ secrets.FOOTBALLDATA_IO_API }}
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-3.5-flash-lite' }}
       SPORTMONKS_API_KEY: ${{ secrets.SPORTMONKS_API_KEY }}
       API_FOOTBALL_KEY: ${{ secrets.API_FOOTBALL_KEY }}
       THE_ODDS_API_KEY: ${{ secrets.THE_ODDS_API_KEY }}
@@ -65,7 +66,22 @@ jobs:
       UB200_COMPETITIONS: "PL,ELC,BL1,SA,PD,FL1,DED,PPL,BSA,CL,WC,EC"
       UB200_ENABLE_ODDS_COLLECTION: ${{ vars.UB200_ENABLE_ODDS_COLLECTION || 'true' }}
       UB200_ODDS_MARKETS: ${{ vars.UB200_ODDS_MARKETS || 'h2h,totals' }}
-      UB200_DISABLE_PUBLICATION: ${{ (github.event_name == 'push' && 'true') || (inputs.dry_run && 'true') || 'false' }}
+      UB200_ENABLE_PUBLIC_DATASETS: ${{ vars.UB200_ENABLE_PUBLIC_DATASETS || 'true' }}
+      UB200_PUBLIC_SEASONS: ${{ vars.UB200_PUBLIC_SEASONS || '2015-16,2016-17,2017-18,2018-19,2019-20,2020-21,2021-22,2022-23,2023-24,2024-25,2025-26,2026-27' }}
+      UB200_ENABLE_OPENLIGADB: ${{ vars.UB200_ENABLE_OPENLIGADB || 'true' }}
+      UB200_OPENLIGADB_LEAGUES: ${{ vars.UB200_OPENLIGADB_LEAGUES || 'bl1,bl2,bl3' }}
+      UB200_EXTENDED_PROVIDER_DIAGNOSTICS: ${{ vars.UB200_EXTENDED_PROVIDER_DIAGNOSTICS || 'false' }}
+      UB200_ENABLE_LINEUPS: ${{ vars.UB200_ENABLE_LINEUPS || 'false' }}
+      UB200_CONTEXT_LINEUP_FIXTURE_LIMIT: ${{ vars.UB200_CONTEXT_LINEUP_FIXTURE_LIMIT || '5' }}
+      UB200_CONTEXT_PLAYER_TEAM_LIMIT: ${{ vars.UB200_CONTEXT_PLAYER_TEAM_LIMIT || '10' }}
+      UB200_API_FOOTBALL_FIXTURES_CACHE_HOURS: ${{ vars.UB200_API_FOOTBALL_FIXTURES_CACHE_HOURS || '23.5' }}
+      UB200_API_FOOTBALL_ODDS_CACHE_HOURS: ${{ vars.UB200_API_FOOTBALL_ODDS_CACHE_HOURS || '1.75' }}
+      UB200_API_FOOTBALL_INJURIES_CACHE_HOURS: ${{ vars.UB200_API_FOOTBALL_INJURIES_CACHE_HOURS || '1.75' }}
+      UB200_SPECIALIST_LOOKAHEAD_HOURS: ${{ vars.UB200_SPECIALIST_LOOKAHEAD_HOURS || '72' }}
+      UB200_SPECIALIST_MIN_FIXTURES: ${{ vars.UB200_SPECIALIST_MIN_FIXTURES || '200' }}
+      UB200_SPECIALIST_MIN_VALIDATION_FIXTURES: ${{ vars.UB200_SPECIALIST_MIN_VALIDATION_FIXTURES || '200' }}
+      UB200_MODEL_VERSION: ${{ vars.UB200_MODEL_VERSION || 'dixon-coles-multimarket-v2-goals-only' }}
+      UB200_DISABLE_PUBLICATION: 'true'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -74,6 +90,24 @@ jobs:
           cache: pip
       - name: Install UB200
         run: python -m pip install -e ".[postgres,api]"
+      - name: Audit provider configuration without exposing values
+        shell: bash
+        run: |
+          set +x
+          for name in FOOTBALL_DATA_API_KEY FOOTBALLDATA_IO_API SPORTMONKS_API_KEY API_FOOTBALL_KEY THE_ODDS_API_KEY GEMINI_API_KEY UB200_DATABASE_URL TELEGRAM_BOT_TOKEN TELEGRAM_BOT_TOKEN_LEGACY; do
+            if [[ -n "${!name:-}" ]]; then
+              printf 'CONFIGURED — %s\\n' "$name"
+            else
+              printf 'MISSING — %s\\n' "$name"
+            fi
+          done
+          for name in GEMINI_MODEL UB200_ENABLE_PUBLIC_DATASETS UB200_ENABLE_OPENLIGADB UB200_ENABLE_ODDS_COLLECTION UB200_ENABLE_LINEUPS UB200_EXTENDED_PROVIDER_DIAGNOSTICS UB200_PUBLIC_SEASONS UB200_ODDS_MARKETS UB200_OPENLIGADB_LEAGUES; do
+            if [[ -n "${!name:-}" ]]; then
+              printf 'VARIABLE_CONFIGURED — %s\\n' "$name"
+            else
+              printf 'VARIABLE_DEFAULTED — %s\\n' "$name"
+            fi
+          done
       - name: Require persistent PostgreSQL credentials
         run: test -n "$UB200_DATABASE_URL"
       - name: Apply versioned PostgreSQL migrations
