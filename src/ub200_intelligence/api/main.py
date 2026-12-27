@@ -16,6 +16,7 @@ from ub200_intelligence.engine import FootballAnalysisEngine
 from ub200_intelligence.storage import SQLiteStore
 from ub200_intelligence.postgres_store import PostgresStore
 from ub200_intelligence.api.decision import router as decision_router, analyze_stored_match
+from ub200_intelligence.api.sync import router as sync_router
 
 APP_VERSION = "1.0.0"
 app = FastAPI(title="UB200 Football Intelligence API", version=APP_VERSION)
@@ -62,6 +63,7 @@ def require_api_token(authorization: str | None = Header(default=None)) -> None:
         raise HTTPException(401, "unauthorized", headers={"WWW-Authenticate": "Bearer"})
 
 app.include_router(decision_router, prefix="/api/v1", dependencies=[Depends(require_api_token)])
+app.include_router(sync_router, prefix="/api/v1", dependencies=[Depends(require_api_token)])
 
 def _serialize(row: sqlite3.Row) -> dict[str, Any]:
     return {"id": row["match_id"], "competition": row["competition_id"], "home_team_id": row["home_team_id"], "away_team_id": row["away_team_id"], "home_team": row["home_team_name"] or row["home_team_id"], "away_team": row["away_team_name"] or row["away_team_id"], "kickoff": datetime.fromisoformat(row["kickoff"]).astimezone(timezone.utc).isoformat(), "status": row["status"], "home_score": row["home_score"], "away_score": row["away_score"]}
