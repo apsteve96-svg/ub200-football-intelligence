@@ -36,3 +36,17 @@ def test_paid_or_unknown_cost_providers_are_opt_in(monkeypatch):
         assert "No eligible AI provider" in str(exc)
     else:
         raise AssertionError("NVIDIA and xAI must remain opt-in")
+
+def test_accepts_the_exact_secret_names_configured_by_project_owner(monkeypatch):
+    monkeypatch.setenv("OPEN_ROUTER_API", "openrouter-test")
+    monkeypatch.setenv("GROK_API", "grok-test")
+    monkeypatch.setenv("NVIDIA_API", "nvidia-test")
+    monkeypatch.setenv("FREEAI_API", "freeai-test")
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    monkeypatch.delenv("XAI_API_KEY", raising=False)
+    monkeypatch.delenv("NVIDIA_API_KEY", raising=False)
+    assert AIProviderRouter._env("OPEN_ROUTER_API", "OPENROUTER_API_KEY") == "openrouter-test"
+    assert AIProviderRouter._env("GROK_API", "XAI_API_KEY") == "grok-test"
+    assert AIProviderRouter._env("NVIDIA_API", "NVIDIA_API_KEY") == "nvidia-test"
+    # FREEAI_API is intentionally not called until its provider endpoint/contract is verified.
+    assert AIProviderRouter._env("FREEAI_API") == "freeai-test"
