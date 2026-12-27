@@ -67,7 +67,11 @@ def test_source_failures_are_isolated_and_manifests_keep_license(monkeypatch):
         provider == "openfootball-json" and payload["license"] == "CC0-1.0"
         for provider, _endpoint, payload, _at in store.manifests
     )
-    assert {row["source"] for row in report["sources"] if row["status"] == "blocked_by_license_policy"} == {
+    research_sources = {
+        row["source"] for row in report["sources"]
+        if row["status"] == "research_lane_available_not_yet_imported"
+    }
+    assert research_sources == {
         "open-matchday", "openplay", "statsbomb-open-data", "11footy-dataset"
     }
 
