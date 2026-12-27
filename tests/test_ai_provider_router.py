@@ -1,13 +1,27 @@
 from ub200_intelligence.ai_provider_router import AIProviderError, AIProviderRouter
 
 
+class MockResponse:
+    def __init__(self, data, status=200):
+        self.data = data
+        self.status_code = status
+    def json(self):
+        return self.data
+
+
+class MockSession:
+    def __init__(self, responses):
+        self.responses = list(responses)
+        self.calls = []
+    def post(self, url, **kwargs):
+        self.calls.append((url, kwargs))
+        return self.responses.pop(0)
+
+
 def test_empty_prompt_is_rejected():
-    try:
+    import pytest
+    with pytest.raises(ValueError, match="prompt"):
         AIProviderRouter().generate(" ")
-    except ValueError as exc:
-        assert "prompt" in str(exc)
-    else:
-        raise AssertionError("empty prompt should fail")
 
 
 def test_openrouter_paid_model_is_never_used_by_default(monkeypatch):
@@ -15,12 +29,9 @@ def test_openrouter_paid_model_is_never_used_by_default(monkeypatch):
     monkeypatch.setenv("OPENROUTER_MODEL", "some/model")
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     monkeypatch.setenv("UB200_ENABLE_OPENROUTER_AI", "true")
-    try:
+    import pytest
+    with pytest.raises(AIProviderError, match="not explicitly free"):
         AIProviderRouter().generate("summarize this match")
-    except AIProviderError as exc:
-        assert "not explicitly free" in str(exc)
-    else:
-        raise AssertionError("non-free OpenRouter model must be rejected")
 
 
 def test_paid_or_unknown_cost_providers_are_opt_in(monkeypatch):
@@ -30,14 +41,12 @@ def test_paid_or_unknown_cost_providers_are_opt_in(monkeypatch):
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
     monkeypatch.delenv("UB200_ENABLE_NVIDIA_AI", raising=False)
     monkeypatch.delenv("UB200_ENABLE_XAI_AI", raising=False)
-    try:
+    import pytest
+    with pytest.raises(AIProviderError, match="No eligible AI provider"):
         AIProviderRouter().generate("summarize this match")
-    except AIProviderError as exc:
-        assert "No eligible AI provider" in str(exc)
-    else:
-        raise AssertionError("NVIDIA and xAI must remain opt-in")
 
-def test_accepts_the_exact_secret_names_configured_by_project_owner(monkeypatch):
+
+def test_accepts_exact_secret_names_configured_by_project_owner(monkeypatch):
     monkeypatch.setenv("OPEN_ROUTER_API", "openrouter-test")
     monkeypatch.setenv("GROK_API", "grok-test")
     monkeypatch.setenv("NVIDIA_API", "nvidia-test")
@@ -48,15 +57,40 @@ def test_accepts_the_exact_secret_names_configured_by_project_owner(monkeypatch)
     assert AIProviderRouter._env("OPEN_ROUTER_API", "OPENROUTER_API_KEY") == "openrouter-test"
     assert AIProviderRouter._env("GROK_API", "XAI_API_KEY") == "grok-test"
     assert AIProviderRouter._env("NVIDIA_API", "NVIDIA_API_KEY") == "nvidia-test"
-    # FREEAI_API is intentionally not called until its provider endpoint/contract is verified.
     assert AIProviderRouter._env("FREEAI_API") == "freeai-test"
-def test_free_ai_is_eligible_by_default_when_key_is_configured(monkeypatch):
-    monkeypatch.setenv("FREEAI_API", "freeai-test")
+
+
+def test_free_ai_uses_official_openai_compatible_endpoint_and_auto_route(monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.setenv("FREEAI_API", "freeai-secret")
     monkeypatch.delenv("UB200_ENABLE_FREEAI", raising=False)
-    router = AIProviderRouter()
-    assert router._enabled("UB200_ENABLE_FREEAI", True) is True
-    assert router._env("FREEAI_MODEL", default="auto") == "auto"
+    session = MockSession([MockResponse({"choices": [{"message": {"content": "verified"}}]})])
+    result = AIProviderRouter(session=session).generate("analyse")
+    assert result == ("verified", "freeai")
+    url, request = session.calls[0]
+    assert url == "https://api.free.ai/v1/chat/completions"
+    assert request["headers"]["Authorization"] == "Bearer freeai-secret"
+    assert request["json"]["model"] == "auto"
+    assert request["json"]["messages"][0]["content"] == "analyse"
+
 
 def test_free_ai_can_be_disabled(monkeypatch):
+    monkeypatch.setenv("FREEAI_API", "freeai-secret")
     monkeypatch.setenv("UB200_ENABLE_FREEAI", "false")
-    assert AIProviderRouter._enabled("UB200_ENABLE_FREEAI", True) is False
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    import pytest
+    with pytest.raises(AIProviderError, match="No eligible AI provider"):
+        AIProviderRouter().generate("analyse")
+
+
+def test_gemini_quota_failure_falls_back_to_free_ai(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "gemini-secret")
+    monkeypatch.setenv("FREEAI_API", "freeai-secret")
+    session = MockSession([
+        MockResponse({}, status=429),
+        MockResponse({"choices": [{"message": {"content": "fallback ok"}}]}),
+    ])
+    result = AIProviderRouter(session=session).generate("analyse")
+    assert result == ("fallback ok", "freeai")
+    assert len(session.calls) == 2
+    assert session.calls[1][0] == "https://api.free.ai/v1/chat/completions"
