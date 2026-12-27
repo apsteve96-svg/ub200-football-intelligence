@@ -24,7 +24,7 @@ jobs:
       - name: Checkout isolated feature branch
         uses: actions/checkout@v4
         with:
-          ref: feat/multifactor-prediction-v2
+          ref: main
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
