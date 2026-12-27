@@ -1,0 +1,58 @@
+name: UB200 StatsBomb non-commercial research import
+
+on:
+  workflow_dispatch:
+    inputs:
+      max_matches:
+        description: "Maximum matches to import (0 means all available)"
+        required: true
+        default: "2000"
+      acknowledge_research_terms:
+        description: "Confirm use is limited to StatsBomb's permitted research purposes and attribution"
+        type: boolean
+        required: true
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ub200-statsbomb-research-import
+  cancel-in-progress: false
+
+jobs:
+  import-research:
+    if: ${{ inputs.acknowledge_research_terms == true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      UB200_DATABASE_URL: ${{ secrets.UB200_DATABASE_URL }}
+      UB200_ENV: production
+      UB200_DISABLE_PUBLICATION: 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install UB200
+        run: python -m pip install -e ".[postgres]"
+      - name: Install data importer dependencies
+        run: python -m pip install requests
+      - name: Require PostgreSQL
+        run: test -n "$UB200_DATABASE_URL"
+      - name: Apply migrations
+        run: python scripts/apply_postgres_migrations.py
+      - name: Import StatsBomb matches and events
+        run: python scripts/ingest_statsbomb_open_data.py --max-matches "${{ inputs.max_matches }}" | tee statsbomb-import-report.json
+      - name: Verify PostgreSQL
+        if: always()
+        run: python scripts/postgres_health.py
+      - name: Save import report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ub200-statsbomb-import-report
+          path: statsbomb-import-report.json
+          if-no-files-found: ignore
+          retention-days: 30
