@@ -3,6 +3,7 @@
 # ruff: noqa: E701, E702
 from __future__ import annotations
 import hmac
+import json
 import os
 import sqlite3
 from datetime import datetime, timezone
@@ -155,3 +156,128 @@ def stored_match_decision(
         raise HTTPException(status_code=status, detail=code) from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+
+@app.get("/api/v1/matches/{match_id}/analysts", dependencies=[Depends(require_api_token)])
+def stored_specialist_analysis(
+    match_id: str,
+    model_version: str = Query(default="specialist-panel-v1", min_length=1, max_length=80),
+):
+    """Read persisted specialist forecasts and the latest chronologically validated consensus."""
+    store = _store()
+    with store.connect() as con:
+        fixture = con.execute(
+            "SELECT match_id,competition_id,kickoff,home_team_id,away_team_id,status "
+            "FROM matches WHERE match_id=?", (match_id,),
+        ).fetchone()
+        if fixture is None:
+            raise HTTPException(404, "match_not_found")
+        rows = con.execute(
+            """SELECT analyst,issued_at,kickoff,home_probability,draw_probability,
+                      away_probability,expected_home_goals,expected_away_goals,
+                      evidence_matches,evidence_coverage,explanation,outcome
+               FROM specialist_forecasts
+               WHERE match_id=? AND model_version=?
+               ORDER BY analyst""",
+            (match_id, model_version),
+        ).fetchall()
+        consensus = con.execute(
+            """SELECT generated_at,status,weights_json,metrics_json,confidence,
+                      activation_status,validation_fixtures,training_fixtures
+               FROM specialist_consensus_runs
+               WHERE model_version=? ORDER BY generated_at DESC LIMIT 1""",
+            (model_version,),
+        ).fetchone()
+    forecasts = [
+        {
+            "analyst": row["analyst"],
+            "issued_at": row["issued_at"],
+            "probabilities": {
+                "home": float(row["home_probability"]),
+                "draw": float(row["draw_probability"]),
+                "away": float(row["away_probability"]),
+            },
+            "expected_goals": {
+                "home": float(row["expected_home_goals"]),
+                "away": float(row["expected_away_goals"]),
+            },
+            "evidence_matches": int(row["evidence_matches"]),
+            "evidence_coverage": float(row["evidence_coverage"]),
+            "explanation": row["explanation"],
+            "settled_outcome": row["outcome"],
+        }
+        for row in rows
+    ]
+    latest_consensus = None
+    consensus_probabilities = None
+    if consensus is not None:
+        try:
+            weights = json.loads(consensus["weights_json"] or "{}")
+            metrics = json.loads(consensus["metrics_json"] or "{}")
+        except (TypeError, ValueError, json.JSONDecodeError):
+            weights, metrics = {}, {}
+        latest_consensus = {
+            "generated_at": consensus["generated_at"],
+            "status": consensus["status"],
+            "weights": weights,
+            "metrics": metrics,
+            "confidence": float(consensus["confidence"]),
+            "training_fixtures": int(consensus["training_fixtures"]),
+            "validation_fixtures": int(consensus["validation_fixtures"]),
+            "activation_status": consensus["activation_status"],
+        }
+        available = {
+            item["analyst"]: weights.get(item["analyst"], 0.0)
+            for item in forecasts
+            if isinstance(weights.get(item["analyst"]), (int, float))
+            and weights.get(item["analyst"], 0.0) > 0
+        }
+        total_weight = sum(available.values())
+        if (
+            consensus["status"] == "validated_candidate"
+            and total_weight > 0 and len(available) >= 2
+        ):
+            consensus_probabilities = {
+                key: sum(
+                    (available[item["analyst"]] / total_weight)
+                    * item["probabilities"][key]
+                    for item in forecasts if item["analyst"] in available
+                )
+                for key in ("home", "draw", "away")
+            }
+    return {
+        "fixture": {
+            "match_id": match_id,
+            "competition_id": fixture["competition_id"],
+            "kickoff": fixture["kickoff"],
+            "home_team_id": fixture["home_team_id"],
+            "away_team_id": fixture["away_team_id"],
+            "status": fixture["status"],
+        },
+        "model_version": model_version,
+        "analysts": forecasts,
+        "specialist_consensus": {
+            "status": (
+                "available_for_monitoring" if consensus_probabilities
+                else "insufficient_or_unvalidated"
+            ),
+            "probabilities": consensus_probabilities,
+            "most_likely": (
+                max(consensus_probabilities, key=consensus_probabilities.get)
+                if consensus_probabilities else None
+            ),
+            "production_override": False,
+            "explanation": (
+                "Consensus spécialisé présenté comme signal de contrôle. Il ne remplace pas "
+                "le modèle principal et ne crée aucune recommandation de valeur tant que sa "
+                "comparaison walk-forward au modèle incumbent n'est pas validée."
+            ),
+        },
+        "latest_validation": latest_consensus,
+        "notice": (
+            "Prévisions et résultats enregistrés automatiquement par le cycle spécialiste. "
+            "Les poids restent en mode surveillance jusqu'à comparaison indépendante avec "
+            "le modèle principal."
+        ),
+    }
