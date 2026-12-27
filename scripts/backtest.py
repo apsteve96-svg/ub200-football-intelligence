@@ -9,6 +9,7 @@ from pathlib import Path
 from ub200_intelligence.backtesting import rolling_backtest, weighted_backtest_summary
 from ub200_intelligence.providers.football_data import FREE_TIER_COMPETITIONS
 from ub200_intelligence.storage import SQLiteStore
+from ub200_intelligence.postgres_store import open_store
 
 
 def weighted_backtest_summary_from_dicts(reports: list[dict[str, object]]) -> dict[str, object]:
