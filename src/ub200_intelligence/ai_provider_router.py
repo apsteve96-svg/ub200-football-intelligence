@@ -1,8 +1,8 @@
 """Free-first AI text/extraction router.
 
 AI providers are used for evidence-grounded text tasks only, never numeric forecasts.
-Credentials accept the exact environment names configured by the project owner and
-legacy aliases for compatibility. Paid/unknown-cost providers stay opt-in.
+Credentials accept the project's exact secret names and legacy aliases. Providers
+whose free eligibility is not guaranteed remain explicitly opt-in.
 """
 from __future__ import annotations
 
@@ -22,7 +22,6 @@ class AIProviderRouter:
             raise ValueError("timeout must be positive")
         self.session = session or requests.Session()
         self.timeout = timeout
-        self._prompt = ""
 
     @staticmethod
     def _env(*names: str, default: str = "") -> str:
@@ -36,9 +35,10 @@ class AIProviderRouter:
     def _enabled(name: str, default: bool = False) -> bool:
         return os.getenv(name, str(default).lower()).strip().lower() in {"1", "true", "yes", "on"}
 
-    def _chat_completion(self, *, provider: str, key: str, model: str, endpoint: str,
-                         extra_headers: dict[str, str] | None = None,
-                         require_free_model: bool = False) -> str:
+    def _chat_completion(
+        self, prompt: str, *, provider: str, key: str, model: str, endpoint: str,
+        extra_headers: dict[str, str] | None = None, require_free_model: bool = False,
+    ) -> str:
         if not key:
             raise AIProviderError(f"{provider}: credential not configured")
         if not model:
@@ -50,7 +50,7 @@ class AIProviderRouter:
         try:
             response = self.session.post(
                 endpoint, headers=headers,
-                json={"model": model, "messages": [{"role": "user", "content": self._prompt}],
+                json={"model": model, "messages": [{"role": "user", "content": prompt}],
                       "temperature": 0.1, "max_tokens": 900},
                 timeout=self.timeout,
             )
@@ -69,16 +69,17 @@ class AIProviderRouter:
         except (requests.RequestException, ValueError, KeyError, IndexError, TypeError) as exc:
             raise AIProviderError(f"{provider}: response error ({type(exc).__name__})") from exc
 
-    def _free_ai(self) -> str:
+    def _free_ai(self, prompt: str) -> str:
         key = self._env("FREEAI_API")
         if not key:
             raise AIProviderError("Free.ai: credential not configured")
         return self._chat_completion(
-            provider="Free.ai", key=key,
+            prompt, provider="Free.ai", key=key,
             model=self._env("FREEAI_MODEL", default="auto"),
             endpoint="https://api.free.ai/v1/chat/completions",
         )
-    def _gemini(self) -> str:
+
+    def _gemini(self, prompt: str) -> str:
         key = self._env("GEMINI_API_KEY")
         model = self._env("GEMINI_MODEL", default="gemini-2.5-flash-lite")
         if not key:
@@ -87,7 +88,7 @@ class AIProviderRouter:
             response = self.session.post(
                 f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
                 params={"key": key},
-                json={"contents": [{"parts": [{"text": self._prompt}]}],
+                json={"contents": [{"parts": [{"text": prompt}]}],
                       "generationConfig": {"temperature": 0.1, "maxOutputTokens": 900}},
                 timeout=self.timeout,
             )
@@ -109,7 +110,7 @@ class AIProviderRouter:
     def generate(self, prompt: str) -> tuple[str, str]:
         if not isinstance(prompt, str) or not prompt.strip():
             raise ValueError("prompt cannot be empty")
-        self._prompt = prompt.strip()
+        prompt = prompt.strip()
         providers = []
         gemini_key = self._env("GEMINI_API_KEY")
         free_ai_key = self._env("FREEAI_API")
@@ -117,12 +118,12 @@ class AIProviderRouter:
         nvidia_key = self._env("NVIDIA_API", "NVIDIA_API_KEY")
         xai_key = self._env("GROK_API", "XAI_API_KEY")
         if gemini_key:
-            providers.append(("gemini", self._gemini))
+            providers.append(("gemini", lambda: self._gemini(prompt)))
         if free_ai_key and self._enabled("UB200_ENABLE_FREEAI", True):
-            providers.append(("freeai", self._free_ai))
+            providers.append(("freeai", lambda: self._free_ai(prompt)))
         if openrouter_key and self._enabled("UB200_ENABLE_OPENROUTER_AI", True):
             providers.append(("openrouter", lambda: self._chat_completion(
-                provider="OpenRouter", key=openrouter_key,
+                prompt, provider="OpenRouter", key=openrouter_key,
                 model=self._env("OPENROUTER_MODEL", default="meta-llama/llama-3.3-70b-instruct:free"),
                 endpoint="https://openrouter.ai/api/v1/chat/completions",
                 extra_headers={"HTTP-Referer": "https://github.com/apsteve96-svg/ub200-football-intelligence",
@@ -130,12 +131,12 @@ class AIProviderRouter:
                 require_free_model=True)))
         if nvidia_key and self._enabled("UB200_ENABLE_NVIDIA_AI", False):
             providers.append(("nvidia", lambda: self._chat_completion(
-                provider="NVIDIA NIM", key=nvidia_key,
+                prompt, provider="NVIDIA NIM", key=nvidia_key,
                 model=self._env("NVIDIA_MODEL", default="meta/llama-3.3-70b-instruct"),
                 endpoint="https://integrate.api.nvidia.com/v1/chat/completions")))
         if xai_key and self._enabled("UB200_ENABLE_XAI_AI", False):
             providers.append(("xai", lambda: self._chat_completion(
-                provider="xAI", key=xai_key,
+                prompt, provider="xAI", key=xai_key,
                 model=self._env("XAI_MODEL", default="grok-3-mini"),
                 endpoint="https://api.x.ai/v1/chat/completions")))
         errors = []
