@@ -38,7 +38,9 @@ from ub200_intelligence.providers.public_collection import (
 )
 from ub200_intelligence.storage import SQLiteStore
 from ub200_intelligence.postgres_store import open_store
-from ub200_intelligence.operations import tracked_job
+from ub200_intelligence.operations import (
+    provider_circuit_open, record_provider_health, tracked_job,
+)
 from ub200_intelligence.settlement import report_by_market, settle_pending
 from ub200_intelligence.publishing.telegram import TelegramPublisher
 
@@ -150,6 +152,9 @@ def main() -> int:
     date_from = today - timedelta(days=history_days)
     date_to = today + timedelta(days=future_days)
     store = open_store()
+    if provider_circuit_open(store, "football-data.org"):
+        print("PROVIDER CIRCUIT OPEN — football-data.org temporairement suspendu.")
+        return 0
     client = FootballDataClient(min_interval_seconds=9.0)
     succeeded = 0
     collected_competitions: list[str] = []
@@ -807,9 +812,21 @@ def main() -> int:
         "configurables via UB200_ODDS_MARKETS. Corners, cartons, joueurs et "
         "mi-temps restent désactivés sans modèle/données dédiés."
     )
+    record_provider_health(
+        store,
+        "football-data.org",
+        ok=succeeded > 0,
+        degraded=bool(failed) or rate_limited or not catalogue_ok,
+        error_code=(
+            "rate_limited" if rate_limited
+            else "partial_competition_failure" if failed
+            else "catalogue_unavailable" if not catalogue_ok
+            else None
+        ),
+        error_message=", ".join(failed)[:2000] if failed else None,
+    )
     if not succeeded:
-        if rate_limited and store.count_matches() > 0:
-            print(
+        if rate_limited and store.count_matches() > 0:            print(
                 "MODE DÉGRADÉ — collecte bloquée par la limite fournisseur ; "
                 "base conservée, mais analyses, règlement et nouvelles sélections suspendus."
             )
