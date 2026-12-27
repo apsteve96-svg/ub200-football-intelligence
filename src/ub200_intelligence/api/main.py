@@ -47,6 +47,8 @@ def _store() -> SQLiteStore:
             return PostgresStore(database_url, read_only=True)
         except RuntimeError as exc:
             raise HTTPException(503, "postgres_database_not_configured") from exc
+    if os.getenv("UB200_ENV", "development").lower() == "production":
+        raise HTTPException(503, "postgres_database_url_missing")
     path = _path()
     if not path.is_file():
         raise HTTPException(503, "database_not_initialized")
