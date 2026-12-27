@@ -742,7 +742,7 @@ private fun SettingsScreen(
                     Text("API : $connectionStatus")
                     Text("Dernière actualisation : ${refreshedAt.ifBlank { "aucune" }}")
                     Text("Synchronisation : $syncStatus")
-                    Text("Application : UB200 Android · 1.1.0")
+                    Text("Application : UB200 Android · 1.2.0")
                 }
             }
         }
