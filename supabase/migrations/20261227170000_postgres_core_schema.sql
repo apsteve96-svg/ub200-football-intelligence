@@ -348,8 +348,8 @@ FOR EACH ROW EXECUTE FUNCTION ub200.capture_sync_event('specialist_forecast', 'm
 DO $$
 BEGIN
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role') THEN
-        GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO service_role;
-        GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO service_role;
+        EXECUTE 'GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO service_role';
+        EXECUTE 'GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO service_role';
     END IF;
 END;
 $$;
