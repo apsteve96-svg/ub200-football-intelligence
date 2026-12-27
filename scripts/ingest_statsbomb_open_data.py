@@ -7,6 +7,7 @@ remain separate from canonical production fixtures and predictions.
 from __future__ import annotations
 
 import argparse
+from dataclasses import replace
 import json
 import os
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -94,6 +95,7 @@ def main() -> int:
         comp_id, season_id, comp_name, season_name = target
         url = f"{BASE}/matches/{comp_id}/{season_id}.json"
         return target, url, _fetch_json(downloader, url)
+    targets_match = []
     with ThreadPoolExecutor(max_workers=max(1, min(args.workers, 6))) as pool:
         futures = [pool.submit(load_competition, target) for target in targets]
         for future in as_completed(futures):
@@ -105,7 +107,7 @@ def main() -> int:
             except Exception as exc:
                 failures[str(getattr(future, "_ub_target", "competition"))] = f"{type(exc).__name__}: {exc}"
     # Keep a stable bounded set for workflow smoke runs; default is the complete archive.
-    match_rows = locals().get("targets_match", [])
+    match_rows = targets_match
     match_rows.sort(key=lambda row: (row[1], row[2], row[0].get("match_date", "")))
     if args.max_matches > 0:
         match_rows = match_rows[:args.max_matches]
@@ -125,7 +127,7 @@ def main() -> int:
             home=home, away=away, status="finished",
             home_score=item.get("home_score"), away_score=item.get("away_score"),
         )
-        match.match_id = f"statsbomb:{match_id}"
+        match = replace(match, match_id=f"statsbomb:{match_id}")
         events_url = f"{BASE}/events/{match_id}.json"
         events = _fetch_json(downloader, events_url)
         stats = _event_stats(events, home, away)
