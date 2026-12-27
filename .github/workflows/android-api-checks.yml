@@ -43,6 +43,8 @@ jobs:
           api-level: 35
           arch: x86_64
           profile: pixel_2
+          emulator-boot-timeout: 600
+          disable-linux-hw-accel: false
           disable-animations: true
           script: |
             adb install /tmp/ub200-baseline/android/app/build/outputs/apk/debug/app-debug.apk
