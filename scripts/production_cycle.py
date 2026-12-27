@@ -174,10 +174,16 @@ def main() -> int:
     date_from = today - timedelta(days=history_days)
     date_to = today + timedelta(days=future_days)
     store = open_store()
+    client = None
     if provider_circuit_open(store, "football-data.org"):
-        print("PROVIDER CIRCUIT OPEN — football-data.org temporairement suspendu.")
-        return 0
-    client = FootballDataClient(min_interval_seconds=9.0)
+        print("PROVIDER CIRCUIT OPEN — football-data.org suspendu ; autres sources conservées.")
+    elif os.getenv("FOOTBALL_DATA_API_KEY", "").strip():
+        try:
+            client = FootballDataClient(min_interval_seconds=9.0)
+        except ProviderError as exc:
+            print(f"FOOTBALL-DATA.ORG — client indisponible : {exc}")
+    else:
+        print("FOOTBALL-DATA.ORG — clé absente ; utilisation du cache et des sources complémentaires.")
     succeeded = 0
     collected_competitions: list[str] = []
     failed: list[str] = []
@@ -185,6 +191,8 @@ def main() -> int:
     catalogue_ok = True
     cached_catalogue = store.get_provider_payload("football-data.org", "account-competitions", max_age_hours=20.0)
     try:
+        if client is None:
+            raise ProviderError("client indisponible ou circuit ouvert")
         if cached_catalogue and isinstance(cached_catalogue.get("data"), list):
             catalogue = cached_catalogue["data"]
             catalogue_source = "cache"
@@ -227,7 +235,10 @@ def main() -> int:
         catalogue_ok = False
         # Catalogue discovery is optional; do not mark fixture ingestion failed.
         print(f"ÉCHEC — découverte des compétitions football-data.org : {exc}")
-        print("SÉCURITÉ — pas de pronostics tant que la liste des compétitions du compte n'est pas vérifiée.")
+        print(
+            "MODE MULTI-SOURCES — catalogue indisponible ; conservation des compétitions "
+            f"configurées ({', '.join(COMPETITIONS)}) et poursuite des autres collecteurs."
+        )
 
     print(f"UB200 production ingestion — {datetime.now(timezone.utc).isoformat()}")
     print(f"Base : {database_label()}")
@@ -257,6 +268,8 @@ def main() -> int:
                 ]
                 source = "cache"
             else:
+                if client is None:
+                    raise ProviderError("source primaire indisponible et aucun cache récent pour cette compétition")
                 matches = client.get_matches(
                     competition, date_from=date_from, date_to=date_to
                 )
@@ -308,6 +321,8 @@ def main() -> int:
             source = "cache"
         else:
             try:
+                if client is None:
+                    raise ProviderError("source primaire indisponible et aucun classement récent en cache")
                 standing_rows = client.get_standings(competition)
                 store.upsert_provider_payload(
                     "football-data.org", standings_key,
