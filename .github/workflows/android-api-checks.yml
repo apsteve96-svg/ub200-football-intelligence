@@ -1,7 +1,7 @@
 name: UB200 Android and API checks
 on:
   push:
-    branches: [feat/multifactor-prediction-v2]
+    branches: [feat/multifactor-prediction-v2, feat/phase4-cloud-backend]
   pull_request:
     branches: [main]
 concurrency:
@@ -15,9 +15,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.11" }
-      - run: python -m pip install -e ".[dev,api]"
+      - run: python -m pip install -e ".[dev,api,postgres]"
       - run: pytest -q tests/test_api.py
-      - run: python -m py_compile src/ub200_intelligence/api/main.py
+      - run: python -m py_compile src/ub200_intelligence/api/main.py src/ub200_intelligence/api/sync.py src/ub200_intelligence/postgres_store.py
   android:
     runs-on: ubuntu-latest
     steps:
