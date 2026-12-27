@@ -290,3 +290,42 @@ def test_stored_specialist_api_reads_forecasts_and_monitoring_consensus(tmp_path
     assert payload["specialist_consensus"]["production_override"] is False
     assert payload["specialist_consensus"]["probabilities"]["home"] == 0.56
     assert payload["latest_validation"]["activation_status"].startswith("monitor_only")
+
+
+def test_history_performance_endpoint_reports_settled_and_priced_results(tmp_path, monkeypatch):
+    database = tmp_path / "history.db"
+    store = SQLiteStore(database)
+    fixture = Match(
+        match_id="history:fixture:1", competition_id="PL",
+        home_team_id="fd:home", away_team_id="fd:away",
+        kickoff=datetime.now(timezone.utc) - timedelta(days=1),
+        status="finished", home_score=2, away_score=1,
+        home_team_name="Home FC", away_team_name="Away FC",
+    )
+    store.upsert_matches([fixture])
+    with store.connect() as con:
+        con.executemany(
+            """INSERT INTO selection_settlements
+               (selection_date,match_id,model_version,market,selection,outcome,
+                home_score,away_score,settled_at,offered_odds,profit_units)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+            [
+                ("2026-12-26","history:fixture:1","model-v1","1X2","1","won",2,1,
+                 "2026-12-26T20:00:00+00:00",2.0,1.0),
+                ("2026-12-26","history:fixture:1","model-v1","BTTS","Oui","lost",2,1,
+                 "2026-12-26T20:00:00+00:00",None,None),
+            ],
+        )
+    monkeypatch.setattr(api, "_path", lambda: database)
+    monkeypatch.delenv("UB200_API_TOKEN", raising=False)
+    monkeypatch.setenv("UB200_ENV", "development")
+
+    response = TestClient(api.app).get("/api/v1/history/performance?competition=PL")
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["summary"]["settled"] == 2
+    assert payload["summary"]["wins"] == 1
+    assert payload["summary"]["losses"] == 1
+    assert payload["summary"]["priced"] == 1
+    assert payload["summary"]["roi_percent"] == 100.0
+    assert len(payload["items"]) == 2

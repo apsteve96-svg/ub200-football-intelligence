@@ -299,3 +299,117 @@ def stored_specialist_analysis(
             "le modèle principal."
         ),
     }
+
+
+@app.get("/api/v1/history/performance", dependencies=[Depends(require_api_token)])
+def history_performance(
+    competition: str | None = Query(default=None, min_length=2, max_length=12),
+    model_version: str | None = Query(default=None, min_length=1, max_length=80),
+    limit: int = Query(default=50, ge=1, le=200),
+):
+    """Return settled selections and measured performance; ROI uses priced selections only."""
+    store = _store()
+    with store.connect() as con:
+        if getattr(store, "dialect", "sqlite") == "postgres":
+            exists = con.execute(
+                "SELECT 1 FROM information_schema.tables "
+                "WHERE table_schema=current_schema() AND table_name=?",
+                ("selection_settlements",),
+            ).fetchone()
+        else:
+            exists = con.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
+                ("selection_settlements",),
+            ).fetchone()
+        if not exists:
+            return {
+                "summary": {"settled": 0, "wins": 0, "losses": 0,
+                            "hit_rate": None, "priced": 0,
+                            "profit_units": None, "roi_percent": None},
+                "by_market": [], "items": [], "count": 0,
+                "notice": "Aucun règlement enregistré.",
+            }
+
+        clauses = []
+        params = []
+        if competition:
+            clauses.append("m.competition_id=?")
+            params.append(competition.upper())
+        if model_version:
+            clauses.append("s.model_version=?")
+            params.append(model_version)
+        where = " WHERE " + " AND ".join(clauses) if clauses else ""
+
+        aggregate = con.execute(
+            """SELECT COUNT(*) AS settled,
+                      SUM(CASE WHEN s.outcome='won' THEN 1 ELSE 0 END) AS wins,
+                      SUM(CASE WHEN s.outcome='lost' THEN 1 ELSE 0 END) AS losses,
+                      SUM(CASE WHEN s.offered_odds IS NOT NULL THEN 1 ELSE 0 END) AS priced,
+                      SUM(CASE WHEN s.offered_odds IS NOT NULL
+                               THEN COALESCE(s.profit_units,0) ELSE 0 END) AS pnl
+               FROM selection_settlements s
+               JOIN matches m ON m.match_id=s.match_id""" + where,
+            tuple(params),
+        ).fetchone()
+        grouped = con.execute(
+            """SELECT s.market,COUNT(*) AS settled,
+                      SUM(CASE WHEN s.outcome='won' THEN 1 ELSE 0 END) AS wins,
+                      SUM(CASE WHEN s.offered_odds IS NOT NULL THEN 1 ELSE 0 END) AS priced,
+                      SUM(CASE WHEN s.offered_odds IS NOT NULL
+                               THEN COALESCE(s.profit_units,0) ELSE 0 END) AS pnl
+               FROM selection_settlements s
+               JOIN matches m ON m.match_id=s.match_id""" + where +
+            " GROUP BY s.market ORDER BY s.market",
+            tuple(params),
+        ).fetchall()
+        recent = con.execute(
+            """SELECT s.selection_date,s.match_id,s.model_version,s.market,s.selection,
+                      s.outcome,s.home_score,s.away_score,s.settled_at,s.offered_odds,
+                      s.profit_units,m.competition_id,
+                      h.team_name AS home_team,a.team_name AS away_team
+               FROM selection_settlements s
+               JOIN matches m ON m.match_id=s.match_id
+               LEFT JOIN teams h ON h.team_id=m.home_team_id
+               LEFT JOIN teams a ON a.team_id=m.away_team_id""" + where +
+            " ORDER BY s.settled_at DESC LIMIT ?",
+            tuple(params + [limit]),
+        ).fetchall()
+
+    settled = int(aggregate["settled"] or 0)
+    wins = int(aggregate["wins"] or 0)
+    losses = int(aggregate["losses"] or 0)
+    priced = int(aggregate["priced"] or 0)
+    pnl = float(aggregate["pnl"] or 0.0) if priced else None
+    by_market = []
+    for row in grouped:
+        count = int(row["settled"] or 0)
+        market_priced = int(row["priced"] or 0)
+        market_pnl = float(row["pnl"] or 0.0) if market_priced else None
+        by_market.append({
+            "market": row["market"], "settled": count,
+            "wins": int(row["wins"] or 0),
+            "hit_rate": (int(row["wins"] or 0) / count) if count else None,
+            "priced": market_priced, "profit_units": market_pnl,
+            "roi_percent": (market_pnl / market_priced * 100.0)
+                if market_priced and market_pnl is not None else None,
+        })
+    items = [{
+        "selection_date": row["selection_date"], "match_id": row["match_id"],
+        "model_version": row["model_version"], "competition": row["competition_id"],
+        "home_team": row["home_team"] or "", "away_team": row["away_team"] or "",
+        "market": row["market"], "selection": row["selection"],
+        "outcome": row["outcome"], "score": f"{row['home_score']}-{row['away_score']}",
+        "settled_at": str(row["settled_at"]), "offered_odds": row["offered_odds"],
+        "profit_units": row["profit_units"],
+    } for row in recent]
+    return {
+        "summary": {
+            "settled": settled, "wins": wins, "losses": losses,
+            "hit_rate": (wins / settled) if settled else None,
+            "priced": priced, "profit_units": pnl,
+            "roi_percent": (pnl / priced * 100.0)
+                if priced and pnl is not None else None,
+        },
+        "by_market": by_market, "items": items, "count": len(items),
+        "notice": "ROI calculé uniquement sur les sélections avec une cote réelle enregistrée.",
+    }
