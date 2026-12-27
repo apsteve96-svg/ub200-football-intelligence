@@ -30,7 +30,9 @@ from ub200_intelligence.providers.football_data import (
 )
 from ub200_intelligence.domain import Match
 from ub200_intelligence.providers.odds_api import TheOddsAPIClient
-from ub200_intelligence.providers.free_sources import ExternalProviderError, SportmonksClient
+from ub200_intelligence.providers.free_sources import (
+    ExternalProviderError, FootballDataIOClient, SportmonksClient,
+)
 from ub200_intelligence.providers.sportmonks_sync import sync_sportmonks
 from ub200_intelligence.providers.rss_news import RSSNewsCollector
 from ub200_intelligence.providers.public_collection import (
@@ -380,6 +382,35 @@ def main() -> int:
     evidence_count = store.upsert_evidence(evidence)
     print(f"RSS — {len(articles)} articles collectés, {news_saved} archivés, {evidence_count} éléments associés à des équipes")
 
+    # football-data.io is an independent optional corroboration feed. Its payload is
+    # archived with provenance; it never replaces canonical IDs or blocks other sources.
+    if os.getenv("FOOTBALLDATA_IO_API", "").strip():
+        try:
+            football_data_io = FootballDataIOClient()
+            supplemental = football_data_io.fixtures_upcoming(
+                date_from=today.isoformat(), date_to=date_to.isoformat(), limit=100,
+            )
+            store.upsert_provider_payload(
+                "footballdata.io",
+                f"fixtures-upcoming:{today.isoformat()}:{date_to.isoformat()}",
+                {"data": supplemental.data, "endpoint": supplemental.endpoint,
+                 "quota_remaining": supplemental.quota_remaining},
+                supplemental.retrieved_at,
+            )
+            payload = supplemental.data
+            rows = payload.get("data", payload.get("fixtures", [])) if isinstance(payload, dict) else payload
+            count = len(rows) if isinstance(rows, list) else 0
+            print(
+                f"FOOTBALLDATA.IO — {count} rencontres complémentaires archivées "
+                f"(corroboration uniquement; quota restant={supplemental.quota_remaining or 'non communiqué'})."
+            )
+        except ExternalProviderError as exc:
+            print(f"FOOTBALLDATA.IO — source complémentaire indisponible : {exc}")
+        except Exception as exc:
+            print(f"FOOTBALLDATA.IO — erreur isolée : {type(exc).__name__}")
+    else:
+        print("FOOTBALLDATA.IO — clé absente; autres sources inchangées.")
+
     # Existing paid/free-tier providers remain optional complementary enrichers.
     # No API key is required for the OpenFootball/RSS collectors above.
     if os.getenv("API_FOOTBALL_KEY", "").strip():
@@ -430,9 +461,11 @@ def main() -> int:
     if corrected_dates:
         print(f"HISTORIQUE — {corrected_dates} dates de sélections réalignées sur les coups d'envoi locaux")
 
-    collection_complete = catalogue_ok and not failed and succeeded == len(COMPETITIONS)
+    collection_complete = not failed and succeeded == len(COMPETITIONS)
     match_labels: dict[str, str] = {}
-    analysis_available = catalogue_ok and succeeded > 0
+    # The catalogue is a discovery convenience, not a single point of failure.
+    # Configured competition codes and cached fixtures remain usable when its API is down.
+    analysis_available = succeeded > 0
     if analysis_available:
         if collection_complete:
             settlement = settle_pending(store)
