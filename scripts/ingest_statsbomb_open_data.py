@@ -47,7 +47,7 @@ def _event_stats(events: list[dict[str, Any]], home: str, away: str) -> dict[str
             values[team]["shots"] += 1
             values[team]["xg"] += float(detail.get("statsbomb_xg") or 0)
             outcome = (detail.get("outcome") or {}).get("name", "")
-            if outcome in {"Goal", "Saved"}:
+            if outcome in {"Goal", "Saved", "Saved To Post"}:
                 values[team]["shots_on_target"] += 1
         elif kind == "Pass" and (detail.get("type") or {}).get("name") == "Corner":
             values[team]["corners"] += 1
@@ -79,7 +79,10 @@ def _compact_lineups(lineups: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 {
                     "player_id": player.get("player_id"),
                     "player_name": player.get("player_name"),
+                    "player_nickname": player.get("player_nickname"),
                     "jersey_number": player.get("jersey_number"),
+                    "country": player.get("country"),
+                    "cards": player.get("cards", []),
                     "positions": [
                         {
                             "position_id": position.get("position_id"),
