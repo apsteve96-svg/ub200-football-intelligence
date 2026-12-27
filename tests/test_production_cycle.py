@@ -2,7 +2,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from production_cycle import publication_is_disabled  # noqa: E402
+from production_cycle import database_label, publication_is_disabled  # noqa: E402
 
 
 def test_publication_is_enabled_by_default(monkeypatch):
@@ -76,3 +76,15 @@ def test_failed_telegram_publication_is_not_replayed_to_another_network(
         "message_id": None,
         "error": "Telegram unavailable",
     }
+
+
+def test_database_label_never_exposes_postgres_connection_string(monkeypatch):
+    monkeypatch.setenv("UB200_DATABASE_URL", "postgresql://user:secret@example.invalid/db")
+    monkeypatch.setenv("UB200_DB_PATH", "/tmp/local.db")
+    assert database_label() == "PostgreSQL (connexion configurée)"
+
+
+def test_database_label_uses_local_path_when_postgres_is_not_configured(monkeypatch):
+    monkeypatch.delenv("UB200_DATABASE_URL", raising=False)
+    monkeypatch.setenv("UB200_DB_PATH", "/tmp/ub200.db")
+    assert database_label() == "/tmp/ub200.db"
