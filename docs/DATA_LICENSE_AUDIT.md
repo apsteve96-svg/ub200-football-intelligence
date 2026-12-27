@@ -15,7 +15,11 @@ Dernière vérification documentaire : 27 décembre 2026. Cet inventaire décrit
 | StatsBomb Open Data | Conditions de données StatsBomb et attribution requise ; vérifier chaque compétition et les restrictions de réutilisation | Activable en recherche non commerciale isolée, sous réserve des conditions officielles ; pas de redistribution des données brutes. |
 | Archive historique importée (`pronos.db`, exportée en CSV) | Le manifeste du dépôt ne nomme pas le titulaire des droits ni une licence vérifiable | Droits non établis. Usage interne de validation uniquement jusqu'à documentation de l'origine et des droits ; ne pas redistribuer ni l'utiliser dans une offre commerciale avant clarification. |
 
-## Mode UB200 non commercial\n\nLe propriétaire déclare que le projet UB200 est destiné à un usage non commercial. Les sources non commerciales (11footy, Open-Matchday et les jeux de recherche StatsBomb) peuvent donc être exploitées dans un espace de recherche/backtest séparé, sans les présenter comme des flux opérationnels ni les redistribuer. Cette déclaration ne neutralise pas les conditions des fournisseurs amont, les obligations d'attribution, les restrictions de redistribution ou les conditions d'accès. Toute source dont les droits restent ambigus est conservée en quarantaine expérimentale jusqu'à vérification.\n\n## Contrôles à maintenir
+## Mode UB200 non commercial
+
+Le propriétaire déclare que le projet UB200 est destiné à un usage non commercial. Les sources non commerciales (11footy, Open-Matchday et les jeux de recherche StatsBomb) peuvent donc être exploitées dans un espace de recherche/backtest séparé, sans les présenter comme des flux opérationnels ni les redistribuer. Cette déclaration ne neutralise pas les conditions des fournisseurs amont, les obligations d'attribution, les restrictions de redistribution ou les conditions d'accès. Toute source dont les droits restent ambigus est conservée en quarantaine expérimentale jusqu'à vérification.
+
+## Contrôles à maintenir
 
 - Stocker pour chaque observation : source, URL, horodatage de publication si disponible, horodatage de récupération, empreinte et état de vérification.
 - Ne pas fusionner des compétitions de fournisseurs différents sans réconciliation d'identité et contrôle des doublons.
