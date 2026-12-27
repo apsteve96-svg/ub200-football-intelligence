@@ -143,7 +143,6 @@ def publish_daily_selection(
     )
 
 
-@tracked_job("production_cycle", max_attempts=2)
 def database_label() -> str:
     """Describe the configured store without ever printing a database URL or secret."""
     if os.getenv("UB200_DATABASE_URL", "").strip():
@@ -151,6 +150,7 @@ def database_label() -> str:
     return os.getenv("UB200_DB_PATH", "data/ub200_intelligence.db")
 
 
+@tracked_job("production_cycle", max_attempts=2)
 def main() -> int:
     global COMPETITIONS
     history_days = max(30, min(int(os.getenv("UB200_HISTORY_DAYS", "365")), 730))
