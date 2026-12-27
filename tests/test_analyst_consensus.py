@@ -32,6 +32,8 @@ def test_learns_weights_from_older_matches_and_reports_future_validation():
     assert abs(sum(result.weights.values()) - 1.0) < 1e-5
     assert result.consensus_brier is not None
     assert result.confidence > 0
+    assert result.analysts["alpha"].score_0_100 > result.analysts["beta"].score_0_100
+    assert result.analysts["alpha"].weight > result.analysts["beta"].weight
 
 
 def test_refuses_to_learn_from_too_little_history():
