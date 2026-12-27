@@ -15,11 +15,12 @@ def apply_migrations(database_url: str | None = None) -> list[str]:
         raise RuntimeError("UB200_DATABASE_URL is required")
     try:
         import psycopg
+        from psycopg.rows import dict_row
     except ImportError as exc:
         raise RuntimeError("Install the postgres extra before applying migrations") from exc
 
     applied_now: list[str] = []
-    with psycopg.connect(dsn, connect_timeout=15, application_name="ub200-migrations") as con:
+    with psycopg.connect(dsn, connect_timeout=15, application_name="ub200-migrations", row_factory=dict_row) as con:
         con.execute("CREATE SCHEMA IF NOT EXISTS ub200")
         con.execute(
             """CREATE TABLE IF NOT EXISTS ub200.schema_migrations (
