@@ -4,14 +4,19 @@ from __future__ import annotations
 import os
 from datetime import datetime, timezone
 
+from fastapi.testclient import TestClient
+
 from ub200_intelligence.postgres_store import PostgresStore
 from ub200_intelligence.operations import record_provider_health, tracked_job
+from ub200_intelligence.api.main import app
 
 
 def main() -> int:
     dsn = os.getenv("UB200_DATABASE_URL", "").strip()
     if not dsn:
         raise RuntimeError("UB200_DATABASE_URL is required")
+    os.environ["UB200_ENV"] = "production"
+    os.environ["UB200_API_TOKEN"] = "phase4-smoke-token"
     store = PostgresStore(dsn)
     record_provider_health(store, "phase4-smoke-provider", ok=True, latency_ms=4, http_status=200)
 
@@ -87,6 +92,22 @@ def main() -> int:
                ('matches','market_probabilities','specialist_forecasts')"""
         ).fetchone()
         assert int(tables["count"]) == 3
+    client = TestClient(app)
+    headers = {"Authorization": "Bearer phase4-smoke-token"}
+    assert client.get("/health/live").status_code == 200
+    assert client.get("/health/ready").status_code == 200
+    changes_response = client.get("/api/v1/sync/changes?cursor=0&limit=100", headers=headers)
+    assert changes_response.status_code == 200, changes_response.text
+    cursor = int(changes_response.json()["cursor"])
+    ack_response = client.post(
+        "/api/v1/sync/ack",
+        headers=headers,
+        json={"device_id": "android-phase4-smoke-01", "cursor": cursor, "app_version": "ci"},
+    )
+    assert ack_response.status_code == 200, ack_response.text
+    assert int(ack_response.json()["acknowledged_cursor"]) == cursor
+    provider_response = client.get("/api/v1/providers/status", headers=headers)
+    assert provider_response.status_code == 200, provider_response.text
     print("POSTGRES_SMOKE_OK")
     return 0
 
