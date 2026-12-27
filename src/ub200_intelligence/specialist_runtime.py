@@ -11,6 +11,7 @@ from typing import Any
 from .analyst_consensus import AnalystForecast, fit_analyst_consensus
 from .specialist_analysts import build_specialist_panel
 from .storage import SQLiteStore
+from .postgres_store import open_store
 
 TOP_FIVE = ("PL", "PD", "SA", "BL1", "FL1")
 MODEL_VERSION = "specialist-panel-v1"
@@ -214,8 +215,7 @@ def run_specialist_cycle(
 
 
 def main() -> int:
-    db_path = Path(os.getenv("UB200_DB_PATH", "data/ub200_intelligence.db"))
-    store = SQLiteStore(db_path)
+    store = open_store()
     report = run_specialist_cycle(
         store,
         lookahead_hours=int(os.getenv("UB200_SPECIALIST_LOOKAHEAD_HOURS", "72")),
