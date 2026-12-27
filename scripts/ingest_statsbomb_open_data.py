@@ -1,0 +1,160 @@
+"""Import StatsBomb Open Data into a namespaced, non-commercial research lane.
+
+StatsBomb's repository describes the data as intended for research and asks users
+to credit StatsBomb and use its logo when publishing derived research. Raw records
+remain separate from canonical production fixtures and predictions.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+from ub200_intelligence.postgres_store import open_store
+from ub200_intelligence.providers.public_datasets import (
+    PublicFileDownloader, PublicMatch, _make_match, persist_public_matches,
+)
+from ub200_intelligence.storage import SQLiteStore
+
+BASE = "https://raw.githubusercontent.com/statsbomb/open-data/master/data"
+
+
+def _utc_kickoff(day: str, clock: str | None) -> datetime:
+    value = f"{day}T{clock or '12:00:00'}"
+    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
+
+
+def _event_stats(events: list[dict[str, Any]], home: str, away: str) -> dict[str, Any]:
+    values: dict[str, dict[str, float]] = {
+        home: {"shots": 0, "shots_on_target": 0, "xg": 0.0, "yellow_cards": 0, "red_cards": 0, "corners": 0, "fouls": 0},
+        away: {"shots": 0, "shots_on_target": 0, "xg": 0.0, "yellow_cards": 0, "red_cards": 0, "corners": 0, "fouls": 0},
+    }
+    for event in events:
+        team = (event.get("team") or {}).get("name")
+        if team not in values:
+            continue
+        kind = (event.get("type") or {}).get("name", "")
+        detail = event.get(kind.lower().replace(" ", "_")) or {}
+        if kind == "Shot":
+            values[team]["shots"] += 1
+            values[team]["xg"] += float(detail.get("statsbomb_xg") or 0)
+            outcome = (detail.get("outcome") or {}).get("name", "")
+            if outcome in {"Goal", "Saved", "Post"}:
+                values[team]["shots_on_target"] += 1
+        elif kind == "Pass" and (detail.get("type") or {}).get("name") == "Corner":
+            values[team]["corners"] += 1
+        elif kind == "Foul Committed":
+            values[team]["fouls"] += 1
+        elif kind == "Foul Won":
+            pass
+        elif kind == "Bad Behaviour":
+            card = (detail.get("card") or {}).get("name", "")
+            if "Yellow" in card:
+                values[team]["yellow_cards"] += 1
+            if "Red" in card:
+                values[team]["red_cards"] += 1
+    output: dict[str, Any] = {}
+    for side, team in (("home", home), ("away", away)):
+        for field, number in values[team].items():
+            output[f"{side}_{field}"] = round(number, 4) if field == "xg" else int(number)
+    output["events_count"] = len(events)
+    return output
+
+
+def _fetch_json(downloader: PublicFileDownloader, url: str) -> Any:
+    return json.loads(downloader.text(url))
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--db", default=os.getenv("UB200_DB_PATH", "data/ub200_intelligence.db"))
+    parser.add_argument("--max-matches", type=int, default=0, help="0 imports all available matches")
+    parser.add_argument("--workers", type=int, default=4)
+    args = parser.parse_args()
+    store = open_store() if os.getenv("UB200_DATABASE_URL", "").strip() else SQLiteStore(Path(args.db))
+    downloader = PublicFileDownloader(timeout=30, max_bytes=40_000_000)
+    competitions = _fetch_json(downloader, f"{BASE}/competitions.json")
+    targets = []
+    for comp in competitions:
+        comp_id = comp.get("competition_id")
+        for season in comp.get("seasons", []):
+            season_id = season.get("season_id")
+            if comp_id is not None and season_id is not None:
+                targets.append((comp_id, season_id, comp.get("competition_name", "Unknown"), season.get("season_name", "Unknown")))
+    collected: list[PublicMatch] = []
+    failures: dict[str, str] = {}
+    def load_competition(target):
+        comp_id, season_id, comp_name, season_name = target
+        url = f"{BASE}/matches/{comp_id}/{season_id}.json"
+        return target, url, _fetch_json(downloader, url)
+    with ThreadPoolExecutor(max_workers=max(1, min(args.workers, 6))) as pool:
+        futures = [pool.submit(load_competition, target) for target in targets]
+        for future in as_completed(futures):
+            try:
+                target, url, matches = future.result()
+                comp_id, season_id, comp_name, season_name = target
+                for item in matches:
+                    targets_match.append((item, comp_id, season_id, comp_name, season_name, url))
+            except Exception as exc:
+                failures[str(getattr(future, "_ub_target", "competition"))] = f"{type(exc).__name__}: {exc}"
+    # Keep a stable bounded set for workflow smoke runs; default is the complete archive.
+    match_rows = locals().get("targets_match", [])
+    match_rows.sort(key=lambda row: (row[1], row[2], row[0].get("match_date", "")))
+    if args.max_matches > 0:
+        match_rows = match_rows[:args.max_matches]
+
+    def enrich(row):
+        item, comp_id, season_id, comp_name, season_name, matches_url = row
+        match_id = item.get("match_id")
+        home = (item.get("home_team") or {}).get("home_team_name")
+        away = (item.get("away_team") or {}).get("away_team_name")
+        day = item.get("match_date")
+        if not match_id or not home or not away or not day:
+            raise ValueError("match metadata lacks ID, date or both team names")
+        kickoff = _utc_kickoff(day, item.get("kick_off"))
+        competition = f"statsbomb:{comp_id}:{season_id}"
+        match = _make_match(
+            provider="statsbomb", competition=competition, kickoff=kickoff,
+            home=home, away=away, status="finished",
+            home_score=item.get("home_score"), away_score=item.get("away_score"),
+        )
+        match.match_id = f"statsbomb:{match_id}"
+        events_url = f"{BASE}/events/{match_id}.json"
+        events = _fetch_json(downloader, events_url)
+        stats = _event_stats(events, home, away)
+        stats.update({
+            "statsbomb_match_id": match_id, "competition_name": comp_name,
+            "season_name": season_name, "statsbomb_competition_id": comp_id,
+            "statsbomb_season_id": season_id,
+            "lineups_url": f"{BASE}/lineups/{match_id}.json",
+        })
+        return PublicMatch(match, "statsbomb-open-data", events_url, stats=stats, raw=item)
+
+    with ThreadPoolExecutor(max_workers=max(1, min(args.workers, 6))) as pool:
+        futures = {pool.submit(enrich, row): row[0].get("match_id") for row in match_rows}
+        for future in as_completed(futures):
+            try:
+                collected.append(future.result())
+            except Exception as exc:
+                failures[str(futures[future])] = f"{type(exc).__name__}: {exc}"
+    persisted = persist_public_matches(store, collected) if collected else {"matches": 0, "advanced_stats": 0}
+    report = {
+        "source": "statsbomb-open-data", "license": "StatsBomb research data terms",
+        "matches_discovered": len(match_rows), "records_imported": len(collected),
+        "persisted": persisted, "failures": failures,
+        "attribution_required": "StatsBomb (and StatsBomb logo for published research)",
+        "production_prediction_feed": False,
+    }
+    print(json.dumps(report, ensure_ascii=False, sort_keys=True))
+    return 0 if collected else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
