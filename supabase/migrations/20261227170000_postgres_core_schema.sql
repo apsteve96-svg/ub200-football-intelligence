@@ -282,3 +282,61 @@ CREATE TABLE IF NOT EXISTS legacy_archive_records (
     imported_at TEXT NOT NULL,
     PRIMARY KEY(dataset, record_id)
 );
+
+-- Emit durable change events for the Android incremental-sync feed.
+CREATE OR REPLACE FUNCTION ub200.capture_sync_event()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $
+DECLARE
+    row_data jsonb;
+    record_id text;
+    entity_name text;
+    operation_name text;
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        row_data := to_jsonb(OLD);
+        operation_name := 'delete';
+    ELSE
+        row_data := to_jsonb(NEW);
+        operation_name := 'upsert';
+    END IF;
+    entity_name := TG_ARGV[0];
+    record_id := row_data ->> TG_ARGV[1];
+    IF record_id IS NULL OR record_id = '' THEN
+        RAISE EXCEPTION 'sync event primary key missing for %.%', TG_TABLE_SCHEMA, TG_TABLE_NAME;
+    END IF;
+    INSERT INTO ub200.sync_events(entity_type, entity_id, operation, payload)
+    VALUES (
+        entity_name,
+        record_id,
+        operation_name,
+        CASE WHEN operation_name = 'delete' THEN NULL ELSE row_data END
+    );
+    RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
+END;
+$;
+
+DROP TRIGGER IF EXISTS ub200_sync_matches ON public.matches;
+CREATE TRIGGER ub200_sync_matches AFTER INSERT OR UPDATE OR DELETE ON public.matches
+FOR EACH ROW EXECUTE FUNCTION ub200.capture_sync_event('match', 'match_id');
+
+DROP TRIGGER IF EXISTS ub200_sync_teams ON public.teams;
+CREATE TRIGGER ub200_sync_teams AFTER INSERT OR UPDATE OR DELETE ON public.teams
+FOR EACH ROW EXECUTE FUNCTION ub200.capture_sync_event('team', 'team_id');
+
+DROP TRIGGER IF EXISTS ub200_sync_standings ON public.standings;
+CREATE TRIGGER ub200_sync_standings AFTER INSERT OR UPDATE OR DELETE ON public.standings
+FOR EACH ROW EXECUTE FUNCTION ub200.capture_sync_event('standing', 'team_id');
+
+DROP TRIGGER IF EXISTS ub200_sync_market_probabilities ON public.market_probabilities;
+CREATE TRIGGER ub200_sync_market_probabilities AFTER INSERT OR UPDATE OR DELETE ON public.market_probabilities
+FOR EACH ROW EXECUTE FUNCTION ub200.capture_sync_event('market_probability', 'match_id');
+
+DROP TRIGGER IF EXISTS ub200_sync_daily_selections ON public.daily_selections;
+CREATE TRIGGER ub200_sync_daily_selections AFTER INSERT OR UPDATE OR DELETE ON public.daily_selections
+FOR EACH ROW EXECUTE FUNCTION ub200.capture_sync_event('daily_selection', 'match_id');
+
+DROP TRIGGER IF EXISTS ub200_sync_specialist_forecasts ON public.specialist_forecasts;
+CREATE TRIGGER ub200_sync_specialist_forecasts AFTER INSERT OR UPDATE OR DELETE ON public.specialist_forecasts
+FOR EACH ROW EXECUTE FUNCTION ub200.capture_sync_event('specialist_forecast', 'match_id');
