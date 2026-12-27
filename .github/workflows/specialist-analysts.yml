@@ -1,0 +1,68 @@
+name: UB200 specialist analyst production cycle
+
+on:
+  push:
+    branches: [main, feat/multifactor-prediction-v2]
+    paths:
+      - '.github/workflows/specialist-analysts.yml'
+      - 'src/ub200_intelligence/specialist_analysts.py'
+      - 'src/ub200_intelligence/specialist_runtime.py'
+      - 'src/ub200_intelligence/analyst_consensus.py'
+      - 'src/ub200_intelligence/storage.py'
+      - 'scripts/import_11footy_advanced.py'
+  workflow_dispatch:
+  schedule:
+    - cron: "43 */2 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ub200-production-cycle
+  cancel-in-progress: false
+
+jobs:
+  specialists:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      UB200_DB_PATH: data/ub200_intelligence.db
+      UB200_SPECIALIST_LOOKAHEAD_HOURS: "72"
+      UB200_SPECIALIST_MIN_FIXTURES: "200"
+      UB200_SPECIALIST_MIN_VALIDATION_FIXTURES: "200"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Restore shared UB200 production database cache
+        uses: actions/cache@v4
+        with:
+          path: data/ub200_intelligence.db
+          key: ub200-db-${{ github.ref_name }}-specialists-${{ github.run_id }}
+          restore-keys: |
+            ub200-db-${{ github.ref_name }}-
+      - name: Install UB200
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev,api]"
+      - name: Run specialist forecasts, settlements and OOS consensus
+        run: python -m ub200_intelligence.specialist_runtime
+      - name: Verify specialist database schema and persisted cycle
+        run: |
+          python - <<'PY'
+          import os, sqlite3
+          db = os.environ["UB200_DB_PATH"]
+          con = sqlite3.connect(db)
+          required = {"specialist_forecasts", "specialist_consensus_runs"}
+          present = {row[0] for row in con.execute(
+              "SELECT name FROM sqlite_master WHERE type='table'"
+          )}
+          missing = required - present
+          if missing:
+              raise SystemExit(f"missing specialist tables: {sorted(missing)}")
+          forecasts = con.execute("SELECT COUNT(*) FROM specialist_forecasts").fetchone()[0]
+          runs = con.execute("SELECT COUNT(*) FROM specialist_consensus_runs").fetchone()[0]
+          print({"specialist_forecast_rows": forecasts, "consensus_runs": runs})
+          PY
