@@ -896,12 +896,18 @@ def main() -> int:
         error_message=", ".join(failed)[:2000] if failed else None,
     )
     if not succeeded:
-        if rate_limited and store.count_matches() > 0:            print(
-                "MODE DÉGRADÉ — collecte bloquée par la limite fournisseur ; "
-                "base conservée, mais analyses, règlement et nouvelles sélections suspendus."
+        if store.count_matches() > 0:
+            print(
+                "MODE DÉGRADÉ — aucun nouveau flux canonique disponible ; "
+                "base historique conservée, sources complémentaires exécutées, "
+                "nouveaux pronostics suspendus faute de rencontres fraîches vérifiées."
             )
         else:
-            print("ÉCHEC — aucun championnat n'a pu être collecté et aucune base exploitable n'est disponible.", file=sys.stderr)
+            print(
+                "ÉCHEC — aucun fournisseur n'a livré de rencontre et la base est vide ; "
+                "aucun pronostic ne sera produit.",
+                file=sys.stderr,
+            )
             return 1
     if failed:
         print("AVERTISSEMENT — compétitions non accessibles : " + ", ".join(failed))
