@@ -12,13 +12,15 @@ def test_statsbomb_shots_on_target_excludes_woodwork_and_blocked():
          "shot": {"statsbomb_xg": 0.04, "outcome": {"name": "Post"}}},
         {"team": {"name": "Away"}, "type": {"name": "Shot"},
          "shot": {"statsbomb_xg": 0.02, "outcome": {"name": "Blocked"}}},
+        {"team": {"name": "Away"}, "type": {"name": "Shot"},
+         "shot": {"statsbomb_xg": 0.08, "outcome": {"name": "Saved To Post"}}},
     ]
     stats = _event_stats(events, "Home", "Away")
     assert stats["home_shots"] == 2
     assert stats["home_shots_on_target"] == 2
     assert stats["home_xg"] == 0.35
-    assert stats["away_shots"] == 2
-    assert stats["away_shots_on_target"] == 0
+    assert stats["away_shots"] == 3
+    assert stats["away_shots_on_target"] == 1
 
 
 def test_statsbomb_corners_fouls_and_cards_are_counted_by_team():
