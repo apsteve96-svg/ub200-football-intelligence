@@ -37,7 +37,7 @@ jobs:
       UB200_ENV: production
       UB200_HISTORY_DAYS: "365"
       UB200_FUTURE_DAYS: "14"
-      UB200_COMPETITIONS: "PL,PD,SA,BL1,FL1"
+      UB200_COMPETITIONS: "PL,ELC,BL1,SA,PD,FL1,DED,PPL,BSA,CL,WC,EC"
       UB200_ENABLE_ODDS_COLLECTION: ${{ vars.UB200_ENABLE_ODDS_COLLECTION || 'true' }}
       UB200_ODDS_MARKETS: ${{ vars.UB200_ODDS_MARKETS || 'h2h,totals' }}
       UB200_ENABLE_PUBLIC_DATASETS: ${{ vars.UB200_ENABLE_PUBLIC_DATASETS || 'true' }}
@@ -73,8 +73,8 @@ jobs:
             echo "========== CYCLE $cycle COMPLETED =========="
             if [[ "$cycle" -lt 3 ]]; then sleep 10; fi
           done
-      - name: Enforce five-league historical coverage
-        run: python scripts/audit_top_five_history.py --min-seasons 5 --min-matches 1500 --strict
+      - name: Enforce five domestic leagues and Champions League historical coverage
+        run: python scripts/audit_top_five_history.py --min-seasons 5 --min-matches 1500 --include-ucl --ucl-min-seasons 5 --ucl-min-matches 300 --strict
       - name: Compare predictions with finished matches and report calibration
         run: python scripts/backtest.py
       - name: Confirm database migration state
