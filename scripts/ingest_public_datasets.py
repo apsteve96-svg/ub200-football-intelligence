@@ -14,6 +14,7 @@ from ub200_intelligence.providers.public_collection import (
     DEFAULT_ARCHIVE_SEASONS, collect_open_datasets,
 )
 from ub200_intelligence.storage import SQLiteStore
+from ub200_intelligence.postgres_store import open_store
 
 
 def main() -> int:
@@ -31,7 +32,7 @@ def main() -> int:
     if not seasons:
         parser.error("--seasons must contain at least one season")
 
-    store = SQLiteStore(Path(args.db))
+    store = open_store() if os.getenv('UB200_DATABASE_URL', '').strip() else SQLiteStore(Path(args.db))
     report = collect_open_datasets(
         store,
         seasons=seasons,
