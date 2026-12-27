@@ -73,8 +73,7 @@ CREATE TABLE IF NOT EXISTS ub200.sync_events (
     entity_id text NOT NULL,
     operation text NOT NULL CHECK (operation IN ('upsert','delete')),
     payload jsonb,
-    occurred_at timestamptz NOT NULL DEFAULT now(),
-    UNIQUE (entity_type, entity_id, occurred_at)
+    occurred_at timestamptz NOT NULL DEFAULT clock_timestamp()
 );
 CREATE INDEX IF NOT EXISTS sync_events_cursor_idx ON ub200.sync_events(occurred_at, id);
 CREATE INDEX IF NOT EXISTS sync_events_entity_idx ON ub200.sync_events(entity_type, entity_id);
