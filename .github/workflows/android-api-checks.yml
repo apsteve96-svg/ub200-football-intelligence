@@ -53,7 +53,7 @@ jobs:
             adb shell am start -n com.ub200.app/.MainActivity
             sleep 5
             adb install -r android/app/build/outputs/apk/debug/app-debug.apk
-            adb shell dumpsys package com.ub200.app | grep -q 'versionCode=3'
+            adb shell dumpsys package com.ub200.app | grep -q 'versionCode=4'
             adb logcat -c
             adb emu network delay gprs
             adb emu network speed gsm
