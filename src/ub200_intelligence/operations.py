@@ -47,24 +47,23 @@ def record_provider_health(
             """INSERT INTO ub200.provider_health
                (provider_key,status,last_checked_at,last_success_at,latency_ms,http_status,
                 error_code,error_message,consecutive_failures,circuit_open_until,updated_at)
-               VALUES(?,?,now(),CASE WHEN ? THEN now() ELSE NULL END,?,?,?,?,?,
-                      CASE WHEN ? THEN NULL ELSE NULL END,now())
+               VALUES(?,?,now(),CASE WHEN ? THEN now() ELSE NULL END,?,?,?,?,?,NULL,now())
                ON CONFLICT(provider_key) DO UPDATE SET
                  status=EXCLUDED.status,
                  last_checked_at=now(),
-                 last_success_at=CASE WHEN EXCLUDED.status='healthy'
-                                      THEN now() ELSE ub200.provider_health.last_success_at END,
+                 last_success_at=CASE WHEN EXCLUDED.last_success_at IS NOT NULL
+                                      THEN now() ELSE provider_health.last_success_at END,
                  latency_ms=EXCLUDED.latency_ms,
                  http_status=EXCLUDED.http_status,
                  error_code=EXCLUDED.error_code,
                  error_message=EXCLUDED.error_message,
-                 consecutive_failures=CASE WHEN EXCLUDED.status='healthy'
-                                            THEN 0 ELSE ub200.provider_health.consecutive_failures+1 END,
+                 consecutive_failures=CASE WHEN EXCLUDED.last_success_at IS NOT NULL
+                                            THEN 0 ELSE provider_health.consecutive_failures+1 END,
                  circuit_open_until=CASE
-                     WHEN EXCLUDED.status='healthy' THEN NULL
+                     WHEN EXCLUDED.last_success_at IS NOT NULL THEN NULL
                      WHEN ub200.provider_health.consecutive_failures+1 >= 3
                      THEN now()+interval '5 minutes'
-                     ELSE ub200.provider_health.circuit_open_until END,
+                     ELSE provider_health.circuit_open_until END,
                  updated_at=now()""",
             (
                 provider_key,
@@ -75,7 +74,7 @@ def record_provider_health(
                 error_code,
                 (error_message or "")[:2000] or None,
                 0 if status == "healthy" else 1,
-                status == "healthy",
+                ok,
             ),
         )
 
