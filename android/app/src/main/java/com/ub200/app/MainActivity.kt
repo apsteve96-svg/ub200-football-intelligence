@@ -278,6 +278,12 @@ private fun UB200App() {
                         onNotificationsChange = {
                             notificationsEnabled = it
                             prefs.edit().putBoolean("notifications_enabled", it).apply()
+                            if (it) {
+                                FixtureNotifications.enable(context)
+                                FixtureNotifications.requestPermission(context)
+                            } else {
+                                FixtureNotifications.disable(context)
+                            }
                         },
                         onTest = { ApiSecretStore.save(context, apiToken); loadCore() },
                         onSync = {
@@ -619,7 +625,7 @@ private fun SettingsScreen(
                 label = { Text("Jeton API (non affiché)") },
                 visualTransformation = PasswordVisualTransformation(), singleLine = true
             )
-            Text("Le jeton reste en mémoire pendant cette session et n'est pas écrit dans le cache des matchs.",
+            Text("Le jeton est chiffré avec Android Keystore et séparé du cache des matchs.",
                 style = MaterialTheme.typography.bodySmall)
             Button(onClick = onTest, modifier = Modifier.fillMaxWidth()) {
                 Text("Tester la connexion et charger les données")
@@ -648,7 +654,7 @@ private fun SettingsScreen(
                         Switch(checked = notificationsEnabled, onCheckedChange = onNotificationsChange)
                     }
                     Text(
-                        "Préférence enregistrée. La planification et l'autorisation Android des notifications seront activées dans l'étape dédiée.",
+                        "Rappels planifiés toutes les 15 minutes pour les matchs dans l'heure à venir. Android peut demander l'autorisation de notification.",
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
