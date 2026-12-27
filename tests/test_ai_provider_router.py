@@ -115,3 +115,12 @@ def test_gemini_quota_failure_falls_back_to_free_ai(monkeypatch):
     assert result == ("fallback ok", "freeai")
     assert len(session.calls) == 2
     assert session.calls[1][0] == "https://api.free.ai/v1/chat/completions"
+
+
+def test_free_ai_rejects_non_auto_models_to_prevent_paid_route_use(monkeypatch):
+    monkeypatch.setenv("FREEAI_API", "freeai-secret")
+    monkeypatch.setenv("FREEAI_MODEL", "premium-model")
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    import pytest
+    with pytest.raises(AIProviderError, match="only the documented free auto route"):
+        AIProviderRouter().generate("analyse")
