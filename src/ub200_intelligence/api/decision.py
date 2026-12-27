@@ -89,6 +89,7 @@ class AnalystForecastInput(BaseModel):
 class AnalystConsensusInput(BaseModel):
     forecasts: list[AnalystForecastInput] = Field(min_length=1, max_length=20000)
     minimum_fixtures: int = Field(default=200, ge=20, le=10000)
+    minimum_validation_fixtures: int = Field(default=200, ge=20, le=10000)
     minimum_analyst_coverage: float = Field(default=0.60, ge=0.1, le=1.0)
     validation_fraction: float = Field(default=0.30, ge=0.1, le=0.5)
 
@@ -111,6 +112,7 @@ def evaluate_analyst_consensus(payload: AnalystConsensusInput) -> dict[str, Any]
         result = fit_analyst_consensus(
             forecasts,
             minimum_fixtures=payload.minimum_fixtures,
+            minimum_validation_fixtures=payload.minimum_validation_fixtures,
             minimum_analyst_coverage=payload.minimum_analyst_coverage,
             validation_fraction=payload.validation_fraction,
         )
