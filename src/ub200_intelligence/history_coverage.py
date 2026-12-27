@@ -17,7 +17,7 @@ def audit(store: SQLiteStore, min_seasons: int = 5, min_matches: int = 1500) -> 
             rows = con.execute(
                 """SELECT kickoff,home_team_id,away_team_id
                    FROM matches
-                   WHERE competition_id=? AND lower(status)='finished'
+                   WHERE competition_id=? AND lower(status) IN ('finished','ft','aet','pen')
                      AND home_score IS NOT NULL AND away_score IS NOT NULL""",
                 (competition,),
             ).fetchall()
