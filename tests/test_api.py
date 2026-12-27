@@ -233,3 +233,60 @@ def test_stored_decision_endpoint_uses_api_token_guard(monkeypatch):
     )
     assert response.status_code == 503
     assert response.json()["detail"] == "api_token_not_configured"
+
+
+
+def test_stored_specialist_api_reads_forecasts_and_monitoring_consensus(tmp_path, monkeypatch):
+    import json
+
+    database = tmp_path / "specialists-api.db"
+    store = SQLiteStore(database)
+    kickoff = datetime.now(timezone.utc) + timedelta(days=1)
+    fixture = Match(
+        match_id="test:specialists:1", competition_id="PL",
+        home_team_id="fd:home", away_team_id="fd:away",
+        kickoff=kickoff, home_team_name="Home FC", away_team_name="Away FC",
+    )
+    store.upsert_matches([fixture])
+    issued = (kickoff - timedelta(hours=2)).isoformat()
+    with store.connect() as con:
+        for analyst, probs in (
+            ("form", (0.60, 0.22, 0.18)),
+            ("defence", (0.50, 0.28, 0.22)),
+        ):
+            con.execute(
+                """INSERT INTO specialist_forecasts
+                   (match_id,model_version,analyst,issued_at,kickoff,
+                    home_probability,draw_probability,away_probability,
+                    expected_home_goals,expected_away_goals,evidence_matches,
+                    evidence_coverage,explanation)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (
+                    fixture.match_id, "specialist-panel-v1", analyst, issued,
+                    kickoff.isoformat(), *probs, 1.6, 0.8, 10, 1.0,
+                    f"{analyst} explanation",
+                ),
+            )
+        con.execute(
+            """INSERT INTO specialist_consensus_runs
+               (run_id,model_version,generated_at,status,training_fixtures,
+                validation_fixtures,weights_json,metrics_json,confidence,activation_status)
+               VALUES (?,?,?,?,?,?,?,?,?,?)""",
+            (
+                "run-1", "specialist-panel-v1", datetime.now(timezone.utc).isoformat(),
+                "validated_candidate", 500, 200,
+                json.dumps({"form": 0.6, "defence": 0.4}),
+                json.dumps({"consensus_brier": 0.4}), 0.8,
+                "monitor_only_requires_incumbent_model_comparison",
+            ),
+        )
+    monkeypatch.setattr(api, "_path", lambda: database)
+    response = TestClient(api.app).get(
+        f"/api/v1/matches/{fixture.match_id}/analysts"
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert len(payload["analysts"]) == 2
+    assert payload["specialist_consensus"]["production_override"] is False
+    assert payload["specialist_consensus"]["probabilities"]["home"] == 0.56
+    assert payload["latest_validation"]["activation_status"].startswith("monitor_only")
