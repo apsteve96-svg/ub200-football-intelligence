@@ -24,7 +24,7 @@ concurrency:
 jobs:
   specialists:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     env:
       UB200_DB_PATH: data/ub200_intelligence.db
       UB200_SPECIALIST_LOOKAHEAD_HOURS: "72"
@@ -36,7 +36,7 @@ jobs:
         with:
           python-version: "3.11"
           cache: pip
-      - name: Restore shared UB200 production database cache
+      - name: Restore latest rolling UB200 database cache
         uses: actions/cache@v4
         with:
           path: data/ub200_intelligence.db
@@ -48,13 +48,28 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -e ".[dev,api]"
       - name: Run specialist forecasts, settlements and OOS consensus
-        run: python -m ub200_intelligence.specialist_runtime
-      - name: Verify specialist database schema and persisted cycle
+        run: |
+          mkdir -p reports
+          set -o pipefail
+          python -m ub200_intelligence.specialist_runtime | tee reports/specialist-cycle.json
+      - name: Verify SQLite integrity and specialist persistence
         run: |
           python - <<'PY'
-          import os, sqlite3
-          db = os.environ["UB200_DB_PATH"]
+          import json
+          import os
+          import sqlite3
+          from pathlib import Path
+
+          db = Path(os.environ["UB200_DB_PATH"])
+          if not db.is_file() or db.stat().st_size == 0:
+              raise SystemExit("production database missing or empty")
           con = sqlite3.connect(db)
+          integrity = con.execute("PRAGMA integrity_check").fetchone()[0]
+          foreign_key_errors = con.execute("PRAGMA foreign_key_check").fetchall()
+          if integrity != "ok":
+              raise SystemExit(f"SQLite integrity failure: {integrity}")
+          if foreign_key_errors:
+              raise SystemExit(f"SQLite foreign-key violations: {foreign_key_errors[:5]}")
           required = {"specialist_forecasts", "specialist_consensus_runs"}
           present = {row[0] for row in con.execute(
               "SELECT name FROM sqlite_master WHERE type='table'"
@@ -64,5 +79,33 @@ jobs:
               raise SystemExit(f"missing specialist tables: {sorted(missing)}")
           forecasts = con.execute("SELECT COUNT(*) FROM specialist_forecasts").fetchone()[0]
           runs = con.execute("SELECT COUNT(*) FROM specialist_consensus_runs").fetchone()[0]
-          print({"specialist_forecast_rows": forecasts, "consensus_runs": runs})
+          summary = {
+              "sqlite_integrity": integrity,
+              "foreign_key_violations": len(foreign_key_errors),
+              "specialist_forecast_rows": forecasts,
+              "consensus_runs": runs,
+              "database_bytes": db.stat().st_size,
+          }
+          Path("reports/specialist-database-check.json").write_text(
+              json.dumps(summary, indent=2) + "\n", encoding="utf-8"
+          )
+          print(json.dumps(summary, sort_keys=True))
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
+              f.write("## UB200 — specialist cycle\n\n")
+              f.write(f"- SQLite integrity: **{integrity}**\n")
+              f.write(f"- Foreign-key violations: **{len(foreign_key_errors)}**\n")
+              f.write(f"- Persisted specialist forecast rows: **{forecasts}**\n")
+              f.write(f"- Consensus runs: **{runs}**\n")
+              f.write("- Candidate activation remains monitor-only until incumbent-model walk-forward comparison passes.\n")
+          con.close()
           PY
+      - name: Publish auditable run snapshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: ub200-specialists-${{ github.run_id }}
+          path: |
+            data/ub200_intelligence.db
+            reports/specialist-cycle.json
+            reports/specialist-database-check.json
+          if-no-files-found: error
+          retention-days: 90
