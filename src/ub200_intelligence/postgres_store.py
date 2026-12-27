@@ -49,8 +49,6 @@ def _hybrid_row(cursor):
 _QMARK = re.compile(r"(?<!\?)\?(?!\?)")
 _JULIANDAY = re.compile(r"julianday\(([^()]*)\)", re.IGNORECASE)
 
-
-
 def _translate_placeholders(sql: str) -> str:
     """Replace positional placeholders without altering quoted SQL literals."""
     output = []
@@ -77,6 +75,7 @@ def _translate_placeholders(sql: str) -> str:
             output.append(char)
         index += 1
     return "".join(output)
+
 
 def translate_sql(statement: str) -> str:
     """Translate the limited SQLite SQL dialect used by UB200 into PostgreSQL."""
