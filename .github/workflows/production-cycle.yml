@@ -143,8 +143,8 @@ jobs:
         if: github.event_name == 'schedule' && github.event.schedule == '17 2 * * *'
         continue-on-error: true
         run: python scripts/provider_smoke.py
-      - name: Report historical coverage of the five major leagues
-        run: python scripts/audit_top_five_history.py --min-seasons 5 --min-matches 1500 --strict
+      - name: Report historical coverage of the five major leagues and UEFA Champions League
+        run: python scripts/audit_top_five_history.py --min-seasons 5 --min-matches 1500 --include-ucl --ucl-min-seasons 5 --ucl-min-matches 300 --strict
       - name: Run leakage-safe rolling-origin backtest
         if: success()
         run: python scripts/backtest.py
