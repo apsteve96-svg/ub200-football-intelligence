@@ -101,7 +101,7 @@ private fun UB200App() {
     val context = androidx.compose.ui.platform.LocalContext.current
     val prefs = remember { context.getSharedPreferences("ub200", 0) }
     var apiBase by remember { mutableStateOf(prefs.getString("base", "https://ub200-api.vercel.app") ?: "") }
-    var apiToken by remember { mutableStateOf("") }
+    var apiToken by remember { mutableStateOf(ApiSecretStore.load(context)) }
     var screen by remember { mutableStateOf(Screen.HOME) }
     var summary by remember { mutableStateOf<JSONObject?>(null) }
     var competitions by remember { mutableStateOf(listOf<String>()) }
@@ -184,6 +184,8 @@ private fun UB200App() {
             } finally { loading = false }
         }
     }
+
+    LaunchedEffect(Unit) { loadCore() }
 
     MaterialTheme(
         colorScheme = lightColorScheme(
@@ -277,7 +279,7 @@ private fun UB200App() {
                             notificationsEnabled = it
                             prefs.edit().putBoolean("notifications_enabled", it).apply()
                         },
-                        onTest = { loadCore() },
+                        onTest = { ApiSecretStore.save(context, apiToken); loadCore() },
                         onSync = {
                             scope.launch {
                                 loading = true
