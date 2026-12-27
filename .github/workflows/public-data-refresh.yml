@@ -1,0 +1,47 @@
+name: UB200 public football archive refresh
+
+on:
+  workflow_dispatch:
+    inputs:
+      seasons:
+        description: "Seasons to refresh (comma-separated, e.g. 2022-23,2023-24,2024-25,2025-26,2026-27)"
+        required: false
+        type: string
+        default: "2022-23,2023-24,2024-25,2025-26,2026-27"
+  schedule:
+    - cron: "23 3 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ub200-public-data-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      UB200_DATABASE_URL: ${{ secrets.UB200_DATABASE_URL }}
+      UB200_ENV: production
+      UB200_DISABLE_PUBLICATION: "true"
+      UB200_LOG_LEVEL: INFO
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install UB200
+        run: python -m pip install -e ".[postgres,api]"
+      - name: Require persistent production database
+        run: test -n "$UB200_DATABASE_URL"
+      - name: Apply versioned migrations
+        run: python scripts/apply_postgres_migrations.py
+      - name: Refresh eligible CC0 public football archives
+        env:
+          UB200_PUBLIC_SEASONS: ${{ inputs.seasons || '2022-23,2023-24,2024-25,2025-26,2026-27' }}
+        run: python scripts/ingest_public_datasets.py
+      - name: Verify database and archive persistence
+        run: python scripts/postgres_health.py
