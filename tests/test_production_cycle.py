@@ -90,24 +90,17 @@ def test_database_label_uses_local_path_when_postgres_is_not_configured(monkeypa
     assert database_label() == "/tmp/ub200.db"
 
 
-def test_catalogue_failure_does_not_disable_available_match_data(monkeypatch):
-    # Production analysis eligibility is based on successful/cache-backed fixture
-    # collection, not on the optional competition-catalogue discovery call.
-    import production_cycle
+def test_catalogue_failure_does_not_disable_available_match_data():
+    from production_cycle import can_analyze_available_fixtures
 
-    monkeypatch.setattr(production_cycle, "COMPETITIONS", ("PL", "BL1"))
-    succeeded = 1
-    catalogue_ok = False
-    analysis_available = succeeded > 0
-    assert analysis_available is True
-    assert catalogue_ok is False
+    # A failed catalogue lookup does not veto valid fixtures from another source/cache.
+    assert can_analyze_available_fixtures(1) is True
+    assert can_analyze_available_fixtures(0) is False
 
 
-def test_catalogue_failure_does_not_mark_complete_fixture_collection_as_incomplete():
-    configured_competitions = ("PL", "BL1")
-    succeeded = 2
-    failed = []
-    catalogue_ok = False
-    collection_complete = not failed and succeeded == len(configured_competitions)
-    assert collection_complete is True
-    assert catalogue_ok is False
+def test_catalogue_failure_does_not_mark_successful_fixture_collection_incomplete():
+    from production_cycle import is_fixture_collection_complete
+
+    assert is_fixture_collection_complete([], 2, 2) is True
+    assert is_fixture_collection_complete(["BL1"], 1, 2) is False
+    assert is_fixture_collection_complete([], 1, 2) is False
