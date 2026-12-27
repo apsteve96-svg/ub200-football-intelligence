@@ -21,7 +21,7 @@ POST `/api/v1/analysts/consensus/evaluate` accepts historical analyst forecasts 
 4. reports Brier score, log loss, coverage, observation count, a 0–100 score and confidence on the later holdout only;
 5. reports consensus Brier/log loss and mean total-variation disagreement.
 
-The 0–100 analyst score is `100 × (1 − Brier/2)`, floored at zero. It is a transparent score derived from the held-out Brier loss, not an opinion score. Weights are fitted from older forecasts and do not use holdout outcomes. Insufficient sample or analyst coverage returns `insufficient_evidence`, with no learned weights.
+The 0–100 analyst score is `100 × (1 − Brier/2)`, floored at zero. It is a transparent score derived from the held-out Brier loss, not an opinion score. Weights are fitted from older forecasts and do not use holdout outcomes. Insufficient training sample, holdout sample or analyst coverage returns `insufficient_evidence`, with no learned weights.
 
 ## Comparison and confidence
 
