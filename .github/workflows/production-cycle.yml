@@ -10,6 +10,9 @@ on:
       - 'scripts/import_historical_archive.py'
       - 'data/import/pronos_historical_matches.csv'
       - 'src/ub200_intelligence/providers/**'
+      - 'src/ub200_intelligence/ai_provider_router.py'
+      - 'src/ub200_intelligence/ai_writer.py'
+      - 'src/ub200_intelligence/advanced_features.py'
       - 'src/ub200_intelligence/storage.py'
       - 'src/ub200_intelligence/postgres_store.py'
       - 'supabase/migrations/**'
@@ -53,9 +56,13 @@ jobs:
       FOOTBALL_DATA_API_KEY: ${{ secrets.FOOTBALL_DATA_API_KEY }}
       FOOTBALLDATA_IO_API: ${{ secrets.FOOTBALLDATA_IO_API }}
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-      NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
-      XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
-      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+      NVIDIA_API: ${{ secrets.NVIDIA_API }}
+      NVIDIA_API_KEY: ${{ secrets.NVIDIA_API || secrets.NVIDIA_API_KEY }}
+      GROK_API: ${{ secrets.GROK_API }}
+      XAI_API_KEY: ${{ secrets.GROK_API || secrets.XAI_API_KEY }}
+      OPEN_ROUTER_API: ${{ secrets.OPEN_ROUTER_API }}
+      OPENROUTER_API_KEY: ${{ secrets.OPEN_ROUTER_API || secrets.OPENROUTER_API_KEY }}
+      FREEAI_API: ${{ secrets.FREEAI_API }}
       GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-2.5-flash-lite' }}
       OPENROUTER_MODEL: ${{ vars.OPENROUTER_MODEL || 'meta-llama/llama-3.3-70b-instruct:free' }}
       NVIDIA_MODEL: ${{ vars.NVIDIA_MODEL || 'meta/llama-3.3-70b-instruct' }}
@@ -106,7 +113,7 @@ jobs:
         shell: bash
         run: |
           set +x
-          for name in FOOTBALL_DATA_API_KEY FOOTBALLDATA_IO_API SPORTMONKS_API_KEY API_FOOTBALL_KEY THE_ODDS_API_KEY GEMINI_API_KEY NVIDIA_API_KEY XAI_API_KEY OPENROUTER_API_KEY UB200_DATABASE_URL TELEGRAM_BOT_TOKEN TELEGRAM_BOT_TOKEN_LEGACY; do
+          for name in FOOTBALL_DATA_API_KEY FOOTBALLDATA_IO_API SPORTMONKS_API_KEY API_FOOTBALL_KEY THE_ODDS_API_KEY GEMINI_API_KEY NVIDIA_API GROK_API OPEN_ROUTER_API FREEAI_API UB200_DATABASE_URL TELEGRAM_BOT_TOKEN TELEGRAM_BOT_TOKEN_LEGACY; do
             if [[ -n "${!name:-}" ]]; then
               printf 'CONFIGURED — %s\n' "$name"
             else
