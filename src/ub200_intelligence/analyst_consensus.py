@@ -159,6 +159,7 @@ def fit_analyst_consensus(
     forecasts: Iterable[AnalystForecast],
     *,
     minimum_fixtures: int = 200,
+    minimum_validation_fixtures: int = 200,
     minimum_analyst_coverage: float = 0.60,
     validation_fraction: float = 0.30,
 ) -> ConsensusResult:
@@ -167,8 +168,8 @@ def fit_analyst_consensus(
     No fitted weight is returned as production-ready unless there are enough
     chronological observations and the validation split is non-empty.
     """
-    if minimum_fixtures < 20:
-        raise ValueError("minimum_fixtures must be at least 20")
+    if minimum_fixtures < 20 or minimum_validation_fixtures < 20:
+        raise ValueError("training and validation minimums must be at least 20")
     if not 0.1 <= validation_fraction <= 0.5:
         raise ValueError("validation_fraction must be between 0.1 and 0.5")
     analysts, joined = _joined(forecasts)
@@ -210,6 +211,11 @@ def fit_analyst_consensus(
         prediction = _mixture(fixture, weights)
         if prediction is not None:
             predictions.append((fixture, prediction))
+    if len(predictions) < minimum_validation_fixtures:
+        return ConsensusResult(
+            "insufficient_validation_evidence", {}, {}, len(predictions), None, None, None, 0.0, None,
+            (f"Validation chronologique insuffisante : {len(predictions)} matchs observés, {minimum_validation_fixtures} requis.",),
+        )
     if not predictions:
         return ConsensusResult(
             "insufficient_evidence", {}, {}, 0, None, None, None, 0.0, None,
