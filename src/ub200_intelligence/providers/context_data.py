@@ -57,7 +57,7 @@ def _local_fixture_map(store: SQLiteStore, start: datetime, end: datetime):
                       h.team_name home_name,a.team_name away_name
                FROM matches m JOIN teams h ON h.team_id=m.home_team_id
                JOIN teams a ON a.team_id=m.away_team_id
-               WHERE m.competition_id IN ('PL','PD','SA','BL1','FL1')
+               WHERE m.competition_id IN ('PL','PD','SA','BL1','FL1','CL')
                  AND lower(m.status) IN ('timed','scheduled')
                  AND m.kickoff>=? AND m.kickoff<=?""",
             (start.isoformat(), end.isoformat()),
@@ -291,6 +291,10 @@ def sync_api_football_context(store: SQLiteStore, client, *,
     if os.getenv("UB200_ENABLE_PLAYER_STATS", "false").lower() in {"1", "true", "yes"}:
         seen = set()
         for match in matched:
+            # API-Football league identifiers are not our canonical competition codes;
+            # until a verified CL mapping is configured, do not request CL player stats.
+            if match["competition_id"] not in TOP_FIVE:
+                continue
             season = _season_for(_parse_dt(match["kickoff"]))
             teams = match.get("provider_teams") or {}
             for side in ("home", "away"):
