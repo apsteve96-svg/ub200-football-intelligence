@@ -26,3 +26,32 @@ def test_hybrid_row_supports_named_positional_and_mapping_access():
     assert row[0] == "match-1"
     assert row["status"] == "scheduled"
     assert dict(row) == {"match_id": "match-1", "status": "scheduled"}
+
+
+def test_postgres_connection_executemany_uses_cursor_api():
+    from ub200_intelligence.postgres_store import PostgresConnection
+
+    class Cursor:
+        def __init__(self):
+            self.statement = None
+            self.parameters = None
+
+        def executemany(self, statement, parameters):
+            self.statement = statement
+            self.parameters = list(parameters)
+
+    class Connection:
+        def __init__(self):
+            self.created_cursor = Cursor()
+
+        def cursor(self):
+            return self.created_cursor
+
+    raw = Connection()
+    result = PostgresConnection(raw).executemany(
+        "INSERT INTO teams (team_id) VALUES(?)",
+        [("home",), ("away",)],
+    )
+    assert result is raw.created_cursor
+    assert result.statement == "INSERT INTO teams (team_id) VALUES(%s)"
+    assert result.parameters == [("home",), ("away",)]
