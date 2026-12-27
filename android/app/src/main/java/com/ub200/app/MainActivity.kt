@@ -719,7 +719,6 @@ private fun SettingsScreen(
         }
         item {
             val context = androidx.compose.ui.platform.LocalContext.current
-            val clipboard = context.getSystemService(ClipboardManager::class.java)
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Communauté UB200", style = MaterialTheme.typography.titleMedium)
