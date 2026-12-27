@@ -140,14 +140,14 @@ class PostgresStore(SQLiteStore):
     def connect(self) -> PostgresConnection:
         import psycopg
 
-        connection = psycopg.connect(
-            self.dsn,
-            row_factory=_hybrid_row,
-            connect_timeout=int(os.getenv("UB200_DB_CONNECT_TIMEOUT", "10")),
-            application_name="ub200-api" if self.read_only else "ub200-worker",
-        )
+        connect_options = {
+            "row_factory": _hybrid_row,
+            "connect_timeout": int(os.getenv("UB200_DB_CONNECT_TIMEOUT", "10")),
+            "application_name": "ub200-api" if self.read_only else "ub200-worker",
+        }
         if self.read_only:
-            connection.execute("SET default_transaction_read_only = on")
+            connect_options["options"] = "-c default_transaction_read_only=on"
+        connection = psycopg.connect(self.dsn, **connect_options)
         return PostgresConnection(connection)
 
 
