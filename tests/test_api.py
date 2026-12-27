@@ -304,14 +304,6 @@ def test_history_performance_endpoint_reports_settled_and_priced_results(tmp_pat
     )
     store.upsert_matches([fixture])
     with store.connect() as con:
-        con.execute(
-            """CREATE TABLE selection_settlements (
-                selection_date TEXT NOT NULL, match_id TEXT NOT NULL,
-                model_version TEXT NOT NULL, market TEXT NOT NULL, selection TEXT NOT NULL,
-                outcome TEXT NOT NULL, home_score INTEGER NOT NULL, away_score INTEGER NOT NULL,
-                settled_at TEXT NOT NULL, offered_odds REAL, profit_units REAL
-            )"""
-        )
         con.executemany(
             """INSERT INTO selection_settlements
                (selection_date,match_id,model_version,market,selection,outcome,
