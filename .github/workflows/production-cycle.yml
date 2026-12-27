@@ -70,8 +70,8 @@ jobs:
       NVIDIA_MODEL: ${{ vars.NVIDIA_MODEL || 'meta/llama-3.3-70b-instruct' }}
       XAI_MODEL: ${{ vars.XAI_MODEL || 'grok-3-mini' }}
       UB200_ENABLE_OPENROUTER_AI: ${{ vars.UB200_ENABLE_OPENROUTER_AI || 'true' }}
-      UB200_ENABLE_NVIDIA_AI: ${{ vars.UB200_ENABLE_NVIDIA_AI || 'false' }}
-      UB200_ENABLE_XAI_AI: ${{ vars.UB200_ENABLE_XAI_AI || 'false' }}
+      UB200_ENABLE_NVIDIA_AI: ${{ vars.UB200_ENABLE_NVIDIA_AI || 'true' }}
+      UB200_ENABLE_XAI_AI: ${{ vars.UB200_ENABLE_XAI_AI || 'true' }}
       SPORTMONKS_API_KEY: ${{ secrets.SPORTMONKS_API_KEY }}
       API_FOOTBALL_KEY: ${{ secrets.API_FOOTBALL_KEY }}
       THE_ODDS_API_KEY: ${{ secrets.THE_ODDS_API_KEY }}
