@@ -38,6 +38,7 @@ from ub200_intelligence.providers.public_collection import (
 )
 from ub200_intelligence.storage import SQLiteStore
 from ub200_intelligence.postgres_store import open_store
+from ub200_intelligence.operations import tracked_job
 from ub200_intelligence.settlement import report_by_market, settle_pending
 from ub200_intelligence.publishing.telegram import TelegramPublisher
 
@@ -140,6 +141,7 @@ def publish_daily_selection(
     )
 
 
+@tracked_job("production_cycle", max_attempts=2)
 def main() -> int:
     global COMPETITIONS
     history_days = max(30, min(int(os.getenv("UB200_HISTORY_DAYS", "365")), 730))
