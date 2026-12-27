@@ -344,8 +344,27 @@ private fun DashboardScreen(
 ) {
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
-            Text("Vue d'ensemble", style = MaterialTheme.typography.headlineSmall)
-            Text("Données du moteur UB200 · lecture seule", style = MaterialTheme.typography.bodyMedium)
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF073B2E))
+            ) {
+                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text("UB200 FOOTBALL INTELLIGENCE", color = Color(0xFFE7B34C),
+                        style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                    Text("Le match, analysé.", color = Color.White,
+                        style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
+                    Text("Données, probabilités et décisions contrôlées.", color = Color(0xFFD4E5DC),
+                        style = MaterialTheme.typography.bodyMedium)
+                    Text("DONNÉES EN LECTURE SEULE · AUCUNE MISE AUTOMATIQUE",
+                        color = Color(0xFFB8D5C9), style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        }
+        item {
+            Text("Vue d'ensemble", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text("Indicateurs du moteur · actualisés depuis l'API", style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -356,12 +375,20 @@ private fun DashboardScreen(
         }
         item {
             Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("État du service", style = MaterialTheme.typography.titleMedium)
-                    Text("API : $connection")
-                    Text(if (refreshedAt.isBlank()) "Actualisation : aucune" else "Dernière actualisation : $refreshedAt")
-                    Text("Version du modèle : ${summary?.optString("model_version", "—") ?: "—"}",
-                        style = MaterialTheme.typography.bodySmall)
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Surface(shape = RoundedCornerShape(50), color = if (connection == "Connectée") Color(0xFFDCEFE5) else Color(0xFFFCE8E6)) {
+                            Text(if (connection == "Connectée") "● EN LIGNE" else "● HORS LIGNE",
+                                Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                color = if (connection == "Connectée") Color(0xFF145C47) else Color(0xFFB3261E),
+                                style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        }
+                        Text("État du service", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    }
+                    Text(if (refreshedAt.isBlank()) "Actualisation : aucune" else "Dernière actualisation : $refreshedAt",
+                        style = MaterialTheme.typography.bodyMedium)
+                    Text("Modèle : ${summary?.optString("model_version", "—") ?: "—"}",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -739,29 +766,49 @@ private fun SettingsScreen(
 
 @Composable
 private fun FixtureCard(fixture: Fixture, onClick: () -> Unit) {
-    Card(onClick = onClick, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(fixture.competition, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                Text(formatKickoff(fixture.kickoff), style = MaterialTheme.typography.labelMedium)
+    Card(onClick = onClick, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Surface(shape = RoundedCornerShape(7.dp), color = Color(0xFFDCEFE5)) {
+                    Text(fixture.competition.ifBlank { "MATCH" }, Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                        style = MaterialTheme.typography.labelSmall, color = Color(0xFF145C47), fontWeight = FontWeight.Bold)
+                }
+                Text(formatKickoff(fixture.kickoff), style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Text("${fixture.home}  —  ${fixture.away}", style = MaterialTheme.typography.titleMedium)
-            Text(
-                if (fixture.homeScore != null && fixture.awayScore != null)
-                    "Score : ${fixture.homeScore} - ${fixture.awayScore} · ${fixture.status}"
-                else fixture.status,
-                style = MaterialTheme.typography.bodySmall
-            )
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                Surface(shape = RoundedCornerShape(9.dp), color = Color(0xFFF0F4F1), modifier = Modifier.size(34.dp)) {
+                    Box(contentAlignment = Alignment.Center) { Text(fixture.home.take(1).uppercase(), fontWeight = FontWeight.Bold, color = Color(0xFF145C47)) }
+                }
+                Text(fixture.home, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text("VS", color = Color(0xFF8A9891), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                Text(fixture.away, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Surface(shape = RoundedCornerShape(9.dp), color = Color(0xFFF0F4F1), modifier = Modifier.size(34.dp)) {
+                    Box(contentAlignment = Alignment.Center) { Text(fixture.away.take(1).uppercase(), fontWeight = FontWeight.Bold, color = Color(0xFF145C47)) }
+                }
+            }
+            HorizontalDivider(color = Color(0xFFEAF0EC))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text(if (fixture.homeScore != null && fixture.awayScore != null) "Score : ${fixture.homeScore} - ${fixture.awayScore}" else fixture.status.replace("_", " ").uppercase(),
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("ANALYSER  ›", color = Color(0xFF145C47), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+            }
         }
     }
 }
 
 @Composable
 private fun MetricCard(label: String, value: String, modifier: Modifier = Modifier) {
-    Card(modifier = modifier) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(value, style = MaterialTheme.typography.headlineSmall)
-            Text(label, style = MaterialTheme.typography.labelSmall)
+    Card(modifier = modifier, shape = RoundedCornerShape(17.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)) {
+        Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text(value, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold,
+                color = Color(0xFF073B2E))
+            Text(label, style = MaterialTheme.typography.labelSmall, color = Color(0xFF64736C))
         }
     }
 }
@@ -774,7 +821,8 @@ private fun ProbabilityRow(label: String, probability: Double) {
             Text(label)
             Text("${(safe * 100).toInt()} %")
         }
-        LinearProgressIndicator(progress = safe.toFloat(), modifier = Modifier.fillMaxWidth())
+        LinearProgressIndicator(progress = safe.toFloat(), modifier = Modifier.fillMaxWidth(),
+            color = Color(0xFF16845D), trackColor = Color(0xFFE3ECE7))
     }
 }
 
