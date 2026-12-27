@@ -52,7 +52,7 @@ jobs:
       - name: Import source-namespaced snapshots
         run: |
           set -o pipefail
-          if [ "${{ inputs.all_leagues }}" = "true" ]; then
+          if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ inputs.all_leagues }}" = "true" ]; then
             python scripts/ingest_openmatchday.py --all-leagues | tee openmatchday-import-report.json
           else
             python scripts/ingest_openmatchday.py | tee openmatchday-import-report.json
