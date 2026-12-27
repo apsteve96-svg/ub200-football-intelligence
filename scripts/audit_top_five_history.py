@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from pathlib import Path
 
 from ub200_intelligence.history_coverage import audit
@@ -19,7 +20,7 @@ def main() -> int:
     args = parser.parse_args()
     if args.min_seasons < 1 or args.min_matches < 1:
         parser.error("coverage thresholds must be positive")
-    store = open_store() if os.getenv('UB200_DATABASE_URL', '').strip() else SQLiteStore(args.db)
+    store = open_store() if os.getenv("UB200_DATABASE_URL", "").strip() else SQLiteStore(args.db)
     report = audit(store, args.min_seasons, args.min_matches)
     print("TOP-FIVE HISTORICAL COVERAGE — " + json.dumps(report, ensure_ascii=False, sort_keys=True))
     return 1 if args.strict and not report["all_meet_minimum"] else 0
