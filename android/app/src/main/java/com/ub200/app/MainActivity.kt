@@ -278,7 +278,7 @@ private fun UB200App() {
                         selected, decision, loading,
                         onChooseMatch = { screen = Screen.MATCHES }
                     )
-                    Screen.HISTORY -> HistoryScreen(history, loading, onRefresh = { loadHistory() })
+                    Screen.HISTORY -> HistoryScreen(history, loading)
                     Screen.SETTINGS -> SettingsScreen(
                         apiBase, { apiBase = it },
                         apiToken, { apiToken = it },
@@ -567,7 +567,7 @@ private fun MarketsScreen(
             }
             item {
                 Text(
-                    "Aucune mise n'est exécutée. Le comparateur présente des estimations et peut refuser toute sélection lorsque les données ou la validation sont insuffisantes.",
+                    "Aucune mise n'est exécutée. Les probabilités sont des estimations, jamais des garanties. Service informatif réservé aux majeurs : ne misez jamais de l'argent nécessaire à vos besoins, fixez une limite et arrêtez-vous en cas de perte de contrôle.",
                     style = MaterialTheme.typography.bodySmall
                 )
             }
@@ -583,7 +583,7 @@ private fun MarketsScreen(
 }
 
 @Composable
-private fun HistoryScreen(data: JSONObject?, loading: Boolean, onRefresh: () -> Unit) {
+private fun HistoryScreen(data: JSONObject?, loading: Boolean) {
     val summary = data?.optJSONObject("summary")
     val byMarket = data?.optJSONArray("by_market") ?: JSONArray()
     val recentItems = data?.optJSONArray("items") ?: JSONArray()
