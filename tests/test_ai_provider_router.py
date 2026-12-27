@@ -34,13 +34,34 @@ def test_openrouter_paid_model_is_never_used_by_default(monkeypatch):
         AIProviderRouter().generate("summarize this match")
 
 
-def test_paid_or_unknown_cost_providers_are_opt_in(monkeypatch):
-    monkeypatch.setenv("NVIDIA_API_KEY", "test")
-    monkeypatch.setenv("XAI_API_KEY", "test")
+def test_nvidia_and_grok_free_keys_are_used_as_fallbacks_by_default(monkeypatch):
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("FREEAI_API", raising=False)
+    monkeypatch.delenv("OPEN_ROUTER_API", raising=False)
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    monkeypatch.setenv("NVIDIA_API", "nvidia-secret")
+    monkeypatch.setenv("GROK_API", "grok-secret")
     monkeypatch.delenv("UB200_ENABLE_NVIDIA_AI", raising=False)
     monkeypatch.delenv("UB200_ENABLE_XAI_AI", raising=False)
+    session = MockSession([
+        MockResponse({}, status=429),
+        MockResponse({"choices": [{"message": {"content": "grok fallback"}}]}),
+    ])
+    result = AIProviderRouter(session=session).generate("summarize this match")
+    assert result == ("grok fallback", "xai")
+    assert session.calls[0][0] == "https://integrate.api.nvidia.com/v1/chat/completions"
+    assert session.calls[1][0] == "https://api.x.ai/v1/chat/completions"
+
+
+def test_nvidia_and_grok_can_be_disabled_explicitly(monkeypatch):
+    monkeypatch.setenv("NVIDIA_API", "nvidia-secret")
+    monkeypatch.setenv("GROK_API", "grok-secret")
+    monkeypatch.setenv("UB200_ENABLE_NVIDIA_AI", "false")
+    monkeypatch.setenv("UB200_ENABLE_XAI_AI", "false")
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("FREEAI_API", raising=False)
+    monkeypatch.delenv("OPEN_ROUTER_API", raising=False)
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
     import pytest
     with pytest.raises(AIProviderError, match="No eligible AI provider"):
         AIProviderRouter().generate("summarize this match")
