@@ -54,6 +54,19 @@ COMPETITIONS = tuple(
 )
 
 
+
+def can_analyze_available_fixtures(succeeded_competitions: int) -> bool:
+    """Allow analysis from successful live or cache-backed fixture collections."""
+    return succeeded_competitions > 0
+
+
+def is_fixture_collection_complete(
+    failed_competitions: list[str], succeeded_competitions: int, total_competitions: int,
+) -> bool:
+    """Assess fixture completeness independently of optional catalogue discovery."""
+    return not failed_competitions and succeeded_competitions == total_competitions
+
+
 def publication_is_disabled() -> bool:
     """Honor an explicit dry-run guard across every configured publisher."""
     return os.getenv("UB200_DISABLE_PUBLICATION", "false").strip().lower() in {
@@ -461,11 +474,13 @@ def main() -> int:
     if corrected_dates:
         print(f"HISTORIQUE — {corrected_dates} dates de sélections réalignées sur les coups d'envoi locaux")
 
-    collection_complete = not failed and succeeded == len(COMPETITIONS)
+    collection_complete = is_fixture_collection_complete(
+        failed, succeeded, len(COMPETITIONS)
+    )
     match_labels: dict[str, str] = {}
     # The catalogue is a discovery convenience, not a single point of failure.
     # Configured competition codes and cached fixtures remain usable when its API is down.
-    analysis_available = succeeded > 0
+    analysis_available = can_analyze_available_fixtures(succeeded)
     if analysis_available:
         if collection_complete:
             settlement = settle_pending(store)
