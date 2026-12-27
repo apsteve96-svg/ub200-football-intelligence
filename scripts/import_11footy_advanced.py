@@ -16,6 +16,7 @@ from typing import Any
 
 from ub200_intelligence.identity import normalize_team_name
 from ub200_intelligence.storage import SQLiteStore
+from ub200_intelligence.postgres_store import open_store
 
 SOURCE_COMPETITION_CODES = {"PL": "PL", "PD": "LL", "SA": "SA", "BL1": "BL", "FL1": "L1"}
 CLUB_NAME_TOKENS = {
@@ -297,7 +298,7 @@ def import_11footy(
     source_path = Path(source_path)
     if not source_path.is_file():
         raise FileNotFoundError(source_path)
-    store = SQLiteStore(target_path)
+    store = open_store() if os.getenv('UB200_DATABASE_URL', '').strip() else SQLiteStore(target_path)
     # The upstream archives are temporary workflow inputs. Add local lookup indexes
     # to the decompressed copy so per-match statistics queries do not rescan large
     # event/shot tables thousands of times. The original .xz release remains untouched.
