@@ -1,99 +1,84 @@
 # Phase 4 — Cloud backend, resilience and synchronization
 
-## Current deployment state
+## Verified implementation status
 
-This phase is being prepared on `feat/phase4-cloud-backend`. It is **not production-live yet**.
+Work is isolated on `feat/phase4-cloud-backend` and PR #2. It has not been merged into the model branch or `main`.
 
-- Supabase could not create a third free project: the organization has reached its two-project limit.
-- `lassiprono-core` was not paused: Supabase returned a hibernation error even though its project status endpoint reported `ACTIVE_HEALTHY`.
-- Existing projects are not repurposed and no project data has been deleted.
-- A dedicated operations schema has been added in `supabase/migrations/20261227154500_phase4_operations.sql`.
-- The current API/storage implementation is SQLite-specific. It must not be pointed at Vercel's ephemeral filesystem and must not be described as persistent cloud storage until a PostgreSQL adapter and data migration are implemented and tested.
+Implemented in the branch:
+- PostgreSQL schema migrations for the 20 core data tables and durable operations metadata.
+- A PostgreSQL adapter preserving the existing storage method surface, with SQL compatibility translation.
+- A checksum-protected migration runner.
+- An idempotent SQLite-to-PostgreSQL import/reconciliation utility.
+- Android incremental sync endpoints: `GET /api/v1/sync/changes` and `POST /api/v1/sync/ack`.
+- Database triggers writing change events for fixtures, teams, standings, odds, advanced statistics, predictions, evidence, news and selections.
+- GitHub worker workflows changed to use `UB200_DATABASE_URL`, not Actions cache, as the canonical store.
+- PostgreSQL service-backed CI checks and health/smoke scripts.
+- A Vercel FastAPI entrypoint and a Git-linked Vercel project named `ub200-api`.
+
+Not yet verified in production:
+- No production PostgreSQL database URL is connected to the project.
+- Migrations have not been applied to the user's live database.
+- Historical SQLite data has not been imported.
+- API and Android end-to-end synchronization has not been tested against a live database.
+- Job retry/dead-letter execution, provider health reporting and verified backup/restore remain to be completed.
+- The Vercel project is linked and builds are being checked; it is not an accepted production release.
 
 ## Target topology
 
-- GitHub: source control, CI, scheduled collection/analysis jobs and recovery workflows.
-- Vercel: versioned HTTPS API, deployed from the production branch after validation.
-- Dedicated PostgreSQL (preferred: Neon Free through Vercel Marketplace): canonical persistent data store.
-- Android: local cache and offline queue only; cloud collection and analysis continue while the phone is powered off.
+- GitHub: source control, CI and scheduled cloud workers.
+- Vercel: versioned HTTPS API.
+- Dedicated PostgreSQL: canonical persistent data store.
+- Android: local cache and offline queue only. Cloud collection and analysis continue while the phone is powered off.
 
-The database must be separate from Sportime and LassiProno. Never place UB200 data in either existing project.
+The database must be separate from Sportime and any retired LassiProno project. Do not repurpose unrelated projects.
 
-## Database provisioning blocker
+## Database connection still required
 
-Create a dedicated Neon PostgreSQL database through the Vercel Marketplace integration. Select the Free plan and a European region where available. Vercel's integration injects database environment variables into the linked project. Do not commit any connection string.
+The Vercel Marketplace integrations for Supabase and Neon are installed, but no database resource is currently linked to the `ub200-api` project through those integrations. The new Supabase account mentioned by the owner is not visible to the currently connected Supabase account integration.
 
-Official integration: https://vercel.com/marketplace/neon
+Before production:
+1. Provision or identify the dedicated PostgreSQL project.
+2. Keep the connection string private.
+3. Add `UB200_DATABASE_URL` to GitHub Actions secrets and Vercel production/preview environment variables.
+4. Add a strong `UB200_API_TOKEN` to Vercel; do not put it in the Android APK.
+5. Apply migrations with `python scripts/apply_postgres_migrations.py`.
+6. Run `python scripts/postgres_health.py` and the PostgreSQL integration checks.
 
-Free-plan limitations must be respected (storage, compute hours and network transfer). Neon Free scales compute to zero while idle; the first request can wake it. The API must handle connection retry/backoff. Do not claim a high-availability SLA on a free plan.
+Production workers fail closed when `UB200_DATABASE_URL` is missing; they no longer fall back to an ephemeral SQLite file in production.
 
-## Required application migration work
+## Migrations and data transfer
 
-Before production activation:
-
-1. Introduce a storage protocol and a PostgreSQL implementation; retain SQLite only for local development and tests.
-2. Port all write paths (ingestion, settlement, specialist forecasts, consensus and model predictions) to PostgreSQL transactions and idempotent upserts.
-3. Port read endpoints away from SQLite-only SQL (`sqlite_master`, `julianday`, PRAGMA and `?` placeholders).
-4. Import historical SQLite records once, with deterministic IDs and reconciliation counts.
-5. Add migration tests and API integration tests against PostgreSQL.
-6. Deploy a Vercel preview, run health/readiness and data-integrity checks, then promote only after the release gate passes.
-
-## Automation, retries and monitoring
-
-The operations schema provides durable records for provider health, job runs, dead-letter jobs, sync events and backup runs. Scheduled jobs should:
-
-- collect provider data and analyse fixtures on the cloud, independently of Android;
-- use a stable idempotency key per provider/competition/fixture/window;
-- persist job start, heartbeat, completion and failure;
-- retry transient failures with bounded exponential backoff and jitter;
-- open a provider circuit after repeated failures and probe it periodically;
-- send exhausted jobs to the dead-letter table for replay;
-- report provider freshness, latency, HTTP status, failure streak and circuit state.
-
-GitHub Actions remains the scheduler/worker for long-running ingestion, not the database. SQLite cache/artifacts may be used for diagnostics only, never as the canonical record.
+- `supabase/migrations/20261227154500_phase4_operations.sql`: job, provider, dead-letter, sync, device and backup metadata.
+- `supabase/migrations/20261227170000_postgres_core_schema.sql`: core application tables and sync triggers.
+- `scripts/apply_postgres_migrations.py`: versioned migration ledger with SHA-256 drift detection.
+- `scripts/import_sqlite_to_postgres.py`: idempotent import with primary-key reconciliation. It requires the legacy SQLite file as an explicit input; it does not guess or download a historic artifact.
 
 ## Android sync contract
 
-Keep existing API routes backward-compatible. Additive v1 endpoints should include:
+- `GET /api/v1/sync/changes?cursor=<event-id>&limit=<n>`: ordered, paginated database changes and tombstones.
+- `POST /api/v1/sync/ack`: acknowledge a cursor after the Android client commits its local transaction.
 
-- `GET /api/v1/sync/changes?cursor=<opaque>&limit=<n>`: ordered, paginated changes and tombstones.
-- `POST /api/v1/sync/ack`: acknowledge a cursor after local commit.
-- `GET /api/v1/providers/status`: provider freshness and degraded status.
-- `GET /health/live` and `GET /health/ready`: process and dependency checks.
-
-The server is authoritative for fixtures, results, odds observations and model analyses. Android can store a local read cache and queue permitted user preferences, but cannot overwrite canonical match/provider data. Apply changes locally in a transaction; only advance the cursor after commit. Retry offline operations with backoff. The phone may be off indefinitely without stopping collection or analysis.
+The Android client must apply each page locally in a transaction and only acknowledge after commit. The cursor must be persisted locally. Full offline recovery, retry and conflict behavior still require Android-side integration tests.
 
 ## Security
 
-- Keep database credentials, provider keys and API signing secrets in Vercel/GitHub encrypted environment secrets.
-- Never put a database password, service-role key or provider API key in Android or in Git.
-- Use TLS, token/JWT validation, strict CORS allowlists, request-size limits and rate limits.
-- Use least-privilege database roles. Client-facing users must not access the private `ub200` schema.
-- Keep RLS enabled; grant the server role only the required operations.
-- Restrict GitHub Actions permissions and do not expose secrets to untrusted fork pull requests.
-- Rotate secrets after any suspected exposure.
+- Keep database credentials and API tokens in encrypted Vercel/GitHub secrets.
+- Never put a database password, service-role key or provider key in Android or Git.
+- API routes require a bearer token in production; Vercel SSO protection is disabled so Android clients can reach the API once a token is configured.
+- The Vercel API is configured to fail closed without PostgreSQL.
+- Use least-privilege database credentials for the API and workers where the provider supports them.
+- Rotate credentials after any suspected exposure.
 
-## Backups and recovery
+## Remaining production acceptance gates
 
-A free database tier may not include automated daily backups or point-in-time recovery. Until a paid backup entitlement is verified:
+1. Configure the dedicated PostgreSQL database and secrets.
+2. Pass the PostgreSQL migration, adapter and worker CI tests.
+3. Import and reconcile the existing SQLite archive.
+4. Run scheduled collection, settlements, specialist forecasts and backtests against PostgreSQL.
+5. Add durable job-run tracking, bounded retry/backoff, provider circuit breakers and dead-letter replay.
+6. Verify Android incremental sync, pagination, tombstones, acknowledgement and offline restart.
+7. Configure encrypted logical backups and successfully restore one into a disposable database.
+8. Verify Vercel readiness, API token enforcement, provider status and operational alerts.
+9. Only then merge and promote the release.
 
-- run scheduled encrypted logical exports (`pg_dump`) to a separate private object store;
-- calculate and record SHA-256 checksums and export sizes;
-- retain at least a rolling 7-day set within free storage limits;
-- perform a restore test into a disposable database on a schedule;
-- never treat a successful dump as a verified backup until restore succeeds.
-
-Do not put unencrypted database dumps in public GitHub artifacts. Do not store backup credentials in the repository.
-
-## Production acceptance gates
-
-Production is not considered active until all are true:
-
-- PostgreSQL connection is configured and reachable from the API and worker.
-- Migration and historical import are complete and reconciled.
-- All existing API tests pass against PostgreSQL.
-- Cloud collection and analysis run with the phone powered off.
-- A forced provider outage is retried and recorded; recovery drains the dead-letter queue.
-- Android offline sync, pagination, tombstones and cursor recovery pass integration tests.
-- A backup is restored successfully.
-- Health/readiness, provider status and error alerts are verified.
+A successful Vercel build or a committed SQL migration alone does not mean Phase 4 is production-live.
