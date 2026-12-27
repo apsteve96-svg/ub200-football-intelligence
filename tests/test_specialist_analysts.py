@@ -70,5 +70,5 @@ def test_specialist_panel_disables_xg_and_h2h_without_coverage():
     names = {item.analyst for item in panel}
     assert "attack_xg" not in names
     assert "head_to_head" not in names
-    assert "form" not in names
+    assert "form" in names
     assert "venue" in names
