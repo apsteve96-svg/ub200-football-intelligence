@@ -51,11 +51,20 @@ jobs:
         run: python scripts/apply_postgres_migrations.py
       - name: Import source-namespaced snapshots
         run: |
+          set -o pipefail
           if [ "${{ inputs.all_leagues }}" = "true" ]; then
-            python scripts/ingest_openmatchday.py --all-leagues
+            python scripts/ingest_openmatchday.py --all-leagues | tee openmatchday-import-report.json
           else
-            python scripts/ingest_openmatchday.py
+            python scripts/ingest_openmatchday.py | tee openmatchday-import-report.json
           fi
       - name: Verify database health
         if: always()
         run: python scripts/postgres_health.py
+      - name: Save import report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ub200-openmatchday-import-report
+          path: openmatchday-import-report.json
+          if-no-files-found: ignore
+          retention-days: 30
