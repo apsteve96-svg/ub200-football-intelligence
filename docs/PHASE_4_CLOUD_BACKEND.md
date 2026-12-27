@@ -11,6 +11,7 @@ Implemented in the branch:
 - An idempotent SQLite-to-PostgreSQL import/reconciliation utility.
 - Android incremental sync endpoints: `GET /api/v1/sync/changes` and `POST /api/v1/sync/ack`.
 - Authenticated provider status endpoint: `GET /api/v1/providers/status`.
+- Encrypted `pg_dump` backup and disposable restore-test workflow, with checksum and restore status recorded in `ub200.backup_runs`.
 - Database triggers writing change events for fixtures, teams, standings, odds, advanced statistics, predictions, evidence, news and selections.
 - GitHub worker workflows changed to use `UB200_DATABASE_URL`, not Actions cache, as the canonical store.
 - PostgreSQL service-backed CI checks and health/smoke scripts.
