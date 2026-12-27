@@ -69,6 +69,15 @@ class AIProviderRouter:
         except (requests.RequestException, ValueError, KeyError, IndexError, TypeError) as exc:
             raise AIProviderError(f"{provider}: response error ({type(exc).__name__})") from exc
 
+    def _free_ai(self) -> str:
+        key = self._env("FREEAI_API")
+        if not key:
+            raise AIProviderError("Free.ai: credential not configured")
+        return self._chat_completion(
+            provider="Free.ai", key=key,
+            model=self._env("FREEAI_MODEL", default="auto"),
+            endpoint="https://api.free.ai/v1/chat/completions",
+        )
     def _gemini(self) -> str:
         key = self._env("GEMINI_API_KEY")
         model = self._env("GEMINI_MODEL", default="gemini-2.5-flash-lite")
@@ -103,11 +112,14 @@ class AIProviderRouter:
         self._prompt = prompt.strip()
         providers = []
         gemini_key = self._env("GEMINI_API_KEY")
+        free_ai_key = self._env("FREEAI_API")
         openrouter_key = self._env("OPEN_ROUTER_API", "OPENROUTER_API_KEY")
         nvidia_key = self._env("NVIDIA_API", "NVIDIA_API_KEY")
         xai_key = self._env("GROK_API", "XAI_API_KEY")
         if gemini_key:
             providers.append(("gemini", self._gemini))
+        if free_ai_key and self._enabled("UB200_ENABLE_FREEAI", True):
+            providers.append(("freeai", self._free_ai))
         if openrouter_key and self._enabled("UB200_ENABLE_OPENROUTER_AI", True):
             providers.append(("openrouter", lambda: self._chat_completion(
                 provider="OpenRouter", key=openrouter_key,
