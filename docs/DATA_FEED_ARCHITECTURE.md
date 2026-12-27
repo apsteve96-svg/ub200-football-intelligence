@@ -14,7 +14,11 @@ Aucune source unique ne couvre de manière fiable toutes les compétitions et to
 | The Odds API | Prix de marché | Cotes par sport, bookmaker, marché et région | Quota consommé ; snapshots horodatés et marchés activés explicitement |
 | OpenFootball JSON / World | Archive indépendante sans clé | Fixtures et résultats historiques pour les compétitions disponibles | CC0 ; données séparées puis rapprochement contrôlé ; pas de statistiques détaillées garanties |
 | OpenLigaDB | Source indépendante complémentaire | Calendriers et résultats de compétitions couvertes | ODbL avec attribution et partage à l'identique ; source complémentaire, actuellement surtout utile aux ligues allemandes |
-| RSS/Atom (BBC, Sky, Guardian, ESPN, NYT, Google News, médias Afrique et ligues) | Actualités et contexte rapporté | Blessures rapportées, suspensions, compositions annoncées, transferts et nouvelles | Collecteur multi-flux avec cache ETag/Last-Modified, état par flux et horodatages ; un article ne confirme jamais à lui seul une absence ou une composition |\n| Open-Matchday | Recherche historique et contrôle croisé non commercial | Fixtures, scores, statistiques, xG et cotes présentes dans les fichiers | Import isolé avec provenance par fichier, audit des sources amont et aucune assimilation à du live |\n| OpenPlay | Recherche événementielle historique | Événements, tirs, xG, passes, tacles et coordonnées | Snapshot historique 2014/15–2025/26 ; attribution Noah Bair ; validation des droits amont avant toute réutilisation élargie |\n| StatsBomb Open Data | Recherche événementielle historique | Événements, compositions et données 360 disponibles par compétition | Couverture partielle par compétition/saison ; attribution et conditions StatsBomb respectées |\n| 11footy | Recherche historique avancée non commerciale | Matchs, xG, événements, lineups, statistiques équipes/joueurs | CC BY-NC 4.0 ; import/backtest isolé, attribution 11footy, jamais de redistribution commerciale |
+| RSS/Atom (BBC, Sky, Guardian, ESPN, NYT, Google News, médias Afrique et ligues) | Actualités et contexte rapporté | Blessures rapportées, suspensions, compositions annoncées, transferts et nouvelles | Collecteur multi-flux avec cache ETag/Last-Modified, état par flux et horodatages ; un article ne confirme jamais à lui seul une absence ou une composition |
+| Open-Matchday | Recherche historique et contrôle croisé non commercial | Fixtures, scores, statistiques, xG et cotes présentes dans les fichiers | Import isolé avec provenance par fichier, audit des sources amont et aucune assimilation à du live |
+| OpenPlay | Recherche événementielle historique | Événements, tirs, xG, passes, tacles et coordonnées | Snapshot historique 2014/15–2025/26 ; attribution Noah Bair ; validation des droits amont avant toute réutilisation élargie |
+| StatsBomb Open Data | Recherche événementielle historique | Événements, compositions et données 360 disponibles par compétition | Couverture partielle par compétition/saison ; attribution et conditions StatsBomb respectées |
+| 11footy | Recherche historique avancée non commerciale | Matchs, xG, événements, lineups, statistiques équipes/joueurs | CC BY-NC 4.0 ; import/backtest isolé, attribution 11footy, jamais de redistribution commerciale |
 | Gemini | Assistance de texte/extraction | Résumés et mise en forme | N'est pas une source de faits sportifs et ne fournit jamais directement les probabilités |
 
 ## Pipeline
@@ -28,7 +32,13 @@ Aucune source unique ne couvre de manière fiable toutes les compétitions et to
 7. Autoriser le moteur uniquement si les prérequis de données et de calibration du marché sont satisfaits.
 8. Comparer les probabilités aux résultats terminés et recalibrer seulement sur des données chronologiques hors échantillon.
 
-## Espaces d'utilisation\n\n- Production opérationnelle : sources API configurées et archives CC0/ODbL avec leurs conditions.\n- Recherche non commerciale : Open-Matchday, OpenPlay, StatsBomb et 11footy dans des imports/snapshots isolés, avec licence et provenance conservées. Ces données historiques ne sont pas automatiquement injectées dans les prédictions courantes.\n- Actualités : RSS/Atom collectés séparément ; classification en signaux rapportés uniquement. Une confirmation d'absence exige une source officielle ou plusieurs preuves indépendantes concordantes.\n\n## Fréquences
+## Espaces d'utilisation
+
+- Production opérationnelle : sources API configurées et archives CC0/ODbL avec leurs conditions.
+- Recherche non commerciale : Open-Matchday, OpenPlay, StatsBomb et 11footy dans des imports/snapshots isolés, avec licence et provenance conservées. Ces données historiques ne sont pas automatiquement injectées dans les prédictions courantes.
+- Actualités : RSS/Atom collectés séparément ; classification en signaux rapportés uniquement. Une confirmation d'absence exige une source officielle ou plusieurs preuves indépendantes concordantes.
+
+## Fréquences
 
 - Cycle principal : toutes les six heures, avec collecte et actualisation des cotes contrôlées par quotas.
 - Rafraîchissement des archives CC0 : chaque lundi et à la demande, via le workflow UB200 public football archive refresh.
