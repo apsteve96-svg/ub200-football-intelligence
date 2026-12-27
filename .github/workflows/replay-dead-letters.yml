@@ -1,0 +1,41 @@
+name: UB200 dead-letter replay
+
+on:
+  workflow_dispatch:
+    inputs:
+      job_key:
+        description: Production job type to replay
+        required: true
+        type: choice
+        options:
+          - production_cycle
+          - pre_match_refresh
+          - specialist_cycle
+      limit:
+        description: Maximum unresolved jobs to replay
+        required: true
+        default: "5"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    env:
+      UB200_DATABASE_URL: ${{ secrets.UB200_DATABASE_URL }}
+      UB200_ENV: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install PostgreSQL runtime
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[postgres]"
+      - name: Require persistent database
+        run: test -n "$UB200_DATABASE_URL"
+      - name: Replay selected dead-letter jobs
+        run: python scripts/replay_dead_letters.py --job-key "${{ inputs.job_key }}" --limit "${{ inputs.limit }}"
