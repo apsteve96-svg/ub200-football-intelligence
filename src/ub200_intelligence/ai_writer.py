@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from .ai_provider_router import AIProviderError, AIProviderRouter
+from .ai_provider_router import AIProviderRouter
 
 
 class MatchTextGenerator:
