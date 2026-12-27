@@ -16,6 +16,48 @@ import java.util.UUID
  * replay is idempotent because entity keys and event cursors are stable.
  */
 object AndroidSync {
+
+    /** Rebuild the visible fixture list from the last committed offline cache. */
+    fun cachedFixtures(prefs: SharedPreferences): List<Fixture> {
+        val entities = try {
+            JSONObject(prefs.getString("sync_entities", "{}") ?: "{}")
+        } catch (_: Exception) {
+            JSONObject()
+        }
+        val teamNames = mutableMapOf<String, String>()
+        val keys = entities.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            if (!key.startsWith("team:")) continue
+            val row = entities.optJSONObject(key) ?: continue
+            val id = row.optString("team_id")
+            val name = row.optString("team_name")
+            if (id.isNotBlank() && name.isNotBlank()) teamNames[id] = name
+        }
+        val result = mutableListOf<Fixture>()
+        val matchKeys = entities.keys()
+        while (matchKeys.hasNext()) {
+            val key = matchKeys.next()
+            if (!key.startsWith("match:")) continue
+            val row = entities.optJSONObject(key) ?: continue
+            val id = row.optString("match_id")
+            val homeId = row.optString("home_team_id")
+            val awayId = row.optString("away_team_id")
+            val kickoff = row.optString("kickoff")
+            if (id.isBlank() || kickoff.isBlank()) continue
+            result.add(
+                Fixture(
+                    id = id,
+                    home = teamNames[homeId] ?: homeId,
+                    away = teamNames[awayId] ?: awayId,
+                    competition = row.optString("competition_id"),
+                    kickoff = kickoff,
+                    status = row.optString("status")
+                )
+            )
+        }
+        return result.sortedBy { it.kickoff }
+    }
     suspend fun run(base: String, token: String, prefs: SharedPreferences): String =
         withContext(Dispatchers.IO) {
             val root = base.trim().trimEnd('/')
