@@ -434,16 +434,16 @@ def main() -> int:
     # have passed a dedicated cross-provider reconciliation test.
     if os.getenv("FOOTBALLDATA_IO_API", "").strip():
         try:
-            corroboration_key = f"upcoming:{date_from.isoformat()}:{date_to.isoformat()}"
+            archive_cache_id = f"upcoming:{date_from.isoformat()}:{date_to.isoformat()}"
             corroboration = store.get_provider_payload(
-                "footballdata.io", corroboration_key, max_age_hours=4.0
+                "footballdata.io", archive_cache_id, max_age_hours=4.0
             )
             if corroboration is None:
                 payload = FootballDataIOClient().fixtures_upcoming(
                     date_from=date_from.isoformat(), date_to=date_to.isoformat(), limit=100
                 )
                 store.upsert_provider_payload(
-                    "footballdata.io", corroboration_key,
+                    "footballdata.io", archive_cache_id,
                     {"data": payload.data, "endpoint": payload.endpoint},
                     payload.retrieved_at,
                 )
