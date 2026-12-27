@@ -51,6 +51,8 @@ jobs:
     timeout-minutes: 30
     env:
       FOOTBALL_DATA_API_KEY: ${{ secrets.FOOTBALL_DATA_API_KEY }}
+      FOOTBALLDATA_IO_API: ${{ secrets.FOOTBALLDATA_IO_API }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       SPORTMONKS_API_KEY: ${{ secrets.SPORTMONKS_API_KEY }}
       API_FOOTBALL_KEY: ${{ secrets.API_FOOTBALL_KEY }}
       THE_ODDS_API_KEY: ${{ secrets.THE_ODDS_API_KEY }}
