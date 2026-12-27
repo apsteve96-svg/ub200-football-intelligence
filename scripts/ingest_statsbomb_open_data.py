@@ -47,7 +47,7 @@ def _event_stats(events: list[dict[str, Any]], home: str, away: str) -> dict[str
             values[team]["shots"] += 1
             values[team]["xg"] += float(detail.get("statsbomb_xg") or 0)
             outcome = (detail.get("outcome") or {}).get("name", "")
-            if outcome in {"Goal", "Saved", "Post"}:
+            if outcome in {"Goal", "Saved"}:
                 values[team]["shots_on_target"] += 1
         elif kind == "Pass" and (detail.get("type") or {}).get("name") == "Corner":
             values[team]["corners"] += 1
@@ -97,15 +97,19 @@ def main() -> int:
         return target, url, _fetch_json(downloader, url)
     targets_match = []
     with ThreadPoolExecutor(max_workers=max(1, min(args.workers, 6))) as pool:
-        futures = [pool.submit(load_competition, target) for target in targets]
+        futures = {pool.submit(load_competition, target): target for target in targets}
         for future in as_completed(futures):
+            target = futures[future]
             try:
-                target, url, matches = future.result()
+                _target, url, matches = future.result()
                 comp_id, season_id, comp_name, season_name = target
                 for item in matches:
                     targets_match.append((item, comp_id, season_id, comp_name, season_name, url))
             except Exception as exc:
-                failures[str(getattr(future, "_ub_target", "competition"))] = f"{type(exc).__name__}: {exc}"
+                comp_id, season_id, comp_name, season_name = target
+                failures[f"competition:{comp_id}:season:{season_id}:{comp_name}:{season_name}"] = (
+                    f"{type(exc).__name__}: {exc}"
+                )
     # Keep a stable bounded set for workflow smoke runs; default is the complete archive.
     match_rows = targets_match
     match_rows.sort(key=lambda row: (row[1], row[2], row[0].get("match_date", "")))
@@ -131,11 +135,42 @@ def main() -> int:
         events_url = f"{BASE}/events/{match_id}.json"
         events = _fetch_json(downloader, events_url)
         stats = _event_stats(events, home, away)
+        lineups_url = f"{BASE}/lineups/{match_id}.json"
+        try:
+            lineups = _fetch_json(downloader, lineups_url)
+            # Compact, auditable snapshot; never infer injury or availability.
+            stats["lineups"] = [
+                {
+                    "team_id": team.get("team_id"),
+                    "team_name": team.get("team_name"),
+                    "players": [
+                        {
+                            "player_id": player.get("player_id"),
+                            "player_name": player.get("player_name"),
+                            "jersey_number": player.get("jersey_number"),
+                            "positions": [
+                                {
+                                    "position_id": position.get("position_id"),
+                                    "position": position.get("position"),
+                                    "from": position.get("from"),
+                                    "to": position.get("to"),
+                                }
+                                for position in player.get("positions", [])
+                            ],
+                        }
+                        for player in team.get("lineup", [])
+                    ],
+                }
+                for team in lineups
+            ]
+            stats["lineups_status"] = "available"
+        except Exception as exc:
+            stats["lineups_status"] = "unavailable"
+            stats["lineups_error"] = f"{type(exc).__name__}: {exc}"
         stats.update({
             "statsbomb_match_id": match_id, "competition_name": comp_name,
             "season_name": season_name, "statsbomb_competition_id": comp_id,
-            "statsbomb_season_id": season_id,
-            "lineups_url": f"{BASE}/lineups/{match_id}.json",
+            "statsbomb_season_id": season_id, "lineups_source_url": lineups_url,
         })
         return PublicMatch(match, "statsbomb-open-data", events_url, stats=stats, raw=item)
 
