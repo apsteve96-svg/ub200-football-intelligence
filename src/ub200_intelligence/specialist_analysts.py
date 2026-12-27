@@ -36,6 +36,9 @@ def _forecast(
     *, evidence_matches: int, evidence_coverage: float, explanation: str,
 ) -> SpecialistForecast:
     model = DixonColesModel()
+    # Keep provider anomalies from producing invalid Poisson rates.
+    home_rate = min(8.0, max(0.15, float(home_rate)))
+    away_rate = min(8.0, max(0.15, float(away_rate)))
     result = model.predict(home_rate, away_rate)
     return SpecialistForecast(
         analyst=analyst, domain=domain,
