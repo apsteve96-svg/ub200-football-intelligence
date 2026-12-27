@@ -50,3 +50,13 @@ def test_accepts_the_exact_secret_names_configured_by_project_owner(monkeypatch)
     assert AIProviderRouter._env("NVIDIA_API", "NVIDIA_API_KEY") == "nvidia-test"
     # FREEAI_API is intentionally not called until its provider endpoint/contract is verified.
     assert AIProviderRouter._env("FREEAI_API") == "freeai-test"
+def test_free_ai_is_eligible_by_default_when_key_is_configured(monkeypatch):
+    monkeypatch.setenv("FREEAI_API", "freeai-test")
+    monkeypatch.delenv("UB200_ENABLE_FREEAI", raising=False)
+    router = AIProviderRouter()
+    assert router._enabled("UB200_ENABLE_FREEAI", True) is True
+    assert router._env("FREEAI_MODEL", default="auto") == "auto"
+
+def test_free_ai_can_be_disabled(monkeypatch):
+    monkeypatch.setenv("UB200_ENABLE_FREEAI", "false")
+    assert AIProviderRouter._enabled("UB200_ENABLE_FREEAI", True) is False
