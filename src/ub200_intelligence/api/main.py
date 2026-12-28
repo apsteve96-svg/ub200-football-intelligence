@@ -114,10 +114,20 @@ def competitions():
         rows=con.execute(
             "SELECT competition_id,COUNT(*) AS matches,MAX(kickoff) AS latest_kickoff "
             f"FROM matches WHERE competition_id IN ({placeholders}) "
-            "GROUP BY competition_id ORDER BY competition_id",
+            "AND substr(match_id,1,3)='fd:' GROUP BY competition_id",
             FOOTBALL_DATA_FREE_COMPETITIONS,
         ).fetchall()
-    return {"items":[{"code":r["competition_id"],"matches":r["matches"],"latest_kickoff":r["latest_kickoff"]} for r in rows],
+    by_code = {
+        code: {"code": code, "matches": 0, "latest_kickoff": None}
+        for code in FOOTBALL_DATA_FREE_COMPETITIONS
+    }
+    for row in rows:
+        by_code[row["competition_id"]] = {
+            "code": row["competition_id"],
+            "matches": row["matches"],
+            "latest_kickoff": row["latest_kickoff"],
+        }
+    return {"items": list(by_code.values()),
             "source":"football-data.org_free_tier","competition_limit":len(FOOTBALL_DATA_FREE_COMPETITIONS)}
 
 @app.get("/api/v1/matches", dependencies=[Depends(require_api_token)])
