@@ -68,13 +68,10 @@ def main() -> int:
         print("PRONOSTICS — arrêt sûr : aucune compétition du compte n'a pu être vérifiée.")
         return 1
 
-    competitions = [
-        str(item.get("code") or "").strip().upper()
-        for item in catalogue
-        if str(item.get("code") or "").strip()
-        and str(item.get("type") or "").upper() in {"LEAGUE", "CUP"}
-    ]
-    competitions = list(dict.fromkeys(competitions))
+    # Only request competitions included in the documented free tier.
+    # The authenticated catalogue may expose extra paid competitions; do not
+    # spend the user's free quota on those.
+    competitions = list(free_tier_competition_codes(catalogue))
     if not competitions:
         print("PRE-MATCH ERROR — aucune compétition exploitable dans le catalogue du compte.")
         return 1
