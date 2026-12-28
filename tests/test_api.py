@@ -329,3 +329,44 @@ def test_history_performance_endpoint_reports_settled_and_priced_results(tmp_pat
     assert payload["summary"]["priced"] == 1
     assert payload["summary"]["roi_percent"] == 100.0
     assert len(payload["items"]) == 2
+
+
+def test_match_list_defaults_to_upcoming_only_and_free_competitions(tmp_path, monkeypatch):
+    database = tmp_path / "upcoming-default.db"
+    store = SQLiteStore(database)
+    now = datetime.now(timezone.utc)
+    allowed = Match(
+        match_id="fd:upcoming:1", competition_id="PL",
+        home_team_id="fd:home", away_team_id="fd:away",
+        kickoff=now + timedelta(days=1),
+        home_team_name="Home FC", away_team_name="Away FC",
+    )
+    old = Match(
+        match_id="fd:finished:1", competition_id="PL",
+        home_team_id="fd:home", away_team_id="fd:away",
+        kickoff=now - timedelta(days=1), status="finished",
+        home_score=1, away_score=0,
+        home_team_name="Home FC", away_team_name="Away FC",
+    )
+    out_of_scope = Match(
+        match_id="other:upcoming:1", competition_id="XYZ",
+        home_team_id="fd:home", away_team_id="fd:away",
+        kickoff=now + timedelta(days=2),
+        home_team_name="Home FC", away_team_name="Away FC",
+    )
+    store.upsert_matches([allowed, old, out_of_scope])
+    monkeypatch.setattr(api, "_path", lambda: database)
+    monkeypatch.delenv("UB200_API_TOKEN", raising=False)
+    monkeypatch.setenv("UB200_ENV", "development")
+    client = TestClient(api.app)
+    upcoming = client.get("/api/v1/matches")
+    finished = client.get("/api/v1/matches?include_finished=true")
+    competitions = client.get("/api/v1/competitions")
+    assert upcoming.status_code == 200
+    assert [item["id"] for item in upcoming.json()["items"]] == ["fd:upcoming:1"]
+    assert upcoming.json()["upcoming_only"] is True
+    assert finished.status_code == 200
+    assert [item["id"] for item in finished.json()["items"]] == ["fd:finished:1"]
+    assert finished.json()["include_finished"] is True
+    assert [item["code"] for item in competitions.json()["items"]] == ["PL"]
+    assert competitions.json()["source"] == "football-data.org_free_tier"
