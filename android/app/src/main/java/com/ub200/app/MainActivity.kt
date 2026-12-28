@@ -803,8 +803,7 @@ private fun SettingsScreen(
 
 @Composable
 private fun PromotionPanel() {
-    val uriHandler = LocalUriHandler.current
-    val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
@@ -815,7 +814,7 @@ private fun PromotionPanel() {
                 style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
             Text("Les analyses et actualités de la communauté", style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold, color = Color(0xFF30220A))
-            Button(onClick = { uriHandler.openUri("https://t.me/UB200Nation") },
+            Button(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/UB200Nation"))) },
                 modifier = Modifier.fillMaxWidth()) { Text("Rejoindre le canal Telegram") }
             HorizontalDivider(color = Color(0xFFEADFCB))
             Text("Offre partenaire 1xBet · réservé aux adultes (18+)",
@@ -827,10 +826,12 @@ private fun PromotionPanel() {
                     Text("J57D3", style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.ExtraBold, color = Color(0xFF073B2E))
                 }
-                OutlinedButton(onClick = { clipboard.setText(AnnotatedString("J57D3")) }) { Text("Copier le code") }
+                OutlinedButton(onClick = { context.getSystemService(ClipboardManager::class.java).setPrimaryClip(
+                    ClipData.newPlainText("Code promo UB200", "J57D3")
+                ) }) { Text("Copier le code") }
             }
             OutlinedButton(
-                onClick = { uriHandler.openUri("https://reffpa.com/L?tag=d_436289m_97c_&site=436289&ad=97") },
+                onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://reffpa.com/L?tag=d_436289m_97c_&site=436289&ad=97"))) },
                 modifier = Modifier.fillMaxWidth()
             ) { Text("Accéder à l'inscription partenaire") }
             Text("Les paris comportent un risque de perte. Aucun pronostic ni bonus ne garantit un gain. Jouez de façon responsable.",
