@@ -14,16 +14,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from ub200_intelligence.domain import Match
 from ub200_intelligence.engine import FootballAnalysisEngine
 from ub200_intelligence.storage import SQLiteStore
+from ub200_intelligence.providers.football_data import FREE_TIER_COMPETITIONS as FOOTBALL_DATA_FREE_COMPETITIONS
 from ub200_intelligence.postgres_store import PostgresStore
 from ub200_intelligence.api.decision import router as decision_router, analyze_stored_match
 from ub200_intelligence.api.sync import router as sync_router
 from ub200_intelligence.api.operations import router as operations_router
 
 APP_VERSION = "1.0.0"
-FOOTBALL_DATA_FREE_COMPETITIONS = (
-    "PL", "ELC", "BL1", "SA", "PD", "FL1",
-    "DED", "PPL", "BSA", "CL", "WC", "EC",
-)
 app = FastAPI(title="UB200 Football Intelligence API", version=APP_VERSION)
 _origins = [x.strip() for x in os.getenv("UB200_CORS_ORIGINS", "").split(",") if x.strip()]
 app.add_middleware(CORSMiddleware, allow_origins=_origins, allow_credentials=False, allow_methods=["GET", "POST", "OPTIONS"], allow_headers=["Authorization", "Content-Type"])
@@ -135,7 +132,7 @@ def matches(
     placeholders = ",".join("?" for _ in FOOTBALL_DATA_FREE_COMPETITIONS)
     clauses.append(f"m.competition_id IN ({placeholders})")
     params.extend(FOOTBALL_DATA_FREE_COMPETITIONS)
-    clauses.append("m.match_id LIKE 'fd:%'")
+    clauses.append("substr(m.match_id,1,3)='fd:'")
     if competition: clauses.append("m.competition_id=?"); params.append(competition.upper())
     if include_finished:
         clauses.append("lower(m.status)='finished' AND m.home_score IS NOT NULL AND m.away_score IS NOT NULL")
