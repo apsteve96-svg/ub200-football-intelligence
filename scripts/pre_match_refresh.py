@@ -77,12 +77,23 @@ def main() -> int:
         return 1
 
     free_visible = free_tier_competition_codes(catalogue)
+    excluded_catalogue = sorted({
+        str(item.get("code") or "").strip().upper()
+        for item in catalogue
+        if str(item.get("code") or "").strip().upper()
+        and str(item.get("code") or "").strip().upper() not in FREE_TIER_COMPETITIONS
+    })
     print(
         f"UB200 PRE-MATCH REFRESH — source=football-data.org "
         f"catalogue={catalogue_source} competitions={len(competitions)} "
         f"free_catalogue_visible={len(free_visible)}/12 "
         f"local_window={date_from}..{date_to}"
     )
+    if excluded_catalogue:
+        print(
+            "COMPÉTITIONS HORS PÉRIMÈTRE GRATUIT — exclues : "
+            + ",".join(excluded_catalogue)
+        )
     if len(free_visible) < len(FREE_TIER_COMPETITIONS):
         missing = sorted(set(FREE_TIER_COMPETITIONS) - set(free_visible))
         print(f"COMPÉTITIONS GRATUITES NON EXPOSÉES PAR CE COMPTE — {','.join(missing)}")
@@ -90,6 +101,7 @@ def main() -> int:
     successes = 0
     failures: list[str] = []
     standings_saved = 0
+    standings_unavailable: list[str] = []
 
     for index, competition in enumerate(competitions):
         key = f"pre-match:{competition}:{date_from.isoformat()}:{date_to.isoformat()}"
@@ -169,6 +181,7 @@ def main() -> int:
                 f"saved={saved} source={source}"
             )
         except (ProviderError, ValueError, TypeError) as exc:
+            standings_unavailable.append(competition)
             print(f"PRE-MATCH STANDINGS — {competition}: unavailable ({exc})")
             if "rate limit reached" in str(exc).lower():
                 print("PRE-MATCH STOP — quota atteinte pendant les classements.")
@@ -177,7 +190,9 @@ def main() -> int:
     print(
         f"PRE-MATCH SUMMARY — competitions_ok={successes}/{len(competitions)} "
         f"failed={','.join(failures) if failures else 'none'} "
-        f"standings_saved={standings_saved} provider=football-data.org"
+        f"standings_saved={standings_saved} "
+        f"standings_unavailable={','.join(standings_unavailable) if standings_unavailable else 'none'} "
+        f"provider=football-data.org"
     )
     return 0 if successes == len(competitions) else 1
 
