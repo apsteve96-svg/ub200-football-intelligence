@@ -1,7 +1,6 @@
 """Live, read-only probes for configured football data providers.
 
-The Odds API catalogue is probed without credits. API-Football date feeds are
-quota-managed by the scheduled production cycle, not duplicated by this smoke.
+The Odds API catalogue is probed without credits. Suspended providers are excluded.
 OpenAI is never called.
 """
 from __future__ import annotations
@@ -10,7 +9,6 @@ import os
 import sys
 from datetime import date, timedelta
 
-from ub200_intelligence.providers.api_football import APIFootballClient
 from ub200_intelligence.providers.free_sources import (
     FootballDataIOClient,
     SportmonksClient,
@@ -36,15 +34,7 @@ def run(name, callback, validate=lambda _value: True):
 def main() -> int:
     checks: list[bool] = []
     configured = 0
-    if os.getenv("API_FOOTBALL_KEY", "").strip():
-        configured += 1
-        checks.append(run(
-            "API-Football account/status (one low-cost request)",
-            lambda: APIFootballClient().check_account(),
-            lambda d: isinstance(d, list) and len(d) > 0,
-        ))
-    else:
-        print("NON CONFIGURÉ — API-Football (API_FOOTBALL_KEY)")
+    print("DÉSACTIVÉ — API-Football : fournisseur suspendu, aucun test exécuté.")
 
     if os.getenv("FOOTBALLDATA_IO_API", "").strip():
         configured += 1
