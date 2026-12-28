@@ -185,3 +185,56 @@ def test_odds_api_maps_home_and_away_team_totals():
         "home_team_goals", "away_team_goals",
     }
     assert {row["selection"] for row in rows} == {"Over 1.5", "Under 1.5", "Over 0.5", "Under 0.5"}
+
+
+
+def test_event_odds_endpoint_collects_btts_and_tracks_quota_headers():
+    class EventResponse:
+        status_code = 200
+        headers = {
+            "x-requests-remaining": "34",
+            "x-requests-used": "466",
+            "x-requests-last": "1",
+        }
+
+        def json(self):
+            return {
+                "id": "event-1",
+                "home_team": "Arsenal",
+                "away_team": "Chelsea",
+                "commence_time": "2026-11-27T19:00:00Z",
+                "bookmakers": [{
+                    "key": "book-a",
+                    "markets": [{
+                        "key": "btts",
+                        "outcomes": [
+                            {"name": "Yes", "price": 1.7},
+                            {"name": "No", "price": 2.1},
+                        ],
+                    }],
+                }],
+            }
+
+    class EventSession:
+        def __init__(self):
+            self.calls = []
+
+        def get(self, url, **kwargs):
+            self.calls.append((url, kwargs))
+            return EventResponse()
+
+    fixture = Match(
+        "fd:1", "PL", "h", "a", datetime(2026, 11, 27, 19, tzinfo=timezone.utc),
+        status="timed", home_team_name="Arsenal", away_team_name="Chelsea",
+    )
+    session = EventSession()
+    client = TheOddsAPIClient("not-logged", session=session)
+    rows = client.get_event_snapshots("PL", "event-1", fixture)
+
+    assert len(rows) == 2
+    assert {row["market"] for row in rows} == {"BTTS"}
+    assert {row["selection"] for row in rows} == {"Oui", "Non"}
+    assert "/sports/soccer_epl/events/event-1/odds" in session.calls[0][0]
+    assert session.calls[0][1]["params"]["markets"] == "btts"
+    assert client.quota_remaining == "34"
+    assert client.quota_last_cost == "1"
