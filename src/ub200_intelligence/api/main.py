@@ -20,6 +20,10 @@ from ub200_intelligence.api.sync import router as sync_router
 from ub200_intelligence.api.operations import router as operations_router
 
 APP_VERSION = "1.0.0"
+FOOTBALL_DATA_FREE_COMPETITIONS = (
+    "PL", "ELC", "BL1", "SA", "PD", "FL1",
+    "DED", "PPL", "BSA", "CL", "WC", "EC",
+)
 app = FastAPI(title="UB200 Football Intelligence API", version=APP_VERSION)
 _origins = [x.strip() for x in os.getenv("UB200_CORS_ORIGINS", "").split(",") if x.strip()]
 app.add_middleware(CORSMiddleware, allow_origins=_origins, allow_credentials=False, allow_methods=["GET", "POST", "OPTIONS"], allow_headers=["Authorization", "Content-Type"])
@@ -108,22 +112,51 @@ def summary():
 
 @app.get("/api/v1/competitions", dependencies=[Depends(require_api_token)])
 def competitions():
+    placeholders = ",".join("?" for _ in FOOTBALL_DATA_FREE_COMPETITIONS)
     with _store().connect() as con:
-        rows=con.execute("SELECT competition_id,COUNT(*) AS matches,MAX(kickoff) AS latest_kickoff FROM matches GROUP BY competition_id ORDER BY competition_id").fetchall()
-    return {"items":[{"code":r["competition_id"],"matches":r["matches"],"latest_kickoff":r["latest_kickoff"]} for r in rows]}
+        rows=con.execute(
+            "SELECT competition_id,COUNT(*) AS matches,MAX(kickoff) AS latest_kickoff "
+            f"FROM matches WHERE competition_id IN ({placeholders}) "
+            "GROUP BY competition_id ORDER BY competition_id",
+            FOOTBALL_DATA_FREE_COMPETITIONS,
+        ).fetchall()
+    return {"items":[{"code":r["competition_id"],"matches":r["matches"],"latest_kickoff":r["latest_kickoff"]} for r in rows],
+            "source":"football-data.org_free_tier","competition_limit":len(FOOTBALL_DATA_FREE_COMPETITIONS)}
 
 @app.get("/api/v1/matches", dependencies=[Depends(require_api_token)])
-def matches(competition: str|None=Query(default=None,min_length=2,max_length=12), status: str|None=Query(default=None,max_length=24), upcoming_only: bool=False, limit: int=Query(default=50,ge=1,le=200)):
+def matches(
+    competition: str|None=Query(default=None,min_length=2,max_length=12),
+    status: str|None=Query(default=None,max_length=24),
+    upcoming_only: bool=True,
+    include_finished: bool=False,
+    limit: int=Query(default=50,ge=1,le=200),
+):
     store=_store(); clauses=[]; params=[]
+    placeholders = ",".join("?" for _ in FOOTBALL_DATA_FREE_COMPETITIONS)
+    clauses.append(f"m.competition_id IN ({placeholders})")
+    params.extend(FOOTBALL_DATA_FREE_COMPETITIONS)
     if competition: clauses.append("m.competition_id=?"); params.append(competition.upper())
-    if status: clauses.append("lower(m.status)=?"); params.append(status.lower())
-    if upcoming_only:
+    if include_finished:
+        clauses.append("lower(m.status)='finished' AND m.home_score IS NOT NULL AND m.away_score IS NOT NULL")
+    elif upcoming_only:
         clauses.append("m.kickoff>=? AND lower(m.status) IN (?,?,?)")
         params.extend([datetime.now(timezone.utc).isoformat(), "scheduled", "not_started", "timed"])
-    where=" WHERE "+" AND ".join(clauses) if clauses else ""
+    if status: clauses.append("lower(m.status)=?"); params.append(status.lower())
+    where=" WHERE "+" AND ".join(clauses)
+    ordering = "DESC" if include_finished else "ASC"
     with store.connect() as con:
-        rows=con.execute("SELECT m.*,h.team_name AS home_team_name,a.team_name AS away_team_name FROM matches m LEFT JOIN teams h ON h.team_id=m.home_team_id LEFT JOIN teams a ON a.team_id=m.away_team_id"+where+" ORDER BY m.kickoff DESC LIMIT ?",(*params,limit)).fetchall()
-    return {"items":[_serialize(r) for r in rows],"count":len(rows),"upcoming_only":upcoming_only}
+        rows=con.execute(
+            "SELECT m.*,h.team_name AS home_team_name,a.team_name AS away_team_name "
+            "FROM matches m LEFT JOIN teams h ON h.team_id=m.home_team_id "
+            "LEFT JOIN teams a ON a.team_id=m.away_team_id"
+            +where+f" ORDER BY m.kickoff {ordering} LIMIT ?",
+            (*params,limit),
+        ).fetchall()
+    return {"items":[_serialize(r) for r in rows],"count":len(rows),
+            "upcoming_only":upcoming_only and not include_finished,
+            "include_finished":include_finished,
+            "source":"football-data.org_free_tier",
+            "competition_limit":len(FOOTBALL_DATA_FREE_COMPETITIONS)}
 
 @app.get("/api/v1/matches/{match_id}", dependencies=[Depends(require_api_token)])
 def match_detail(match_id: str):
