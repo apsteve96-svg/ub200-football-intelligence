@@ -102,6 +102,29 @@ private fun parseFixtures(array: JSONArray): List<Fixture> =
         )
     }
 
+private val FOOTBALL_DATA_FREE_CODES = setOf(
+    "PL", "ELC", "BL1", "SA", "PD", "FL1",
+    "DED", "PPL", "BSA", "CL", "WC", "EC"
+)
+
+private fun upcomingFootballDataFixtures(fixtures: List<Fixture>): List<Fixture> {
+    val now = Instant.now()
+    return fixtures.filter { fixture ->
+        fixture.id.startsWith("fd:") &&
+            fixture.competition in FOOTBALL_DATA_FREE_CODES &&
+            fixture.status.lowercase() in setOf("scheduled", "not_started", "timed") &&
+            runCatching { Instant.parse(fixture.kickoff).isAfter(now) }.getOrDefault(false)
+    }.sortedBy { it.kickoff }
+}
+
+private fun finishedFootballDataFixtures(fixtures: List<Fixture>): List<Fixture> =
+    fixtures.filter { fixture ->
+        fixture.id.startsWith("fd:") &&
+            fixture.competition in FOOTBALL_DATA_FREE_CODES &&
+            fixture.status.equals("finished", ignoreCase = true) &&
+            fixture.homeScore != null && fixture.awayScore != null
+    }.sortedByDescending { it.kickoff }
+
 private fun formatKickoff(value: String): String = try {
     DateTimeFormatter.ofPattern("dd/MM HH:mm")
         .withZone(ZoneId.systemDefault()).format(Instant.parse(value))
@@ -148,7 +171,7 @@ private fun UB200App() {
                 val m = apiGet(apiBase, apiToken, "/api/v1/matches?upcoming_only=true&limit=200")
                 val c = apiGet(apiBase, apiToken, "/api/v1/competitions")
                 summary = s
-                fixtures = parseFixtures(m.optJSONArray("items") ?: JSONArray())
+                fixtures = upcomingFootballDataFixtures(parseFixtures(m.optJSONArray("items") ?: JSONArray()))
                 val compItems = c.optJSONArray("items") ?: JSONArray()
                 competitions = (0 until compItems.length()).mapNotNull {
                     compItems.optJSONObject(it)?.optString("code")
@@ -169,7 +192,7 @@ private fun UB200App() {
             error = ""
             try {
                 val response = apiGet(apiBase, apiToken, "/api/v1/matches?include_finished=true&limit=200")
-                finishedFixtures = parseFixtures(response.optJSONArray("items") ?: JSONArray())
+                finishedFixtures = finishedFootballDataFixtures(parseFixtures(response.optJSONArray("items") ?: JSONArray()))
                 showFinishedResults = true
                 markRefresh()
             } catch (e: Exception) {
