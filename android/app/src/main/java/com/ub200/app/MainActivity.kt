@@ -233,9 +233,11 @@ private fun UB200App() {
                         } catch (decisionError: Exception) {
                             // Only a genuine 404 may fall back to an informational estimate.
                             // Authentication, server, timeout and network failures stay visible.
-                            if (decisionError.message?.contains("Erreur API 404") != true) {
-                                throw decisionError
-                            }
+                            val message = decisionError.message.orEmpty()
+                            val missingPrematch = message.contains("Erreur API 404") ||
+                                (message.contains("Erreur API 409") &&
+                                    message.contains("prematch_prediction_not_found"))
+                            if (!missingPrematch) throw decisionError
                             val estimate = apiGet(
                                 apiBase, apiToken, "/api/v1/matches/${fixture.id}/analysis"
                             )
@@ -573,38 +575,78 @@ private fun AnalysisScreen(
             if (analysis.optBoolean("ready")) {
                 val probs = analysis.optJSONObject("probabilities")
                 val goals = analysis.optJSONObject("expected_goals")
+                val readiness = analysis.optJSONObject("market_readiness")
+                val reasons = analysis.optJSONObject("market_reasons")
+                val oneXTwoReady = readiness?.optBoolean("1X2", false) ?: false
+                val bttsReady = readiness?.optBoolean("BTTS", false) ?: false
+                val totalsReady = readiness?.optBoolean("total_goals", false) ?: false
+
                 item {
-                    Text("Probabilités 1X2", style = MaterialTheme.typography.titleMedium)
+                    Text("Validation des marchés", style = MaterialTheme.typography.titleMedium)
+                    StatusCard(
+                        if (oneXTwoReady) "1X2 : validé" else "1X2 : non validé",
+                        if (oneXTwoReady) "Les contrôles propres au marché 1X2 sont satisfaits."
+                        else reasons?.optJSONArray("1X2")?.joinStrings()
+                            ?: "Calibration hors échantillon ou données de validation insuffisantes.",
+                        oneXTwoReady
+                    )
+                    StatusCard(
+                        if (bttsReady) "BTTS : validé" else "BTTS : non validé",
+                        if (bttsReady) "Les contrôles propres au marché BTTS sont satisfaits."
+                        else reasons?.optJSONArray("BTTS")?.joinStrings()
+                            ?: "Calibration hors échantillon ou données de validation insuffisantes.",
+                        bttsReady
+                    )
+                    StatusCard(
+                        if (totalsReady) "Plus de 2,5 buts : validé" else "Plus de 2,5 buts : non validé",
+                        if (totalsReady) "Les contrôles propres au marché des buts sont satisfaits."
+                        else reasons?.optJSONArray("total_goals")?.joinStrings()
+                            ?: "Calibration hors échantillon ou données de validation insuffisantes.",
+                        totalsReady
+                    )
+                }
+                if (oneXTwoReady) item {
+                    Text("Probabilités 1X2 validées", style = MaterialTheme.typography.titleMedium)
                     ProbabilityRow("Domicile", probs?.optDouble("home_win") ?: 0.0)
                     ProbabilityRow("Nul", probs?.optDouble("draw") ?: 0.0)
                     ProbabilityRow("Extérieur", probs?.optDouble("away_win") ?: 0.0)
                 }
+                if (bttsReady) item {
+                    Text("Les deux équipes marquent — marché validé", style = MaterialTheme.typography.titleMedium)
+                    ProbabilityRow("BTTS", probs?.optDouble("btts") ?: 0.0)
+                }
+                if (totalsReady) item {
+                    Text("Total de buts — marché validé", style = MaterialTheme.typography.titleMedium)
+                    ProbabilityRow("Plus de 2,5 buts", probs?.optDouble("over_25") ?: 0.0)
+                }
+                if (!oneXTwoReady && !bttsReady && !totalsReady) item {
+                    StatusCard(
+                        "Aucun marché autorisé",
+                        "Le modèle peut calculer une distribution statistique, mais aucun marché ne satisfait actuellement les contrôles de validation. Aucune probabilité exploitable n'est affichée.",
+                        false
+                    )
+                }
                 item {
-                    Text("Buts attendus (modèle statistique)", style = MaterialTheme.typography.titleMedium)
+                    Text("Buts attendus — estimation descriptive", style = MaterialTheme.typography.titleMedium)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         MetricCard("Domicile", "%.2f".format(goals?.optDouble("home") ?: 0.0), Modifier.weight(1f))
                         MetricCard("Extérieur", "%.2f".format(goals?.optDouble("away") ?: 0.0), Modifier.weight(1f))
                     }
-                }
-                item {
-                    Text("Autres marchés calculés", style = MaterialTheme.typography.titleMedium)
-                    ProbabilityRow("Les deux équipes marquent", probs?.optDouble("btts") ?: 0.0)
-                    ProbabilityRow("Plus de 2,5 buts", probs?.optDouble("over_25") ?: 0.0)
                     Text(
-                        "Ces probabilités ne signifient pas que les marchés ont passé les contrôles de validation.",
+                        "Valeurs indicatives du modèle, non validées comme marché et non utilisables seules pour une décision.",
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
                 item {
                     StatusCard(
-                        "Contexte avancé à compléter",
-                        "La version actuelle ne fournit pas encore une synthèse H2H, les tirs, corners, cartons, ni les absences/blessures vérifiées. Ces informations ne sont pas simulées et ne sont pas utilisées comme facteurs confirmés.",
+                        "Contexte avancé : couverture incomplète",
+                        "H2H détaillé, tirs, corners, cartons et absences/blessures vérifiées ne sont affichés que lorsqu'une source réelle, récente et attribuable les fournit. Ces données ne sont pas inventées ni assimilées à des faits confirmés.",
                         false
                     )
                 }
                 item {
                     Button(onClick = onOpenMarkets, modifier = Modifier.fillMaxWidth()) {
-                        Text("Comparer les marchés et les cotes")
+                        Text("Ouvrir le comparateur — marchés validés uniquement")
                     }
                 }
                 item {
