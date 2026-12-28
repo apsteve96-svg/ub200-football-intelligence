@@ -840,24 +840,24 @@ private fun PromotionPanel() {
             Button(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/UB200Nation"))) },
                 modifier = Modifier.fillMaxWidth()) { Text("Rejoindre le canal Telegram") }
             HorizontalDivider(color = Color(0xFFEADFCB))
-            Text("Offre partenaire 1xBet · réservé aux adultes (18+)",
+            Text("1xBet · bonus de bienvenue annoncé de 200 % · 18+",
                 style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween) {
                 Column {
                     Text("Code promo UB200", style = MaterialTheme.typography.bodySmall)
-                    Text("J57D3", style = MaterialTheme.typography.headlineSmall,
+                    Text("UB200", style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.ExtraBold, color = Color(0xFF073B2E))
                 }
                 OutlinedButton(onClick = { context.getSystemService(ClipboardManager::class.java).setPrimaryClip(
-                    ClipData.newPlainText("Code promo UB200", "J57D3")
+                    ClipData.newPlainText("Code promo UB200", "UB200")
                 ) }) { Text("Copier le code") }
             }
             OutlinedButton(
                 onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://reffpa.com/L?tag=d_436289m_97c_&site=436289&ad=97"))) },
                 modifier = Modifier.fillMaxWidth()
             ) { Text("Accéder à l'inscription partenaire") }
-            Text("Les paris comportent un risque de perte. Aucun pronostic ni bonus ne garantit un gain. Jouez de façon responsable.",
+            Text("Bonus soumis aux conditions de l’opérateur. Les paris comportent un risque de perte ; aucun pronostic ni bonus ne garantit un gain. Réservé aux adultes de 18 ans et plus. Jouez de façon responsable.",
                 style = MaterialTheme.typography.bodySmall, color = Color(0xFF6D6252))
         }
     }
