@@ -20,7 +20,7 @@ permissions:
 
 # Reuse the canonical PostgreSQL database used by the production cycle.
 concurrency:
-  group: ub200-production-cycle
+  group: ub200-prematch-refresh
   cancel-in-progress: false
 
 jobs:
