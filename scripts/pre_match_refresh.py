@@ -59,7 +59,7 @@ def main() -> int:
     cache_hours = max(0.25, float(os.getenv("UB200_PREMATCH_FIXTURE_CACHE_HOURS", "1.75")))
     store = open_store()
     # Free plan permits 10 requests/minute; 6.2s spacing leaves a safety margin.
-    client = FootballDataClient(min_interval_seconds=6.2)
+    client = FootballDataClient(min_interval_seconds=14.0)
 
     try:
         catalogue, catalogue_source = _discover_competitions(store, client)
