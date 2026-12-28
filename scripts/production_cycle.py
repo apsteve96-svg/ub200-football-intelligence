@@ -18,6 +18,7 @@ from pathlib import Path
 
 from ub200_intelligence.backfill import backfill_walk_forward_predictions
 from ub200_intelligence.engine import FootballAnalysisEngine
+from ub200_intelligence.ai_research import AIResearchError, GeminiResearchExtractor
 from ub200_intelligence.calibration import fit_temperature, temperature_scale
 from ub200_intelligence.identity import audit_team_identities, normalize_team_name
 from ub200_intelligence.markets import (
@@ -404,6 +405,80 @@ def main() -> int:
     evidence = collector.to_evidence(articles, team_names=team_name_map)
     evidence_count = store.upsert_evidence(evidence)
     print(f"RSS — {len(articles)} articles collectés, {news_saved} archivés, {evidence_count} éléments associés à des équipes")
+
+    # Gemini extracts source-quoted team news once per UTC day. Results stay
+    # reported-only and are not prediction features until independently validated.
+    if os.getenv("GEMINI_API_KEY", "").strip():
+        research_day = datetime.now(timezone.utc).date().isoformat()
+        research_key = f"daily-reported-claims-v1:{research_day}"
+        prior_research = store.get_provider_payload(
+            "gemini-research", research_key, max_age_hours=30.0
+        )
+        if prior_research is not None:
+            print(
+                "IA RECHERCHE — quota quotidien déjà consommé ; "
+                f"état={prior_research.get('status', 'cache')}."
+            )
+        else:
+            try:
+                pending_articles = []
+                for article in articles:
+                    article_digest = hashlib.sha256(
+                        article.article_id.encode("utf-8")
+                    ).hexdigest()[:32]
+                    if store.get_provider_payload(
+                        "gemini-research", f"article:{article_digest}",
+                        max_age_hours=24.0 * 3650,
+                    ) is None:
+                        pending_articles.append(article)
+                pending_articles = pending_articles[:max(
+                    1, min(int(os.getenv("UB200_AI_RESEARCH_MAX_ARTICLES", "10")), 20)
+                )]
+                if pending_articles:
+                    ai_evidence, ai_report = GeminiResearchExtractor().extract(
+                        pending_articles, team_names=team_name_map,
+                        retrieved_at=datetime.now(timezone.utc),
+                    )
+                    ai_saved = store.upsert_evidence(ai_evidence)
+                    for article in pending_articles:
+                        article_digest = hashlib.sha256(
+                            article.article_id.encode("utf-8")
+                        ).hexdigest()[:32]
+                        store.upsert_provider_payload(
+                            "gemini-research", f"article:{article_digest}",
+                            {"status": "processed", "article_id": article.article_id,
+                             "provider": ai_report.get("provider")},
+                            datetime.now(timezone.utc).isoformat(),
+                        )
+                    ai_report["evidence_persisted"] = ai_saved
+                    ai_report["policy"] = "reported_only_not_prediction_eligible"
+                    store.upsert_provider_payload(
+                        "gemini-research", research_key, ai_report,
+                        datetime.now(timezone.utc).isoformat(),
+                    )
+                    print("IA RECHERCHE — " + json.dumps(ai_report, ensure_ascii=False, sort_keys=True))
+                else:
+                    empty_report = {
+                        "status": "no_new_articles", "articles_received": 0,
+                        "claims_saved": 0, "policy": "reported_only_not_prediction_eligible",
+                    }
+                    store.upsert_provider_payload(
+                        "gemini-research", research_key, empty_report,
+                        datetime.now(timezone.utc).isoformat(),
+                    )
+                    print("IA RECHERCHE — aucun nouvel article à analyser aujourd'hui.")
+            except (AIResearchError, ValueError) as exc:
+                failure_report = {
+                    "status": "provider_error", "error": str(exc)[:240],
+                    "policy": "no_prediction_inputs_changed",
+                }
+                store.upsert_provider_payload(
+                    "gemini-research", research_key, failure_report,
+                    datetime.now(timezone.utc).isoformat(),
+                )
+                print(f"IA RECHERCHE — indisponible : {exc}")
+    else:
+        print("IA RECHERCHE — Gemini non configuré ; extraction IA ignorée.")
 
     # API-Football is intentionally retired from production ingestion.
     # football-data.org is the canonical fixture/results/standings provider;
