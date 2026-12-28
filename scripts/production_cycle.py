@@ -158,16 +158,17 @@ def database_label() -> str:
 def odds_markets_for_competition(competition: str) -> str:
     """Allocate the free monthly odds quota while preserving 1X2 coverage.
 
-    Core collection uses at most 14 market-credits/day across twelve competitions:
-    1X2 for all, totals and handicap for PL. One additional event-specific BTTS
-    request/day keeps the ceiling at 15. The provider charges only markets actually
-    returned. An explicit repository variable can override the core allocation.
+    Core collection uses at most 13 market-credits/day across twelve competitions:
+    1X2 for all and totals for PL. One event-specific BTTS request/day normally
+    keeps the ceiling at 14; a one-credit PL event-ID recovery for legacy odds-cache
+    entries keeps the worst-case ceiling at 15. The provider charges only markets
+    actually returned. An explicit repository variable can override the allocation.
     """
     configured = os.getenv("UB200_ODDS_MARKETS", "").strip()
     if configured and configured.lower() not in {"auto", "default"}:
         return configured
     return {
-        "PL": "h2h,spreads,totals",
+        "PL": "h2h,totals",
         "PD": "h2h",
         "SA": "h2h",
     }.get(competition.strip().upper(), "h2h")
@@ -718,6 +719,74 @@ def main() -> int:
                             f"appariés={checked.get('events_matched', '?')} ; "
                             f"lignes={checked.get('snapshots', '?')} ; prix récents réutilisés."
                         )
+                        # Recover a canonical Odds API event ID when a legacy daily
+                        # odds cache exists but the independent BTTS daily check does not.
+                        # One h2h discovery credit is reserved by the reduced PL allocation.
+                        if competition == "PL":
+                            btts_cache_id = f"daily-btts-check-v1:{now.date().isoformat()}"
+                            btts_checked = store.get_provider_payload(
+                                "the-odds-api", btts_cache_id, max_age_hours=24.0
+                            )
+                            if btts_checked is None:
+                                try:
+                                    discovery_rows = odds_client.get_snapshots(
+                                        competition, fixtures, now.isoformat(), markets="h2h"
+                                    )
+                                    discovery_saved = store.upsert_market_snapshots(discovery_rows)
+                                    event_fixtures = [
+                                        item for item in fixtures
+                                        if item.match_id in odds_client.matched_event_ids
+                                    ]
+                                    remaining_btts = (
+                                        int(odds_client.quota_remaining)
+                                        if odds_client.quota_remaining
+                                        and str(odds_client.quota_remaining).isdigit()
+                                        else None
+                                    )
+                                    reserved = max(
+                                        0, len(COMPETITIONS) - COMPETITIONS.index(competition) - 1
+                                    )
+                                    if event_fixtures and remaining_btts is not None and remaining_btts >= reserved + 1:
+                                        target = event_fixtures[0]
+                                        event_id = odds_client.matched_event_ids[target.match_id]
+                                        btts_rows = odds_client.get_event_snapshots(
+                                            competition, event_id, target, now.isoformat(),
+                                            markets="btts",
+                                        )
+                                        btts_saved = store.upsert_market_snapshots(btts_rows)
+                                        store.upsert_provider_payload(
+                                            "the-odds-api", btts_cache_id,
+                                            {"status": "success", "match_id": target.match_id,
+                                             "event_id": event_id, "snapshots": btts_saved,
+                                             "event_id_recovery_rows": discovery_saved,
+                                             "quota_remaining": odds_client.quota_remaining},
+                                            now.isoformat(),
+                                        )
+                                        print(
+                                            f"BTTS RÉEL — PL / {target.match_id}: "
+                                            f"{btts_saved} lignes bookmaker enregistrées "
+                                            f"(récupération identifiant événement); "
+                                            f"quota restant={odds_client.quota_remaining}"
+                                        )
+                                    else:
+                                        reason = (
+                                            "aucun événement PL apparié" if not event_fixtures
+                                            else "quota insuffisant ou inconnu après récupération"
+                                        )
+                                        store.upsert_provider_payload(
+                                            "the-odds-api", btts_cache_id,
+                                            {"status": "skipped", "reason": reason,
+                                             "event_id_recovery_rows": discovery_saved},
+                                            now.isoformat(),
+                                        )
+                                        print(f"BTTS — PL: requête quotidienne différée ({reason}).")
+                                except ProviderError as exc:
+                                    store.upsert_provider_payload(
+                                        "the-odds-api", btts_cache_id,
+                                        {"status": "provider_error", "error": str(exc)[:180]},
+                                        now.isoformat(),
+                                    )
+                                    print(f"BTTS — PL: récupération événementielle indisponible ({exc})")
             quote_rows = sum(len(markets) for markets in odds_by_match.values())
             if fixtures:
                 print(
