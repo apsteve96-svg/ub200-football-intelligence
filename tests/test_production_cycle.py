@@ -104,3 +104,19 @@ def test_odds_market_policy_honors_explicit_repository_override(monkeypatch):
 
     monkeypatch.setenv("UB200_ODDS_MARKETS", "h2h,totals")
     assert odds_markets_for_competition("BL1") == "h2h,totals"
+
+
+def test_recent_risk_evidence_is_checked_before_any_prediction_is_persisted():
+    source_path = Path(__file__).resolve().parents[1] / "scripts" / "production_cycle.py"
+    source = source_path.read_text(encoding="utf-8")
+    fixture_section_start = source.index("        for fixture in fixtures:")
+    fixture_section_end = source.index("                offered = odds_by_match.get", fixture_section_start)
+    fixture_section = source[fixture_section_start:fixture_section_end]
+
+    risk_check = fixture_section.index("risk_evidence = store.recent_team_risk_evidence")
+    risk_abstention = fixture_section.index("if risk_evidence:", risk_check)
+    prediction_write = fixture_section.index("store.upsert_model_prediction")
+    market_write = fixture_section.index("store.upsert_market_probabilities")
+
+    assert risk_check < risk_abstention < prediction_write < market_write
+    assert "aucune probabilité" in fixture_section
