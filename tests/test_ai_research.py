@@ -96,7 +96,9 @@ def test_ai_research_falls_back_to_plain_gemini_when_search_quota_is_unavailable
         def post(self, url, **kwargs):
             self.calls.append(kwargs)
             if len(self.calls) == 1:
-                return FakeResponse({"error": "search grounding unavailable"})
+                class QuotaResponse(FakeResponse):
+                    status_code = 429
+                return QuotaResponse({"error": "search grounding unavailable"})
             return FakeResponse(payload)
 
     monkeypatch.setenv("GEMINI_API_KEY", "test-key")
