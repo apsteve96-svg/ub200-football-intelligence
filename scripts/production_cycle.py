@@ -636,9 +636,9 @@ def main() -> int:
                                     now.isoformat(),
                                 )
                                 if competition == "PL":
-                                    btts_key = f"daily-btts-check-v1:{now.date().isoformat()}"
+                                    btts_cache_id = f"daily-btts-check-v1:{now.date().isoformat()}"
                                     btts_checked = store.get_provider_payload(
-                                        "the-odds-api", btts_key, max_age_hours=24.0
+                                        "the-odds-api", btts_cache_id, max_age_hours=24.0
                                     )
                                     if btts_checked is None:
                                         event_fixtures = [
@@ -664,7 +664,7 @@ def main() -> int:
                                                 )
                                                 btts_saved = store.upsert_market_snapshots(btts_rows)
                                                 store.upsert_provider_payload(
-                                                    "the-odds-api", btts_key,
+                                                    "the-odds-api", btts_cache_id,
                                                     {"status": "success", "match_id": target.match_id,
                                                      "event_id": event_id, "snapshots": btts_saved,
                                                      "quota_remaining": odds_client.quota_remaining},
@@ -677,7 +677,7 @@ def main() -> int:
                                                 )
                                             except ProviderError as exc:
                                                 store.upsert_provider_payload(
-                                                    "the-odds-api", btts_key,
+                                                    "the-odds-api", btts_cache_id,
                                                     {"status": "provider_error", "error": str(exc)[:180]},
                                                     now.isoformat(),
                                                 )
@@ -685,7 +685,7 @@ def main() -> int:
                                         else:
                                             reason = "aucun événement PL apparié" if not event_fixtures else "quota insuffisant ou inconnu"
                                             store.upsert_provider_payload(
-                                                "the-odds-api", btts_key,
+                                                "the-odds-api", btts_cache_id,
                                                 {"status": "skipped", "reason": reason},
                                                 now.isoformat(),
                                             )
