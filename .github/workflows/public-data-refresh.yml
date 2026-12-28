@@ -33,7 +33,7 @@ concurrency:
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 300
     env:
       UB200_DATABASE_URL: ${{ secrets.UB200_DATABASE_URL }}
       UB200_ENV: production
