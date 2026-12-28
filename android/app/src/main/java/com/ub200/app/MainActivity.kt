@@ -690,20 +690,27 @@ private fun MarketsScreen(
             }
             if (estimate?.optBoolean("ready") == true) {
                 val probs = estimate.optJSONObject("probabilities")
-                item {
-                    Text("Estimations statistiques — non validées", style = MaterialTheme.typography.titleMedium)
-                    ProbabilityRow("Domicile", probs?.optDouble("home_win") ?: 0.0)
-                    ProbabilityRow("Nul", probs?.optDouble("draw") ?: 0.0)
-                    ProbabilityRow("Extérieur", probs?.optDouble("away_win") ?: 0.0)
-                    ProbabilityRow("BTTS", probs?.optDouble("btts") ?: 0.0)
-                    ProbabilityRow("Plus de 2,5 buts", probs?.optDouble("over_25") ?: 0.0)
-                    Text(
-                        "Ces valeurs proviennent du modèle statistique de buts. Elles ne sont ni une décision enregistrée, ni une recommandation, ni une preuve de valeur. Aucun pari ne doit être déduit de ces estimations.",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
                 val readiness = estimate.optJSONObject("market_readiness")
                 val reasons = estimate.optJSONObject("market_reasons")
+                val oneXTwoReady = readiness?.optBoolean("1X2", false) ?: false
+                val bttsReady = readiness?.optBoolean("BTTS", false) ?: false
+                val totalsReady = readiness?.optBoolean("total_goals", false) ?: false
+                item {
+                    Text("Estimations affichées uniquement après validation du marché", style = MaterialTheme.typography.titleMedium)
+                    if (oneXTwoReady) {
+                        ProbabilityRow("1X2 — domicile", probs?.optDouble("home_win") ?: 0.0)
+                        ProbabilityRow("1X2 — nul", probs?.optDouble("draw") ?: 0.0)
+                        ProbabilityRow("1X2 — extérieur", probs?.optDouble("away_win") ?: 0.0)
+                    }
+                    if (bttsReady) ProbabilityRow("BTTS", probs?.optDouble("btts") ?: 0.0)
+                    if (totalsReady) ProbabilityRow("Plus de 2,5 buts", probs?.optDouble("over_25") ?: 0.0)
+                    if (!oneXTwoReady && !bttsReady && !totalsReady) {
+                        Text(
+                            "Aucun marché n'a passé les contrôles. Les probabilités brutes sont masquées et aucune décision ne peut être déduite.",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
                 item {
                     Text("Contrôles par marché", style = MaterialTheme.typography.titleMedium)
                     listOf("1X2", "BTTS", "total_goals").forEach { market ->
