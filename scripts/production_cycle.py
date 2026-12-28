@@ -281,6 +281,8 @@ def main() -> int:
                 ]
                 source = "cache"
             else:
+                if canonical_circuit_open:
+                    raise ProviderError("football-data.org en circuit ouvert et aucun cache frais disponible")
                 matches = client.get_matches(
                     competition, date_from=date_from, date_to=date_to
                 )
@@ -332,6 +334,8 @@ def main() -> int:
             source = "cache"
         else:
             try:
+                if canonical_circuit_open:
+                    raise ProviderError("football-data.org en circuit ouvert et aucun classement en cache disponible")
                 standing_rows = client.get_standings(competition)
                 store.upsert_provider_payload(
                     "football-data.org", standings_key,
