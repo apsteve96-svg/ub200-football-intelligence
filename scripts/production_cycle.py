@@ -158,17 +158,17 @@ def database_label() -> str:
 def odds_markets_for_competition(competition: str) -> str:
     """Allocate the free monthly odds quota while preserving 1X2 coverage.
 
-    The default ceiling is 15 market-credits/day across twelve competitions:
-    1X2 for all, totals for PL and PD, and handicap for PL. The provider charges only
-    markets actually returned. An explicit repository variable can override
-    this conservative allocation.
+    Core collection uses at most 14 market-credits/day across twelve competitions:
+    1X2 for all, totals and handicap for PL. One additional event-specific BTTS
+    request/day keeps the ceiling at 15. The provider charges only markets actually
+    returned. An explicit repository variable can override the core allocation.
     """
     configured = os.getenv("UB200_ODDS_MARKETS", "").strip()
     if configured and configured.lower() not in {"auto", "default"}:
         return configured
     return {
         "PL": "h2h,spreads,totals",
-        "PD": "h2h,totals",
+        "PD": "h2h",
         "SA": "h2h",
     }.get(competition.strip().upper(), "h2h")
 
@@ -635,6 +635,61 @@ def main() -> int:
                                      "quota_remaining": odds_client.quota_remaining},
                                     now.isoformat(),
                                 )
+                                if competition == "PL":
+                                    btts_key = f"daily-btts-check-v1:{now.date().isoformat()}"
+                                    btts_checked = store.get_provider_payload(
+                                        "the-odds-api", btts_key, max_age_hours=24.0
+                                    )
+                                    if btts_checked is None:
+                                        event_fixtures = [
+                                            item for item in fixtures
+                                            if item.match_id in odds_client.matched_event_ids
+                                        ]
+                                        remaining_btts = (
+                                            int(odds_client.quota_remaining)
+                                            if odds_client.quota_remaining
+                                            and str(odds_client.quota_remaining).isdigit()
+                                            else None
+                                        )
+                                        reserved = max(
+                                            0, len(COMPETITIONS) - COMPETITIONS.index(competition) - 1
+                                        )
+                                        if event_fixtures and remaining_btts is not None and remaining_btts >= reserved + 1:
+                                            target = event_fixtures[0]
+                                            event_id = odds_client.matched_event_ids[target.match_id]
+                                            try:
+                                                btts_rows = odds_client.get_event_snapshots(
+                                                    competition, event_id, target, now.isoformat(),
+                                                    markets="btts",
+                                                )
+                                                btts_saved = store.upsert_market_snapshots(btts_rows)
+                                                store.upsert_provider_payload(
+                                                    "the-odds-api", btts_key,
+                                                    {"status": "success", "match_id": target.match_id,
+                                                     "event_id": event_id, "snapshots": btts_saved,
+                                                     "quota_remaining": odds_client.quota_remaining},
+                                                    now.isoformat(),
+                                                )
+                                                print(
+                                                    f"BTTS RÉEL — PL / {target.match_id}: "
+                                                    f"{btts_saved} lignes bookmaker enregistrées; "
+                                                    f"quota restant={odds_client.quota_remaining}"
+                                                )
+                                            except ProviderError as exc:
+                                                store.upsert_provider_payload(
+                                                    "the-odds-api", btts_key,
+                                                    {"status": "provider_error", "error": str(exc)[:180]},
+                                                    now.isoformat(),
+                                                )
+                                                print(f"BTTS — PL: collecte événementielle indisponible ({exc})")
+                                        else:
+                                            reason = "aucun événement PL apparié" if not event_fixtures else "quota insuffisant ou inconnu"
+                                            store.upsert_provider_payload(
+                                                "the-odds-api", btts_key,
+                                                {"status": "skipped", "reason": reason},
+                                                now.isoformat(),
+                                            )
+                                            print(f"BTTS — PL: requête quotidienne différée ({reason}).")
                                 odds_by_match = store.latest_market_odds(
                                     [fixture.match_id for fixture in fixtures],
                                     since=(now - timedelta(hours=26)).isoformat(),
