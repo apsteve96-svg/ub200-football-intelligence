@@ -121,3 +121,5 @@ def test_recent_risk_evidence_is_checked_before_any_prediction_is_persisted():
 
     assert risk_check < risk_abstention < market_gate < prediction_write < market_write
     assert "aucune probabilité" in fixture_section
+    assert "if any(item.market == \"1X2\" for item in market_rows):" in fixture_section
+    assert fixture_section.index("if any(item.market == \"1X2\" for item in market_rows):") < prediction_write
