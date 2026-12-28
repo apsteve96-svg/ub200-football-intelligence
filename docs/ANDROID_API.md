@@ -13,6 +13,8 @@
 - GET /api/v1/matches?competition=PL&limit=50 (upcoming only by default; football-data.org free-tier competitions only)
 - GET /api/v1/matches?include_finished=true&limit=50 (finished matches with real scores, only on explicit user request)
 - GET /api/v1/competitions (the 12 free-tier competition codes with available stored fixtures)
+
+The public match feed is intentionally narrower than the historical database: it accepts only canonical fixture IDs prefixed by `fd:`, the twelve free-tier competition codes, and upcoming statuses with kickoff at or after the current UTC time. Setting `upcoming_only=false` does not bypass this safety filter. Finished matches require `include_finished=true` and both final scores to be present.
 - GET /api/v1/matches/{match_id}
 - GET /api/v1/matches/{match_id}/analysis
 
