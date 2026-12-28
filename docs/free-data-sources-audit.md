@@ -1,7 +1,7 @@
 # Audit des sources gratuites — UB200 Football Intelligence
 
-Date de vérification : 25 décembre 2026
-Branche de travail : `feat/multifactor-prediction-v2`
+Date de vérification : 28 décembre 2026
+Branche de référence : `main`
 
 ## Règle d'architecture
 
@@ -63,7 +63,7 @@ Les URL RSS sont des candidats à surveiller, pas des garanties de disponibilit�
 ## État du code UB200 constaté pendant l'audit
 
 - Le collecteur RSS multi-sources existe déjà, mais ne fournit pas les statistiques structurées de match.
-- Le cycle de production conserve FootballDataClient comme fournisseur canonique de fixtures/résultats, TheOddsAPIClient pour les cotes, SportmonksClient pour les statistiques et indisponibilités, et API-Football comme enrichisseur complémentaire (PL, PD, SA, BL1, FL1) si `API_FOOTBALL_KEY` est configurée. API-Football ne remplace pas les fixtures canoniques. Les adaptateurs `FootballDataIOClient` et `FootballDataClient` restent disponibles; football-data.io est raccordé au cycle comme source de rapprochement de fixtures, pas comme source de stats avancées. Metricool a été retiré conformément à la décision antérieure du projet et ne doit pas être réintroduit.
+- Le cycle de production conserve FootballDataClient (football-data.org) comme fournisseur canonique de fixtures/résultats/classements, TheOddsAPIClient pour les snapshots de cotes, SportmonksClient pour les statistiques et indisponibilités couvertes, et FootballDataIOClient comme source indépendante de rapprochement des fixtures. Gemini sert à extraire des éléments rapportés des articles, sans transformer ces éléments en faits confirmés ni en facteurs prédictifs. API-Football est suspendu et exclu : aucun appel, aucune clé requise, aucun quota consommé. Metricool reste exclu; les publications restent désactivées.
 - Le modèle de production utilise encore principalement l'historique des buts; les statistiques avancées stockées ne sont pas encore normalisées et injectées dans les probabilités.
 - Le PR #1 reste un brouillon sur `feat/multifactor-prediction-v2`; `main` n'est pas modifiée et aucun merge n'est autorisé par cet audit.
 
@@ -234,8 +234,8 @@ Les collecteurs open source s'ajoutent aux fournisseurs déjà présents; ils ne
 | football-data.org | Référence canonique pour fixtures, résultats, équipes et classements | Collecteur principal; catalogue du compte, quota et cache conservés |
 | Sportmonks | Enrichissement structuré : statistiques, détails et indisponibilités | Collecte complémentaire si `SPORTMONKS_API_KEY` existe; échec isolé |
 | The Odds API | Cotes bookmaker et snapshots de marchés | Collecte complémentaire activable; cache et quota respectés |
-| API-Football | Fixtures de rapprochement, cotes et rapports d'indisponibilité | Activé si `API_FOOTBALL_KEY` existe; cache et quotas respectés; ne remplace pas les fixtures canoniques |
-| football-data.io | Adaptateur de fixtures du fournisseur | Adaptateur conservé; pas encore branché au cycle automatique |
+| API-Football | Aucun rôle actif | Suspendu et exclu du cycle; aucun appel ni clé requis |
+| football-data.io | Source secondaire de fixtures pour rapprochement exact et détection de conflits | Branché au cycle; ne remplace jamais les fixtures canoniques |
 | RSS/Atom existants | Veille éditoriale et signaux d'actualité | Conservés et renforcés avec état par flux et cache conditionnel |
 | OpenFootball JSON / World | Archives publiques de calendriers et résultats | Collecteurs additifs; rapprochement contrôlé |
 | Telegram | Canal de publication, pas fournisseur de données | Inchangé, avec garde-fous anti-doublon |
@@ -288,7 +288,7 @@ La journalisation est raccordée aux informations de match, aux payloads fournis
 
 ### Blessure confirmée ou information rapportée
 
-- Les articles RSS, Google News, API-Football et Sportmonks sont classés `reported`, pas `confirmed`.
+- Les articles RSS, Google News et observations tierces Sportmonks sont classés `reported`, pas `confirmed`. API-Football est suspendu et ne produit plus d'observations.
 - Une fiche d'indisponibilité structurée ou une forte valeur de confiance fournisseur ne constitue pas à elle seule une confirmation officielle.
 - Une blessure ne peut être enregistrée comme `confirmed` que si les métadonnées indiquent explicitement `official_source_verified=true` et fournissent une `confirmation_basis` non vide.
 - Les blessures confirmées et rapportées restent des statuts distincts dans les consultations de risque; les rumeurs, informations contestées et retraits ne sont pas promus.
