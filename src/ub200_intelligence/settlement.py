@@ -98,7 +98,7 @@ def settle_pending(store: SQLiteStore) -> dict[str, int | float]:
             lost += int(not result)
             priced += int(odds is not None)
         aggregate = con.execute(
-            """SELECT COUNT(*) AS n, SUM(outcome='won') AS wins,
+            """SELECT COUNT(*) AS n, SUM(CASE WHEN outcome='won' THEN 1 ELSE 0 END) AS wins,
                       SUM(CASE WHEN offered_odds IS NOT NULL THEN profit_units ELSE 0 END) AS pnl,
                       SUM(CASE WHEN offered_odds IS NOT NULL THEN 1 ELSE 0 END) AS priced_n
                FROM selection_settlements"""
@@ -124,7 +124,7 @@ def report_by_market(store: SQLiteStore) -> list[dict[str, Any]]:
             return []
         rows = con.execute(
             """SELECT market, COUNT(*) AS settled,
-                      SUM(outcome='won') AS wins,
+                      SUM(CASE WHEN outcome='won' THEN 1 ELSE 0 END) AS wins,
                       SUM(CASE WHEN offered_odds IS NOT NULL THEN 1 ELSE 0 END) AS priced,
                       SUM(CASE WHEN offered_odds IS NOT NULL THEN profit_units ELSE 0 END) AS pnl
                FROM selection_settlements GROUP BY market ORDER BY market"""
