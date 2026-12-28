@@ -85,7 +85,7 @@ def main() -> int:
     })
     print(
         f"UB200 PRE-MATCH REFRESH — source=football-data.org "
-        f"catalogue={catalogue_source} competitions={len(competitions)} "
+        f"catalogue={catalogue_source} competitions={len(competitions)}/{len(FREE_TIER_COMPETITIONS)} "
         f"free_catalogue_visible={len(free_visible)}/12 "
         f"local_window={date_from}..{date_to}"
     )
