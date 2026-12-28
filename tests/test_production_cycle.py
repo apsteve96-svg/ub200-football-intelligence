@@ -115,8 +115,9 @@ def test_recent_risk_evidence_is_checked_before_any_prediction_is_persisted():
 
     risk_check = fixture_section.index("risk_evidence = store.recent_team_risk_evidence")
     risk_abstention = fixture_section.index("if risk_evidence:", risk_check)
+    market_gate = fixture_section.index("if not market_rows:")
     prediction_write = fixture_section.index("store.upsert_model_prediction")
     market_write = fixture_section.index("store.upsert_market_probabilities")
 
-    assert risk_check < risk_abstention < prediction_write < market_write
+    assert risk_check < risk_abstention < market_gate < prediction_write < market_write
     assert "aucune probabilité" in fixture_section
