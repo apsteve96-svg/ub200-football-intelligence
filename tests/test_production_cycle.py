@@ -93,7 +93,7 @@ def test_odds_market_policy_preserves_free_quota_across_competitions(monkeypatch
     from production_cycle import odds_markets_for_competition
 
     monkeypatch.setenv("UB200_ODDS_MARKETS", "auto")
-    assert odds_markets_for_competition("PL") == "h2h,spreads,totals"
+    assert odds_markets_for_competition("PL") == "h2h,totals"
     assert odds_markets_for_competition("PD") == "h2h"
     assert odds_markets_for_competition("SA") == "h2h"
     assert odds_markets_for_competition("BL1") == "h2h"
