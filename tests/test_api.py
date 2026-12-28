@@ -348,13 +348,19 @@ def test_match_list_defaults_to_upcoming_only_and_free_competitions(tmp_path, mo
         home_score=1, away_score=0,
         home_team_name="Home FC", away_team_name="Away FC",
     )
-    out_of_scope = Match(
-        match_id="other:upcoming:1", competition_id="XYZ",
+    other_provider = Match(
+        match_id="sportmonks:upcoming:1", competition_id="PL",
         home_team_id="fd:home", away_team_id="fd:away",
         kickoff=now + timedelta(days=2),
         home_team_name="Home FC", away_team_name="Away FC",
     )
-    store.upsert_matches([allowed, old, out_of_scope])
+    out_of_scope = Match(
+        match_id="fd:other-competition:1", competition_id="XYZ",
+        home_team_id="fd:home", away_team_id="fd:away",
+        kickoff=now + timedelta(days=2),
+        home_team_name="Home FC", away_team_name="Away FC",
+    )
+    store.upsert_matches([allowed, old, out_of_scope, other_provider])
     monkeypatch.setattr(api, "_path", lambda: database)
     monkeypatch.delenv("UB200_API_TOKEN", raising=False)
     monkeypatch.setenv("UB200_ENV", "development")
