@@ -28,6 +28,14 @@ class Session:
         return response
 
 
+def test_api_football_maps_all_12_ub200_competitions():
+    assert LEAGUE_IDS == {
+        "PL": 39, "ELC": 40, "BL1": 78, "SA": 135, "PD": 140,
+        "FL1": 61, "DED": 88, "PPL": 94, "BSA": 71,
+        "CL": 2, "WC": 1, "EC": 4,
+    }
+
+
 def test_api_football_uses_expected_auth_header_and_league_mapping():
     session = Session({"response": [{"fixture": {"id": 123}}], "errors": []})
     client = APIFootballClient("hidden-key", session=session, min_interval_seconds=0)
