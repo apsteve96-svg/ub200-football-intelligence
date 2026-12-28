@@ -6,11 +6,11 @@ on:
       max_matches:
         description: "Maximum matches to import (0 means all remaining available)"
         required: true
-        default: "2000"
+        default: "0"
       offset:
         description: "Skip this many matches in the stable archive order to continue a previous batch"
         required: true
-        default: "0"
+        default: "2000"
       acknowledge_research_terms:
         description: "Confirm use is limited to StatsBomb's permitted research purposes and attribution"
         type: boolean
@@ -32,7 +32,7 @@ jobs:
     env:
       UB200_DATABASE_URL: ${{ secrets.UB200_DATABASE_URL }}
       UB200_ENV: production
-      UB200_DISABLE_PUBLICATION: 'true'
+      UB200_DISABLE_PUBLICATION: "true"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
