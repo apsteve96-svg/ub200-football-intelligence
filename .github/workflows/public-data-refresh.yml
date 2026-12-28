@@ -8,6 +8,17 @@ on:
         required: false
         type: string
         default: "2022-23,2023-24,2024-25,2025-26,2026-27"
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/public-data-refresh.yml"
+      - "scripts/ingest_public_datasets.py"
+      - "scripts/ingest_openligadb.py"
+      - "scripts/collect_rss_news.py"
+      - "src/ub200_intelligence/providers/public_collection.py"
+      - "src/ub200_intelligence/providers/openligadb.py"
+      - "src/ub200_intelligence/providers/rss_news.py"
   schedule:
     - cron: "23 3 * * 1"
 
