@@ -6,6 +6,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.time.Instant
 import java.util.UUID
 
 /**
@@ -56,7 +57,16 @@ object AndroidSync {
                 )
             )
         }
-        return result.sortedBy { it.kickoff }
+        val allowedCompetitions = setOf(
+            "PL", "ELC", "BL1", "SA", "PD", "FL1",
+            "DED", "PPL", "BSA", "CL", "WC", "EC"
+        )
+        return result.filter { fixture ->
+            fixture.id.startsWith("fd:") &&
+                fixture.competition in allowedCompetitions &&
+                fixture.status.lowercase() in setOf("scheduled", "not_started", "timed") &&
+                runCatching { Instant.parse(fixture.kickoff).isAfter(Instant.now()) }.getOrDefault(false)
+        }.sortedBy { it.kickoff }
     }
     suspend fun run(base: String, token: String, prefs: SharedPreferences): String =
         withContext(Dispatchers.IO) {
