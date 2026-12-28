@@ -94,7 +94,7 @@ def main() -> int:
     failures: list[str] = []
     standings_saved = 0
 
-    for competition in competitions:
+    for index, competition in enumerate(competitions):
         key = f"pre-match:{competition}:{date_from.isoformat()}:{date_to.isoformat()}"
         try:
             cached = store.get_provider_payload(
@@ -141,7 +141,10 @@ def main() -> int:
             failures.append(competition)
             print(f"PRE-MATCH ERROR — {competition}: {exc}")
             if "rate limit reached" in str(exc).lower():
-                print("PRE-MATCH STOP — quota football-data.org atteinte; compétitions restantes différées.")
+                deferred = competitions[index + 1:]
+                if deferred:
+                    print(f"PRE-MATCH DEFERRED — {",".join(deferred)}")
+                print("PRE-MATCH STOP — quota football-data.org atteinte; les compétitions restantes seront reprises au prochain cycle.")
                 break
 
     # Standings are included in the free plan. Cache them to respect the 10 calls/minute limit.
@@ -179,7 +182,7 @@ def main() -> int:
         f"failed={','.join(failures) if failures else 'none'} "
         f"standings_saved={standings_saved} provider=football-data.org"
     )
-    return 1 if successes == 0 else 0
+    return 0 if successes == len(competitions) else 1
 
 
 if __name__ == "__main__":
