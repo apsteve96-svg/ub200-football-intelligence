@@ -37,7 +37,6 @@ jobs:
       TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       GEMINI_MODEL: gemini-3.5-flash-lite
-      UB200_EXTENDED_PROVIDER_DIAGNOSTICS: 'true'
       UB200_DISABLE_PUBLICATION: 'true'
       OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
     steps:
