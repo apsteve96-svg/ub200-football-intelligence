@@ -143,7 +143,7 @@ def main() -> int:
             if "rate limit reached" in str(exc).lower():
                 deferred = competitions[index + 1:]
                 if deferred:
-                    print(f"PRE-MATCH DEFERRED — {",".join(deferred)}")
+                    print("PRE-MATCH DEFERRED — " + ",".join(deferred))
                 print("PRE-MATCH STOP — quota football-data.org atteinte; les compétitions restantes seront reprises au prochain cycle.")
                 break
 
