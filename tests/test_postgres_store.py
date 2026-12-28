@@ -6,6 +6,13 @@ def test_translates_qmark_placeholders_without_touching_question_mark_literals()
     assert translate_sql(sql) == "SELECT * FROM matches WHERE match_id=%s AND status='?'"
 
 
+def test_escapes_percent_signs_inside_sql_string_literals_for_psycopg():
+    sql = "SELECT team_id FROM teams WHERE team_id LIKE 'fd:%' OR team_id LIKE 'public-team:%'"
+    assert translate_sql(sql) == (
+        "SELECT team_id FROM teams WHERE team_id LIKE 'fd:%%' OR team_id LIKE 'public-team:%%'"
+    )
+
+
 def test_translates_sqlite_julianday_to_postgres_epoch_expression():
     sql = "SELECT 1 WHERE julianday(kickoff) < julianday(?)"
     translated = translate_sql(sql)
