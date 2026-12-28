@@ -1,7 +1,13 @@
 name: UB200 Android and API checks
 on:
   push:
-    branches: [feat/multifactor-prediction-v2, feat/phase4-cloud-backend]
+    branches: [main, feat/multifactor-prediction-v2, feat/phase4-cloud-backend]
+    paths:
+      - '.github/workflows/android-api-checks.yml'
+      - 'android/**'
+      - 'src/ub200_intelligence/api/**'
+      - 'src/ub200_intelligence/postgres_store.py'
+      - 'docs/ANDROID_API.md'
   pull_request:
     branches: [main]
 concurrency:

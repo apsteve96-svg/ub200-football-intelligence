@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 import sys
+from datetime import date, timedelta
 
 from ub200_intelligence.providers.free_sources import (
     FootballDataIOClient,
