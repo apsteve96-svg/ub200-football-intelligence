@@ -489,7 +489,7 @@ def main() -> int:
         try:
             api_football = APIFootballClient(min_interval_seconds=6.5)
             api_football_reports = []
-            for competition in ("PL", "PD", "SA", "BL1", "FL1"):
+            for competition in ("PL", "ELC", "BL1", "SA", "PD", "FL1", "DED", "PPL", "BSA", "CL", "WC", "EC"):
                 try:
                     report = sync_api_football_competition(
                         store, api_football, competition,
@@ -509,7 +509,7 @@ def main() -> int:
                     print(f"API-FOOTBALL — {competition}: source isolée en échec ({exc})")
             print(
                 "API-FOOTBALL SUMMARY — "
-                f"competitions_attempted={len(api_football_reports)}/5; "
+                f"competitions_attempted={len(api_football_reports)}/12; "
                 "canonical_fixtures_unchanged=true"
             )
         except APIFootballError as exc:
