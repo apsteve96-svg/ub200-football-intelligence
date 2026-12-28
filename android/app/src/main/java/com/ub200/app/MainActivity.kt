@@ -839,6 +839,7 @@ private fun PromotionPanel() {
     }
 }
 
+@Composable
 private fun FixtureCard(fixture: Fixture, onClick: () -> Unit) {
     Card(onClick = onClick, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = Color.White),
