@@ -407,17 +407,16 @@ private fun DashboardScreen(
                 }
             }
         }
-        item { PromotionPanel() }
         item {
             Text("Vue d'ensemble", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            Text("Indicateurs du moteur · actualisés depuis l'API", style = MaterialTheme.typography.bodySmall,
+            Text("Rencontres futures disponibles dans le flux football-data.org", style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MetricCard("Matchs", summary?.optInt("matches")?.toString() ?: "—", Modifier.weight(1f))
-                MetricCard("Terminés", summary?.optInt("finished")?.toString() ?: "—", Modifier.weight(1f))
-                MetricCard("À venir", summary?.optInt("upcoming")?.toString() ?: "—", Modifier.weight(1f))
+                MetricCard("À venir", fixtures.size.toString(), Modifier.weight(1f))
+                MetricCard("Compétitions", "12", Modifier.weight(1f))
+                MetricCard("Source", "Football-data", Modifier.weight(1f))
             }
         }
         item {
@@ -451,6 +450,7 @@ private fun DashboardScreen(
         items(fixtures.take(6), key = { it.id }) { fixture ->
             FixtureCard(fixture, onClick = { onOpenMatch(fixture) })
         }
+        item { PromotionPanel() }
         item {
             Text(
                 "Les probabilités sont des estimations statistiques. Aucun résultat n'est garanti.",
