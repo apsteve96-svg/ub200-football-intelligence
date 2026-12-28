@@ -177,10 +177,7 @@ private fun UB200App() {
                 val c = apiGet(apiBase, apiToken, "/api/v1/competitions")
                 summary = s
                 fixtures = upcomingFootballDataFixtures(parseFixtures(m.optJSONArray("items") ?: JSONArray()))
-                val compItems = c.optJSONArray("items") ?: JSONArray()
-                competitions = (0 until compItems.length()).mapNotNull {
-                    compItems.optJSONObject(it)?.optString("code")
-                }.distinct().sorted()
+                competitions = FOOTBALL_DATA_FREE_CODES.sorted()
                 prefs.edit().putString("base", apiBase).apply()
                 connectionStatus = "Connectée"
                 markRefresh()
