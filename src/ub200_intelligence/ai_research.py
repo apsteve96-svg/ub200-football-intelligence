@@ -111,6 +111,21 @@ class GeminiResearchExtractor:
                 url, params={"key": key}, json=request_body,
                 timeout=self.timeout,
             )
+            if response.status_code == 429 and use_google_search:
+                # Search grounding is not enabled on every Gemini free-tier project.
+                # Preserve the normal free Gemini extraction path without retrying search.
+                request_body.pop("tools", None)
+                response = self.session.post(
+                    url, params={"key": key}, json=request_body,
+                    timeout=self.timeout,
+                )
+                if response.status_code == 200:
+                    body = response.json()
+                    candidate = body["candidates"][0]
+                    raw = candidate["content"]["parts"][0]["text"]
+                    grounding = candidate.get("groundingMetadata") or {}
+                    grounding["_search_status"] = "unavailable_or_quota_limited_plain_gemini_fallback"
+                    return raw, model, grounding
             if response.status_code == 429:
                 raise AIResearchError("Gemini quota/rate limit reached")
             if response.status_code in (401, 403):
@@ -282,8 +297,14 @@ class GeminiResearchExtractor:
             "google_search_enabled": bool(
                 os.getenv("UB200_GEMINI_GOOGLE_SEARCH_ENABLED", "false").strip().lower()
                 in {"1", "true", "yes", "on"}
-            ) and provider == "gemini",
+            ) and provider == "gemini" and not grounding.get("_search_status"),
+            "google_search_status": grounding.get("_search_status", "grounded" if grounding else "not_used"),
             "google_search_queries": grounding.get("webSearchQueries") or [],
             "google_search_sources": unique_sources,
             "google_search_source_count": len(unique_sources),
+            "google_search_suggestions_html": (
+                (grounding.get("searchEntryPoint") or {}).get("renderedContent")
+                if isinstance(grounding.get("searchEntryPoint"), dict) else None
+            ),
+            "google_search_supports": grounding.get("groundingSupports") or [],
         }
