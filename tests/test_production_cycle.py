@@ -88,3 +88,19 @@ def test_database_label_uses_local_path_when_postgres_is_not_configured(monkeypa
     monkeypatch.delenv("UB200_DATABASE_URL", raising=False)
     monkeypatch.setenv("UB200_DB_PATH", "/tmp/ub200.db")
     assert database_label() == "/tmp/ub200.db"
+
+def test_odds_market_policy_preserves_free_quota_across_competitions(monkeypatch):
+    from production_cycle import odds_markets_for_competition
+
+    monkeypatch.setenv("UB200_ODDS_MARKETS", "auto")
+    assert odds_markets_for_competition("PL") == "h2h,spreads,totals"
+    assert odds_markets_for_competition("PD") == "h2h,totals"
+    assert odds_markets_for_competition("SA") == "h2h,totals"
+    assert odds_markets_for_competition("BL1") == "h2h"
+
+
+def test_odds_market_policy_honors_explicit_repository_override(monkeypatch):
+    from production_cycle import odds_markets_for_competition
+
+    monkeypatch.setenv("UB200_ODDS_MARKETS", "h2h,totals")
+    assert odds_markets_for_competition("BL1") == "h2h,totals"
