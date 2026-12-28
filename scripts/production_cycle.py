@@ -1004,14 +1004,19 @@ def main() -> int:
                         f"aucun marché autorisé; {blocked}"
                     )
                     continue
-                store.upsert_model_prediction(
-                    fixture.match_id,
-                    model_version,
-                    generated_at,
-                    result.expected_goals_home,
-                    result.expected_goals_away,
-                    probability_payload,
-                )
+                # The aggregate model-prediction row exposes 1X2 probabilities.
+                # Do not persist it unless the 1X2 market itself passed its
+                # chronological out-of-sample readiness gate. Other independently
+                # validated markets can still be stored below.
+                if any(item.market == "1X2" for item in market_rows):
+                    store.upsert_model_prediction(
+                        fixture.match_id,
+                        model_version,
+                        generated_at,
+                        result.expected_goals_home,
+                        result.expected_goals_away,
+                        probability_payload,
+                    )
                 stored_markets = store.upsert_market_probabilities(
                     fixture.match_id,
                     model_version,
