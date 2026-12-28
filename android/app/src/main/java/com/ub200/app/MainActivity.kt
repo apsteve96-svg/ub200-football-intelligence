@@ -124,6 +124,8 @@ private fun UB200App() {
     var history by remember { mutableStateOf<JSONObject?>(null) }
     var search by remember { mutableStateOf("") }
     var competitionFilter by remember { mutableStateOf("Tous") }
+    var showFinishedResults by remember { mutableStateOf(false) }
+    var finishedFixtures by remember { mutableStateOf(listOf<Fixture>()) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var connectionStatus by remember { mutableStateOf("Non vérifiée") }
@@ -143,7 +145,7 @@ private fun UB200App() {
             error = ""
             try {
                 val s = apiGet(apiBase, apiToken, "/api/v1/summary")
-                val m = apiGet(apiBase, apiToken, "/api/v1/matches?limit=200")
+                val m = apiGet(apiBase, apiToken, "/api/v1/matches?upcoming_only=true&limit=200")
                 val c = apiGet(apiBase, apiToken, "/api/v1/competitions")
                 summary = s
                 fixtures = parseFixtures(m.optJSONArray("items") ?: JSONArray())
@@ -157,6 +159,21 @@ private fun UB200App() {
             } catch (e: Exception) {
                 error = e.message ?: "Connexion impossible"
                 connectionStatus = "Échec de connexion"
+            } finally { loading = false }
+        }
+    }
+
+    fun loadFinishedResults() {
+        scope.launch {
+            loading = true
+            error = ""
+            try {
+                val response = apiGet(apiBase, apiToken, "/api/v1/matches?include_finished=true&limit=200")
+                finishedFixtures = parseFixtures(response.optJSONArray("items") ?: JSONArray())
+                showFinishedResults = true
+                markRefresh()
+            } catch (e: Exception) {
+                error = e.message ?: "Résultats indisponibles"
             } finally { loading = false }
         }
     }
@@ -297,8 +314,14 @@ private fun UB200App() {
                     Screen.HOME -> DashboardScreen(summary, fixtures, connectionStatus, refreshedAt,
                         onOpenMatch = { loadAnalysis(it, Screen.ANALYSIS) },
                         onOpenMatches = { screen = Screen.MATCHES; if (summary == null) loadCore() })
-                    Screen.MATCHES -> MatchesScreen(fixtures, competitions, search, { search = it },
-                        competitionFilter, { competitionFilter = it }, onOpen = { loadAnalysis(it, Screen.ANALYSIS) })
+                    Screen.MATCHES -> MatchesScreen(
+                        fixtures, finishedFixtures, showFinishedResults, { show ->
+                            if (show) loadFinishedResults() else showFinishedResults = false
+                        },
+                        competitions, search, { search = it },
+                        competitionFilter, { competitionFilter = it },
+                        onOpen = { loadAnalysis(it, Screen.ANALYSIS) }
+                    )
                     Screen.ANALYSIS -> AnalysisScreen(selected, analysis, loading,
                         onOpenMarkets = { selected?.let { loadAnalysis(it, Screen.MARKETS) } },
                         onBackToMatches = { screen = Screen.MATCHES })
@@ -356,11 +379,12 @@ private fun DashboardScreen(
                         style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
                     Text("Données, probabilités et décisions contrôlées.", color = Color(0xFFD4E5DC),
                         style = MaterialTheme.typography.bodyMedium)
-                    Text("DONNÉES EN LECTURE SEULE · AUCUNE MISE AUTOMATIQUE",
+                    Text("12 COMPÉTITIONS · MATCHS À VENIR EN PRIORITÉ",
                         color = Color(0xFFB8D5C9), style = MaterialTheme.typography.labelSmall)
                 }
             }
         }
+        item { PromotionPanel() }
         item {
             Text("Vue d'ensemble", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Text("Indicateurs du moteur · actualisés depuis l'API", style = MaterialTheme.typography.bodySmall,
@@ -417,6 +441,9 @@ private fun DashboardScreen(
 @Composable
 private fun MatchesScreen(
     fixtures: List<Fixture>,
+    finishedFixtures: List<Fixture>,
+    showFinishedResults: Boolean,
+    onShowFinishedResults: (Boolean) -> Unit,
     competitions: List<String>,
     search: String,
     onSearch: (String) -> Unit,
@@ -424,13 +451,19 @@ private fun MatchesScreen(
     onCompetition: (String) -> Unit,
     onOpen: (Fixture) -> Unit
 ) {
-    val filtered = fixtures.filter {
+    val visibleFixtures = if (showFinishedResults) finishedFixtures else fixtures
+    val filtered = visibleFixtures.filter {
         (selectedCompetition == "Tous" || it.competition == selectedCompetition) &&
             (search.isBlank() || "${it.home} ${it.away} ${it.competition}".contains(search, true))
     }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
-            Text("Calendrier des rencontres", style = MaterialTheme.typography.headlineSmall)
+            Text(if (showFinishedResults) "Résultats des matchs" else "Matchs à venir",
+                style = MaterialTheme.typography.headlineSmall)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = !showFinishedResults, onClick = { onShowFinishedResults(false) }, label = { Text("À venir") })
+                FilterChip(selected = showFinishedResults, onClick = { onShowFinishedResults(true) }, label = { Text("Afficher les résultats") })
+            }
             OutlinedTextField(
                 value = search, onValueChange = onSearch,
                 modifier = Modifier.fillMaxWidth(),
@@ -449,9 +482,13 @@ private fun MatchesScreen(
                 }
             }
         }
-        item { Text("${filtered.size} rencontre(s)", style = MaterialTheme.typography.labelLarge) }
+        item { Text("${filtered.size} rencontre(s) · football-data.org", style = MaterialTheme.typography.labelLarge) }
         if (filtered.isEmpty()) item {
-            EmptyState("Aucun résultat", "Essayez un autre filtre ou une autre recherche.")
+            EmptyState(
+                if (showFinishedResults) "Aucun résultat disponible" else "Aucun match à venir",
+                if (showFinishedResults) "Aucun score terminé n'est disponible dans les compétitions suivies."
+                else "Aucun match non commencé n'est actuellement disponible. Actualisez plus tard."
+            )
         }
         items(filtered, key = { it.id }) { fixture ->
             FixtureCard(fixture, onClick = { onOpen(fixture) })
@@ -765,6 +802,43 @@ private fun SettingsScreen(
 }
 
 @Composable
+private fun PromotionPanel() {
+    val uriHandler = LocalUriHandler.current
+    val clipboard = LocalClipboardManager.current
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF7E8))
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Text("REJOINDRE UB200 NATION", color = Color(0xFF80551A),
+                style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+            Text("Les analyses et actualités de la communauté", style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold, color = Color(0xFF30220A))
+            Button(onClick = { uriHandler.openUri("https://t.me/UB200Nation") },
+                modifier = Modifier.fillMaxWidth()) { Text("Rejoindre le canal Telegram") }
+            HorizontalDivider(color = Color(0xFFEADFCB))
+            Text("Offre partenaire 1xBet · réservé aux adultes (18+)",
+                style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween) {
+                Column {
+                    Text("Code promo UB200", style = MaterialTheme.typography.bodySmall)
+                    Text("J57D3", style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.ExtraBold, color = Color(0xFF073B2E))
+                }
+                OutlinedButton(onClick = { clipboard.setText(AnnotatedString("J57D3")) }) { Text("Copier le code") }
+            }
+            OutlinedButton(
+                onClick = { uriHandler.openUri("https://reffpa.com/L?tag=d_436289m_97c_&site=436289&ad=97") },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Accéder à l'inscription partenaire") }
+            Text("Les paris comportent un risque de perte. Aucun pronostic ni bonus ne garantit un gain. Jouez de façon responsable.",
+                style = MaterialTheme.typography.bodySmall, color = Color(0xFF6D6252))
+        }
+    }
+}
+
 private fun FixtureCard(fixture: Fixture, onClick: () -> Unit) {
     Card(onClick = onClick, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = Color.White),
