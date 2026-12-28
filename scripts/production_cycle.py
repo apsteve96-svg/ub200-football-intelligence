@@ -983,14 +983,6 @@ def main() -> int:
                     "raw_away_win": raw_probabilities[2],
                     "calibration_temperature": calibration_temperature,
                 })
-                store.upsert_model_prediction(
-                    fixture.match_id,
-                    model_version,
-                    generated_at,
-                    result.expected_goals_home,
-                    result.expected_goals_away,
-                    probability_payload,
-                )
                 market_rows = derive_markets(
                     engine.poisson.score_matrix(result.expected_goals_home, result.expected_goals_away),
                     one_x_two_probabilities=calibrated_probabilities,
@@ -1012,6 +1004,14 @@ def main() -> int:
                         f"aucun marché autorisé; {blocked}"
                     )
                     continue
+                store.upsert_model_prediction(
+                    fixture.match_id,
+                    model_version,
+                    generated_at,
+                    result.expected_goals_home,
+                    result.expected_goals_away,
+                    probability_payload,
+                )
                 stored_markets = store.upsert_market_probabilities(
                     fixture.match_id,
                     model_version,
