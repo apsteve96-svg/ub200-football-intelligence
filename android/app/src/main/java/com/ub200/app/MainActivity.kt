@@ -231,9 +231,16 @@ private fun UB200App() {
                                 apiBase, apiToken, "/api/v1/matches/${fixture.id}/decision"
                             )
                         } catch (decisionError: Exception) {
-                            // Only a genuine 404 may fall back to an informational estimate.
+                            // 404 (not found) and 409 (no prematch prediction) both mean
+                            // that no persisted decision exists. Show a clearly non-actionable
+                            // estimate instead of surfacing a misleading transport error.
                             // Authentication, server, timeout and network failures stay visible.
-                            if (decisionError.message?.contains("Erreur API 404") != true) {
+                            val missingDecision = decisionError.message?.let {
+                                it.contains("Erreur API 404") ||
+                                    it.contains("Erreur API 409") ||
+                                    it.contains("prematch_prediction_not_found")
+                            } == true
+                            if (!missingDecision) {
                                 throw decisionError
                             }
                             val estimate = apiGet(
@@ -242,7 +249,7 @@ private fun UB200App() {
                             decision = JSONObject().apply {
                                 put("status", "no_persisted_decision")
                                 put("explanations", JSONArray().put(
-                                    "Aucune décision pré-match persistée pour cette rencontre. Les estimations ci-dessous sont informatives et ne constituent pas des marchés validés."
+                                    "Aucune prédiction pré-match enregistrée (API 404/409). Les estimations statistiques éventuelles restent informatives : aucun marché n'est autorisé et aucune décision exploitable n'est disponible."
                                 ))
                                 put("analysis_estimate", estimate)
                             }
