@@ -94,7 +94,7 @@ def test_ai_research_falls_back_to_plain_gemini_when_search_quota_is_unavailable
         def __init__(self):
             self.calls = []
         def post(self, url, **kwargs):
-            self.calls.append(kwargs)
+            self.calls.append({**kwargs, "json": dict(kwargs.get("json") or {})})
             if len(self.calls) == 1:
                 class QuotaResponse(FakeResponse):
                     status_code = 429
