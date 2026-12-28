@@ -45,7 +45,7 @@ permissions:
 
 concurrency:
   group: ub200-production-cycle
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   ingest-and-analyze:
