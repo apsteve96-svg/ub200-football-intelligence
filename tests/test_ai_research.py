@@ -44,8 +44,10 @@ def test_ai_research_only_persists_exact_quoted_reported_claims(monkeypatch):
             ']}]}'
         }]} }]
     }
+    output["candidates"][0]["groundingMetadata"] = {"webSearchQueries": ["Arsenal latest injury news"], "groundingChunks": [{"web": {"uri": "https://www.arsenal.com/news/injury-update", "title": "Arsenal injury update"}}]}
     session = FakeSession(FakeResponse(output))
     monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.setenv("UB200_GEMINI_GOOGLE_SEARCH_ENABLED", "true")
     extractor = GeminiResearchExtractor(session=session)
     evidence, report = extractor.extract([article], team_names={"team-arsenal": "Arsenal"})
 
@@ -55,6 +57,10 @@ def test_ai_research_only_persists_exact_quoted_reported_claims(monkeypatch):
     assert evidence[0].details["prediction_feature_eligible"] is False
     assert report["provider"] == "gemini"
     assert report["claims_rejected"] == 2
+    assert report["google_search_enabled"] is True
+    assert report["google_search_queries"] == ["Arsenal latest injury news"]
+    assert report["google_search_sources"] == [{"title": "Arsenal injury update", "url": "https://www.arsenal.com/news/injury-update"}]
+    assert session.calls[0][1]["json"]["tools"] == [{"google_search": {}}]
     assert len(session.calls) == 1
 
 
