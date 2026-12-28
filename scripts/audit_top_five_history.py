@@ -1,6 +1,7 @@
 """Print the current historical coverage report for UB200's five priority leagues."""
 from __future__ import annotations
 
+import os
 import argparse
 import json
 from pathlib import Path
