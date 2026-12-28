@@ -954,6 +954,27 @@ def main() -> int:
                     draw=calibrated_probabilities[1],
                     away_win=calibrated_probabilities[2],
                 )
+                # Refuse the fixture before persisting any model output when recent
+                # reported injury/unavailability evidence remains unresolved.
+                risk_evidence = store.recent_team_risk_evidence(
+                    [fixture.home_team_id, fixture.away_team_id],
+                    since=(datetime.now(timezone.utc) - timedelta(days=7)).isoformat(),
+                )
+                if risk_evidence:
+                    affected = ", ".join(
+                        sorted(
+                            team_name_map.get(team_id, team_id)
+                            for team_id in risk_evidence
+                        )
+                    )
+                    abstained += 1
+                    print(
+                        f"ABSTENTION — {fixture.match_id}: indisponibilité/blessure "
+                        f"signalée récemment par RSS ({affected}); aucune probabilité "
+                        "ni sélection enregistrée jusqu'à corroboration."
+                    )
+                    continue
+
                 generated_at = now.isoformat()
                 probability_payload = asdict(p)
                 probability_payload.update({
@@ -991,31 +1012,13 @@ def main() -> int:
                         f"aucun marché autorisé; {blocked}"
                     )
                     continue
-                ready += 1
                 stored_markets = store.upsert_market_probabilities(
                     fixture.match_id,
                     model_version,
                     generated_at,
                     market_rows,
                 )
-                risk_evidence = store.recent_team_risk_evidence(
-                    [fixture.home_team_id, fixture.away_team_id],
-                    since=(datetime.now(timezone.utc) - timedelta(days=7)).isoformat(),
-                )
-                if risk_evidence:
-                    affected = ", ".join(
-                        sorted(
-                            team_name_map.get(team_id, team_id)
-                            for team_id in risk_evidence
-                        )
-                    )
-                    abstained += 1
-                    print(
-                        f"ABSTENTION — {fixture.match_id}: indisponibilité/blessure "
-                        f"signalée récemment par RSS ({affected}); sélection suspendue "
-                        "jusqu'à corroboration."
-                    )
-                    continue
+                ready += 1
                 offered = odds_by_match.get(fixture.match_id, {})
                 priced_shortlist = screen_value(
                     market_rows, offered,
