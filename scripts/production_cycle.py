@@ -169,7 +169,7 @@ def odds_markets_for_competition(competition: str) -> str:
     return {
         "PL": "h2h,spreads,totals",
         "PD": "h2h,totals",
-        "SA": "h2h,totals",
+        "SA": "h2h",
     }.get(competition.strip().upper(), "h2h")
 
 
