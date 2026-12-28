@@ -85,22 +85,28 @@ class GeminiResearchExtractor:
             "\narticles=" + json.dumps(payload, ensure_ascii=False)
         )
 
-    def _gemini(self, prompt: str) -> tuple[str, str]:
+    def _gemini(self, prompt: str) -> tuple[str, str, dict[str, Any]]:
         key = os.getenv("GEMINI_API_KEY", "").strip()
         if not key:
             raise AIResearchError("Gemini key is not configured")
         model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip()
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
         try:
-            response = self.session.post(
-                url, params={"key": key},
-                json={
-                    "contents": [{"parts": [{"text": prompt}]}],
-                    "generationConfig": {
-                        "temperature": 0.0, "maxOutputTokens": 2600,
-                        "responseMimeType": "application/json",
-                    },
+            use_google_search = os.getenv(
+                "UB200_GEMINI_GOOGLE_SEARCH_ENABLED", "false"
+            ).strip().lower() in {"1", "true", "yes", "on"}
+            request_body = {
+                "contents": [{"parts": [{"text": prompt}]}],
+                "generationConfig": {
+                    "temperature": 0.0, "maxOutputTokens": 2600,
+                    "responseMimeType": "application/json",
                 },
+            }
+            if use_google_search:
+                # One grounded request per daily batch; preserve Google's citations.
+                request_body["tools"] = [{"google_search": {}}]
+            response = self.session.post(
+                url, params={"key": key}, json=request_body,
                 timeout=self.timeout,
             )
             if response.status_code == 429:
@@ -110,8 +116,10 @@ class GeminiResearchExtractor:
             if response.status_code >= 400:
                 raise AIResearchError(f"Gemini returned HTTP {response.status_code}")
             body = response.json()
-            raw = body["candidates"][0]["content"]["parts"][0]["text"]
-            return raw, model
+            candidate = body["candidates"][0]
+            raw = candidate["content"]["parts"][0]["text"]
+            grounding = candidate.get("groundingMetadata") or {}
+            return raw, model, grounding
         except AIResearchError:
             raise
         except (requests.RequestException, ValueError, KeyError, IndexError, TypeError) as exc:
@@ -158,7 +166,7 @@ class GeminiResearchExtractor:
                         "claims_rejected": 0, "status": "nothing_to_process"}
         prompt = self._prompt(articles, team_names)
         try:
-            raw, model = self._gemini(prompt)
+            raw, model, grounding = self._gemini(prompt)
             provider = "gemini"
         except AIResearchError as gemini_error:
             if not os.getenv("OPENAI_API_KEY", "").strip() or os.getenv(
@@ -167,6 +175,7 @@ class GeminiResearchExtractor:
                 raise
             try:
                 raw, model = self._openai(prompt)
+                grounding = {}
                 provider = "openai_fallback"
             except AIResearchError as fallback_error:
                 raise AIResearchError(
@@ -253,8 +262,26 @@ class GeminiResearchExtractor:
                         "prediction_feature_eligible": False,
                     },
                 ))
+        grounding_chunks = grounding.get("groundingChunks") or []
+        web_sources = []
+        for chunk in grounding_chunks:
+            web = chunk.get("web") if isinstance(chunk, dict) else None
+            if not isinstance(web, dict) or not web.get("uri"):
+                continue
+            web_sources.append({
+                "title": str(web.get("title") or "")[:300],
+                "url": str(web["uri"])[:2000],
+            })
+        unique_sources = list({item["url"]: item for item in web_sources}.values())
         return evidence, {
             "provider": provider, "model": model,
             "articles_received": len(articles), "claims_saved": len(evidence),
             "claims_rejected": rejected, "status": "completed_reported_only",
+            "google_search_enabled": bool(
+                os.getenv("UB200_GEMINI_GOOGLE_SEARCH_ENABLED", "false").strip().lower()
+                in {"1", "true", "yes", "on"}
+            ) and provider == "gemini",
+            "google_search_queries": grounding.get("webSearchQueries") or [],
+            "google_search_sources": unique_sources,
+            "google_search_source_count": len(unique_sources),
         }
