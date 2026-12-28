@@ -35,8 +35,6 @@ from ub200_intelligence.providers.free_sources import (
     ExternalProviderError, FootballDataIOClient, SportmonksClient,
 )
 from ub200_intelligence.providers.sportmonks_sync import sync_sportmonks
-from ub200_intelligence.providers.api_football import APIFootballClient, APIFootballError
-from ub200_intelligence.providers.api_football_sync import sync_competition as sync_api_football_competition
 from ub200_intelligence.providers.football_data_io_reconcile import (
     reconcile_football_data_io_fixtures,
 )
@@ -482,40 +480,8 @@ def main() -> int:
     else:
         print("IA RECHERCHE — Gemini non configuré ; extraction IA ignorée.")
 
-    # API-Football is an independent enrichment source only. It never replaces
-    # football-data.org canonical fixtures/results. Its injuries, standings and
-    # team snapshots are stored with provenance; missing plan coverage is explicit.
-    if os.getenv("API_FOOTBALL_KEY", "").strip():
-        try:
-            api_football = APIFootballClient(min_interval_seconds=6.5)
-            api_football_reports = []
-            for competition in ("PL", "ELC", "BL1", "SA", "PD", "FL1", "DED", "PPL", "BSA", "CL", "WC", "EC"):
-                try:
-                    report = sync_api_football_competition(
-                        store, api_football, competition,
-                        today=today, date_to=date_to,
-                    )
-                    api_football_reports.append((competition, report))
-                    print(
-                        f"API-FOOTBALL — {competition}: fixtures={report['fixtures']} "
-                        f"injuries={report['injuries']} evidence_saved={report['evidence_saved']} "
-                        f"standings_saved={report['standings_saved']} "
-                        f"team_stats_saved={report['team_stats_saved']} "
-                        f"plan_current_season={report['current_season_available']} "
-                        f"errors={report['provider_errors']} "
-                        f"team_stats_errors={report['team_stats_errors']}"
-                    )
-                except APIFootballError as exc:
-                    print(f"API-FOOTBALL — {competition}: source isolée en échec ({exc})")
-            print(
-                "API-FOOTBALL SUMMARY — "
-                f"competitions_attempted={len(api_football_reports)}/12; "
-                "canonical_fixtures_unchanged=true"
-            )
-        except APIFootballError as exc:
-            print(f"API-FOOTBALL — enrichissement indisponible : {exc}")
-    else:
-        print("API-FOOTBALL — API_FOOTBALL_KEY absente ; source non configurée, aucune donnée simulée.")
+    # API-Football is suspended and excluded from production ingestion.
+    print("API-FOOTBALL — désactivé : fournisseur suspendu, aucun appel ni quota consommé.")
 
     if os.getenv("SPORTMONKS_API_KEY", "").strip():
         try:
