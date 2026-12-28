@@ -174,7 +174,6 @@ private fun UB200App() {
             try {
                 val s = apiGet(apiBase, apiToken, "/api/v1/summary")
                 val m = apiGet(apiBase, apiToken, "/api/v1/matches?upcoming_only=true&limit=200")
-                val c = apiGet(apiBase, apiToken, "/api/v1/competitions")
                 summary = s
                 fixtures = upcomingFootballDataFixtures(parseFixtures(m.optJSONArray("items") ?: JSONArray()))
                 competitions = FOOTBALL_DATA_FREE_CODES.sorted()
