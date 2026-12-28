@@ -410,9 +410,9 @@ def main() -> int:
     # reported-only and are not prediction features until independently validated.
     if os.getenv("GEMINI_API_KEY", "").strip():
         research_day = datetime.now(timezone.utc).date().isoformat()
-        research_key = f"daily-reported-claims-v1:{research_day}"
+        daily_research_id = f"daily-reported-claims-v1:{research_day}"
         prior_research = store.get_provider_payload(
-            "gemini-research", research_key, max_age_hours=30.0
+            "gemini-research", daily_research_id, max_age_hours=30.0
         )
         if prior_research is not None:
             print(
@@ -453,7 +453,7 @@ def main() -> int:
                     ai_report["evidence_persisted"] = ai_saved
                     ai_report["policy"] = "reported_only_not_prediction_eligible"
                     store.upsert_provider_payload(
-                        "gemini-research", research_key, ai_report,
+                        "gemini-research", daily_research_id, ai_report,
                         datetime.now(timezone.utc).isoformat(),
                     )
                     print("IA RECHERCHE — " + json.dumps(ai_report, ensure_ascii=False, sort_keys=True))
@@ -463,7 +463,7 @@ def main() -> int:
                         "claims_saved": 0, "policy": "reported_only_not_prediction_eligible",
                     }
                     store.upsert_provider_payload(
-                        "gemini-research", research_key, empty_report,
+                        "gemini-research", daily_research_id, empty_report,
                         datetime.now(timezone.utc).isoformat(),
                     )
                     print("IA RECHERCHE — aucun nouvel article à analyser aujourd'hui.")
@@ -473,7 +473,7 @@ def main() -> int:
                     "policy": "no_prediction_inputs_changed",
                 }
                 store.upsert_provider_payload(
-                    "gemini-research", research_key, failure_report,
+                    "gemini-research", daily_research_id, failure_report,
                     datetime.now(timezone.utc).isoformat(),
                 )
                 print(f"IA RECHERCHE — indisponible : {exc}")
