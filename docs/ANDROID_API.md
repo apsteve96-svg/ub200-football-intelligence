@@ -28,7 +28,7 @@ UB200_DB_PATH=data/ub200_intelligence.db UB200_ENV=development uvicorn ub200_int
 ```
 
 ## Android
-Ouvrir android/ dans Android Studio ou compiler avec JDK 17 et Gradle 8.9+ : cd android && gradle assembleDebug. L'app permet de saisir l'URL API et le jeton, conserve ces paramètres localement, affiche par défaut uniquement les matchs futurs football-data.org des 12 compétitions du forfait gratuit, et n'affiche les résultats terminés qu'après action explicite de l'utilisateur. Le tableau de bord comporte les liens Telegram UB200 et le partenaire 1xBet (18+, code J57D3) avec un avertissement de jeu responsable. L'émulateur utilise http://10.0.2.2:8000. Sur un téléphone physique, entrer une URL HTTPS publique.
+Ouvrir android/ dans Android Studio ou compiler avec JDK 17 et Gradle 8.9+ : cd android && gradle assembleDebug. L'app permet de saisir l'URL API et le jeton, conserve ces paramètres localement, affiche par défaut uniquement les matchs futurs football-data.org des 12 compétitions du forfait gratuit, et n'affiche les résultats terminés qu'après action explicite de l'utilisateur. Le tableau de bord comporte les liens Telegram UB200 et le partenaire 1xBet (18+, code UB200, bonus de bienvenue annoncé de 200 % (sous réserve des conditions de l’opérateur)) avec un avertissement de jeu responsable. L'émulateur utilise http://10.0.2.2:8000. Sur un téléphone physique, entrer une URL HTTPS publique.
 
 ## Conditions avant production
 Il faut un hébergeur avec volume persistant, jeton API en secret, base alimentée, domaine HTTPS, clé de signature Android et test d'acceptation sur téléphone réel. L'APK debug CI n'est pas une release signée. Aucun secret ni service payant n'est supposé.
