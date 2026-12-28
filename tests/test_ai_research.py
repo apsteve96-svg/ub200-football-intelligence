@@ -82,3 +82,34 @@ def test_ai_research_never_runs_openai_fallback_without_explicit_opt_in(monkeypa
     from ub200_intelligence.ai_research import AIResearchError
     with pytest.raises(AIResearchError):
         extractor.extract([article], team_names={"a": "Arsenal"})
+
+def test_ai_research_falls_back_to_plain_gemini_when_search_quota_is_unavailable(monkeypatch):
+    article = NewsArticle(
+        "a2", "BBC Sport", "Arsenal update", "https://example.test/a2",
+        datetime(2026, 12, 27, tzinfo=timezone.utc), "Arsenal confirmed an injury update.",
+    )
+    payload = {"candidates": [{"content": {"parts": [{"text": '{"items":[]}'}]}}]}
+
+    class SearchQuotaSession:
+        def __init__(self):
+            self.calls = []
+        def post(self, url, **kwargs):
+            self.calls.append(kwargs)
+            if len(self.calls) == 1:
+                return FakeResponse({"error": "search grounding unavailable"})
+            return FakeResponse(payload)
+
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.setenv("UB200_GEMINI_GOOGLE_SEARCH_ENABLED", "true")
+    session = SearchQuotaSession()
+    evidence, report = GeminiResearchExtractor(session=session).extract(
+        [article], team_names={"arsenal": "Arsenal"},
+    )
+
+    assert evidence == []
+    assert report["provider"] == "gemini"
+    assert report["google_search_status"] == "unavailable_or_quota_limited_plain_gemini_fallback"
+    assert report["google_search_enabled"] is False
+    assert session.calls[0]["json"]["tools"] == [{"google_search": {}}]
+    assert "tools" not in session.calls[1]["json"]
+
