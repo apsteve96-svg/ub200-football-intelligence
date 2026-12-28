@@ -6,6 +6,10 @@ from ub200_intelligence.providers.odds_api import TheOddsAPIClient
 
 class Response:
     status_code = 200
+
+    def __init__(self, markets="h2h,totals"):
+        self.markets = set(markets.split(","))
+
     def json(self):
         return [{
             "id": "event-1",
@@ -14,7 +18,7 @@ class Response:
             "commence_time": "2026-11-27T19:00:00Z",
             "bookmakers": [{
                 "key": "book-a",
-                "markets": [
+                "markets": [market for market in [
                     {"key": "h2h", "outcomes": [
                         {"name": "Arsenal", "price": 2.0},
                         {"name": "Draw", "price": 3.2},
@@ -32,7 +36,7 @@ class Response:
                         {"name": "Yes", "price": 1.7},
                         {"name": "No", "price": 2.1},
                     ]},
-                ],
+                ] if market["key"] in self.markets],
             }],
         }]
 
@@ -42,7 +46,7 @@ class Session:
         self.calls = []
     def get(self, url, **kwargs):
         self.calls.append((url, kwargs))
-        return Response()
+        return Response(kwargs.get("params", {}).get("markets", "h2h,totals"))
 
 
 def test_odds_api_normalizes_real_quotes_without_claiming_fair_probability():
@@ -53,17 +57,28 @@ def test_odds_api_normalizes_real_quotes_without_claiming_fair_probability():
     session = Session()
     client = TheOddsAPIClient("not-logged", session=session)
     rows = client.get_snapshots("PL", [fixture], "2026-11-27T12:00:00+00:00")
-    assert len(rows) == 9
+    assert len(rows) == 5
     assert client.events_received == 1
     assert client.events_matched == 1
-    assert client.snapshots_generated == 9
-    assert {row["market"] for row in rows} == {
-        "1X2", "total_goals", "asian_handicap", "BTTS"
-    }
-    assert next(row for row in rows if row["market"] == "asian_handicap")["selection"] == "1 -0.5"
+    assert client.snapshots_generated == 5
+    assert {row["market"] for row in rows} == {"1X2", "total_goals"}
     assert next(row for row in rows if row["selection"] == "1")["best_odds"] == 2.0
     assert all(row["fair_probability"] is None for row in rows)
     assert session.calls[0][1]["params"]["markets"] == "h2h,totals"
+
+
+def test_odds_api_btts_is_normalized_only_when_explicitly_requested():
+    fixture = Match(
+        "fd:1", "PL", "h", "a", datetime(2026, 11, 27, 19, tzinfo=timezone.utc),
+        status="timed", home_team_name="Arsenal", away_team_name="Chelsea",
+    )
+    session = Session()
+    rows = TheOddsAPIClient("not-logged", session=session).get_snapshots(
+        "PL", [fixture], markets="btts",
+    )
+    assert len(rows) == 2
+    assert {row["market"] for row in rows} == {"BTTS"}
+    assert session.calls[0][1]["params"]["markets"] == "btts"
 
 
 def test_odds_api_ignores_non_matching_events():
