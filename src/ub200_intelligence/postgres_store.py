@@ -60,7 +60,9 @@ def _translate_placeholders(sql: str) -> str:
     while index < len(sql):
         char = sql[index]
         if quote:
-            output.append(char)
+            # psycopg treats percent signs as parameter-format markers even
+            # inside SQL string literals whenever query parameters are supplied.
+            output.append("%%" if char == "%" else char)
             if char == quote:
                 if index + 1 < len(sql) and sql[index + 1] == quote:
                     output.append(sql[index + 1])
