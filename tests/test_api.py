@@ -377,5 +377,10 @@ def test_match_list_defaults_to_upcoming_only_and_free_competitions(tmp_path, mo
     assert finished.status_code == 200
     assert [item["id"] for item in finished.json()["items"]] == ["fd:finished:1"]
     assert finished.json()["include_finished"] is True
-    assert [item["code"] for item in competitions.json()["items"]] == ["PL"]
+    competition_items = competitions.json()["items"]
+    assert len(competition_items) == 12
+    by_code = {item["code"]: item for item in competition_items}
+    assert by_code["PL"]["matches"] == 2
+    assert by_code["PL"]["latest_kickoff"] is not None
+    assert by_code["ELC"]["matches"] == 0
     assert competitions.json()["source"] == "football-data.org_free_tier"
