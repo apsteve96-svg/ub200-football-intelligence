@@ -156,19 +156,20 @@ def database_label() -> str:
 
 
 def odds_markets_for_competition(competition: str) -> str:
-    """Allocate the free monthly odds quota while preserving 1X2 coverage.
+    """Allocate the free monthly odds quota while preserving broad market coverage.
 
-    Core collection uses at most 13 market-credits/day across twelve competitions:
-    1X2 for all and totals for PL. One event-specific BTTS request/day normally
-    keeps the ceiling at 14; a one-credit PL event-ID recovery for legacy odds-cache
-    entries keeps the worst-case ceiling at 15. The provider charges only markets
-    actually returned. An explicit repository variable can override the allocation.
+    Core collection uses at most 14 market-credits/day across twelve competitions:
+    1X2 for all and totals plus Asian handicap for PL. One event-specific BTTS
+    request/day keeps the normal ceiling at 15. When the PL daily cache already
+    exists, event-ID recovery replaces (rather than adds to) the PL core request.
+    The provider charges only markets actually returned. An explicit repository
+    variable can override the allocation.
     """
     configured = os.getenv("UB200_ODDS_MARKETS", "").strip()
     if configured and configured.lower() not in {"auto", "default"}:
         return configured
     return {
-        "PL": "h2h,totals",
+        "PL": "h2h,spreads,totals",
         "PD": "h2h",
         "SA": "h2h",
     }.get(competition.strip().upper(), "h2h")
