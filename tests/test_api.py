@@ -24,7 +24,7 @@ def test_summary_and_match_list_read_persisted_database(tmp_path, monkeypatch):
     database = tmp_path / "ub200.db"
     store = SQLiteStore(database)
     fixture = Match(
-        match_id="test:fixture:1",
+        match_id="fd:test-fixture:1",
         competition_id="PL",
         home_team_id="fd:home",
         away_team_id="fd:away",
@@ -367,10 +367,13 @@ def test_match_list_defaults_to_upcoming_only_and_free_competitions(tmp_path, mo
     client = TestClient(api.app)
     upcoming = client.get("/api/v1/matches")
     finished = client.get("/api/v1/matches?include_finished=true")
+    attempted_unfiltered = client.get("/api/v1/matches?upcoming_only=false")
     competitions = client.get("/api/v1/competitions")
     assert upcoming.status_code == 200
     assert [item["id"] for item in upcoming.json()["items"]] == ["fd:upcoming:1"]
     assert upcoming.json()["upcoming_only"] is True
+    assert attempted_unfiltered.status_code == 200
+    assert [item["id"] for item in attempted_unfiltered.json()["items"]] == ["fd:upcoming:1"]
     assert finished.status_code == 200
     assert [item["id"] for item in finished.json()["items"]] == ["fd:finished:1"]
     assert finished.json()["include_finished"] is True
