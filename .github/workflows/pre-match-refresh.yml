@@ -13,14 +13,14 @@ on:
       - 'src/ub200_intelligence/identity.py'
   workflow_dispatch:
   schedule:
-    - cron: "13 */2 * * *"
+    - cron: "13 0,6,10,12,16,18,22 * * *"
 
 permissions:
   contents: read
 
 # Reuse the canonical PostgreSQL database used by the production cycle.
 concurrency:
-  group: ub200-prematch-refresh
+  group: ub200-production-cycle
   cancel-in-progress: false
 
 jobs:
