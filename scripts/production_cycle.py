@@ -159,8 +159,8 @@ def odds_markets_for_competition(competition: str) -> str:
     """Allocate the free monthly odds quota while preserving 1X2 coverage.
 
     The default ceiling is 15 market-credits/day across twelve competitions:
-    1X2 for all, totals for PL/PD/SA, and handicap for PL. The provider charges
-    only markets actually returned. An explicit repository variable can override
+    1X2 for all, totals for PL and handicap for PL. The provider charges only
+    markets actually returned. An explicit repository variable can override
     this conservative allocation.
     """
     configured = os.getenv("UB200_ODDS_MARKETS", "").strip()
