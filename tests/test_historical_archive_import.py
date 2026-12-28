@@ -82,3 +82,57 @@ def test_historical_archive_never_overwrites_conflicting_canonical_score(tmp_pat
         ).fetchone()[0]
     assert score == (2, 0)
     assert "score_conflict_existing_preserved" in decision
+
+def test_historical_archive_reconciliation_reuses_one_database_connection(tmp_path):
+    from scripts.import_historical_archive import reconcile_archive
+
+    class CountingStore(SQLiteStore):
+        def __init__(self, path):
+            self.connect_calls = 0
+            self.audit_records = []
+            super().__init__(path)
+            self.connect_calls = 0
+
+        def connect(self):
+            self.connect_calls += 1
+            return super().connect()
+
+        def upsert_legacy_archive_records(self, records):
+            self.audit_records = list(records)
+            return len(self.audit_records)
+
+    store = CountingStore(tmp_path / "counting.db")
+    store.upsert_matches([Match(
+        match_id="fd:existing", competition_id="PL",
+        home_team_id="fd:1", away_team_id="fd:2",
+        kickoff=datetime(2026, 8, 15, 16, 30, tzinfo=timezone.utc),
+        status="finished", home_score=2, away_score=0,
+        home_team_name="Arsenal", away_team_name="Chelsea",
+    )])
+    store.connect_calls = 0
+
+    archive = [
+        Match(
+            match_id="archive:existing", competition_id="PL",
+            home_team_id="fd:1", away_team_id="fd:2",
+            kickoff=datetime(2026, 8, 15, 16, 30, tzinfo=timezone.utc),
+            status="finished", home_score=2, away_score=0,
+            home_team_name="Arsenal", away_team_name="Chelsea",
+        ),
+        Match(
+            match_id="archive:new", competition_id="PL",
+            home_team_id="fd:3", away_team_id="fd:4",
+            kickoff=datetime(2026, 8, 16, 16, 30, tzinfo=timezone.utc),
+            status="finished", home_score=1, away_score=0,
+            home_team_name="Liverpool", away_team_name="Everton",
+        ),
+    ]
+
+    to_write, report = reconcile_archive(store, archive)
+
+    assert store.connect_calls == 1
+    assert report["matched_existing"] == 1
+    assert report["new_archive_rows"] == 1
+    assert [item.match_id for item in to_write] == ["archive:new"]
+    assert len(store.audit_records) == 2
+
