@@ -21,7 +21,7 @@ from ub200_intelligence.providers.public_datasets import (
 )
 from ub200_intelligence.storage import SQLiteStore
 
-BASE = "https://raw.githubusercontent.com/statsbomb/open-data/master/data"
+BASE = "https://raw.githubusercontent.com/hudl/open-data/master/data"
 
 
 def _utc_kickoff(day: str, clock: str | None) -> datetime:
@@ -104,6 +104,29 @@ def _fetch_json(downloader: PublicFileDownloader, url: str) -> Any:
     return json.loads(downloader.text(url))
 
 
+def _competition_targets(competitions: list[dict[str, Any]]) -> list[tuple[Any, Any, str, str]]:
+    """Accept both legacy nested seasons and the current flat StatsBomb manifest."""
+    targets: list[tuple[Any, Any, str, str]] = []
+    for comp in competitions:
+        comp_id = comp.get("competition_id")
+        comp_name = comp.get("competition_name", "Unknown")
+        seasons = comp.get("seasons")
+        if isinstance(seasons, list):
+            for season in seasons:
+                season_id = season.get("season_id")
+                if comp_id is not None and season_id is not None:
+                    targets.append((
+                        comp_id, season_id, comp_name,
+                        season.get("season_name", "Unknown"),
+                    ))
+        elif comp_id is not None and comp.get("season_id") is not None:
+            targets.append((
+                comp_id, comp["season_id"], comp_name,
+                comp.get("season_name", "Unknown"),
+            ))
+    return targets
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--db", default=os.getenv("UB200_DB_PATH", "data/ub200_intelligence.db"))
@@ -114,13 +137,11 @@ def main() -> int:
     store = open_store() if os.getenv("UB200_DATABASE_URL", "").strip() else SQLiteStore(Path(args.db))
     downloader = PublicFileDownloader(timeout=30, max_bytes=40_000_000)
     competitions = _fetch_json(downloader, f"{BASE}/competitions.json")
-    targets = []
-    for comp in competitions:
-        comp_id = comp.get("competition_id")
-        for season in comp.get("seasons", []):
-            season_id = season.get("season_id")
-            if comp_id is not None and season_id is not None:
-                targets.append((comp_id, season_id, comp.get("competition_name", "Unknown"), season.get("season_name", "Unknown")))
+    if not isinstance(competitions, list) or not competitions:
+        raise RuntimeError("StatsBomb competitions manifest is empty or has an invalid schema")
+    targets = _competition_targets(competitions)
+    if not targets:
+        raise RuntimeError("StatsBomb competitions manifest contains no usable competition/season IDs")
     collected: list[PublicMatch] = []
     failures: dict[str, str] = {}
     def load_competition(target):
