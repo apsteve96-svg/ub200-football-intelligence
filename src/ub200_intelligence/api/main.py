@@ -135,10 +135,11 @@ def matches(
     placeholders = ",".join("?" for _ in FOOTBALL_DATA_FREE_COMPETITIONS)
     clauses.append(f"m.competition_id IN ({placeholders})")
     params.extend(FOOTBALL_DATA_FREE_COMPETITIONS)
+    clauses.append("m.match_id LIKE 'fd:%'")
     if competition: clauses.append("m.competition_id=?"); params.append(competition.upper())
     if include_finished:
         clauses.append("lower(m.status)='finished' AND m.home_score IS NOT NULL AND m.away_score IS NOT NULL")
-    elif upcoming_only:
+    else:
         clauses.append("m.kickoff>=? AND lower(m.status) IN (?,?,?)")
         params.extend([datetime.now(timezone.utc).isoformat(), "scheduled", "not_started", "timed"])
     if status: clauses.append("lower(m.status)=?"); params.append(status.lower())
