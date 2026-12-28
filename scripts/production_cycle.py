@@ -185,20 +185,31 @@ def main() -> int:
     date_from = today - timedelta(days=history_days)
     date_to = today + timedelta(days=future_days)
     store = open_store()
-    if provider_circuit_open(store, "football-data.org"):
-        print("PROVIDER CIRCUIT OPEN — football-data.org temporairement suspendu.")
-        return 0
+    canonical_circuit_open = provider_circuit_open(store, "football-data.org")
+    if canonical_circuit_open:
+        print("PROVIDER CIRCUIT OPEN — football-data.org temporairement suspendu; poursuite des collecteurs indépendants.")
     client = FootballDataClient(min_interval_seconds=9.0)
     succeeded = 0
     collected_competitions: list[str] = []
     failed: list[str] = []
     rate_limited = False
-    catalogue_ok = True
+    catalogue_ok = not canonical_circuit_open
     cached_catalogue = store.get_provider_payload("football-data.org", "account-competitions", max_age_hours=20.0)
     try:
         if cached_catalogue and isinstance(cached_catalogue.get("data"), list):
             catalogue = cached_catalogue["data"]
             catalogue_source = "cache"
+            discovered = free_tier_competition_codes(catalogue)
+            if not discovered:
+                raise ProviderError("catalogue en cache sans compétition du forfait gratuit")
+            COMPETITIONS = discovered
+            if canonical_circuit_open:
+                catalogue_ok = False
+        elif canonical_circuit_open:
+            catalogue = []
+            COMPETITIONS = list(FREE_TIER_COMPETITIONS)
+            catalogue_ok = False
+            print("COMPÉTITIONS — catalogue indisponible; périmètre connu utilisé uniquement pour les collecteurs indépendants, pronostics bloqués.")
         else:
             catalogue = client.get_competitions()
             store.upsert_provider_payload(
@@ -206,39 +217,41 @@ def main() -> int:
                 datetime.now(timezone.utc).isoformat(),
             )
             catalogue_source = "API"
-        discovered = free_tier_competition_codes(catalogue)
-        if not discovered:
-            raise ProviderError(
-                "aucune des douze compétitions du forfait gratuit n'est visible dans le catalogue authentifié"
+            discovered = free_tier_competition_codes(catalogue)
+            if not discovered:
+                raise ProviderError(
+                    "aucune des douze compétitions du forfait gratuit n'est visible dans le catalogue authentifié"
+                )
+            COMPETITIONS = discovered
+        if catalogue:
+            catalogue_labels = [
+                f"{item.get('code')} ({item.get('name') or 'nom non fourni'})"
+                for item in catalogue
+                if str(item.get("code") or "").strip().upper() in set(FREE_TIER_COMPETITIONS)
+            ]
+            extra_codes = sorted({
+                str(item.get("code") or "").strip().upper()
+                for item in catalogue
+                if str(item.get("code") or "").strip().upper()
+                and str(item.get("code") or "").strip().upper() not in set(FREE_TIER_COMPETITIONS)
+            })
+            missing_codes = [
+                code for code in FREE_TIER_COMPETITIONS if code not in set(COMPETITIONS)
+            ]
+            print(
+                f"COMPÉTITIONS — {len(COMPETITIONS)}/12 du forfait gratuit connues "
+                f"({catalogue_source}) : {', '.join(catalogue_labels)}"
             )
-        COMPETITIONS = discovered
-        catalogue_labels = [
-            f"{item.get('code')} ({item.get('name') or 'nom non fourni'})"
-            for item in catalogue
-            if str(item.get("code") or "").strip().upper() in set(FREE_TIER_COMPETITIONS)
-        ]
-        extra_codes = sorted({
-            str(item.get("code") or "").strip().upper()
-            for item in catalogue
-            if str(item.get("code") or "").strip().upper()
-            and str(item.get("code") or "").strip().upper() not in set(FREE_TIER_COMPETITIONS)
-        })
-        missing_codes = [
-            code for code in FREE_TIER_COMPETITIONS if code not in set(COMPETITIONS)
-        ]
-        print(
-            f"COMPÉTITIONS — {len(COMPETITIONS)}/12 du forfait gratuit réellement visibles "
-            f"via football-data.org ({catalogue_source}) : {', '.join(catalogue_labels)}"
-        )
-        if missing_codes:
-            print(f"COMPÉTITIONS NON EXPOSÉES PAR LE COMPTE — {', '.join(missing_codes)}")
-        if extra_codes:
-            print(f"COMPÉTITIONS HORS FORFAIT GRATUIT IGNORÉES — {', '.join(extra_codes)}")
+            if missing_codes:
+                print(f"COMPÉTITIONS NON EXPOSÉES PAR LE COMPTE — {', '.join(missing_codes)}")
+            if extra_codes:
+                print(f"COMPÉTITIONS HORS FORFAIT GRATUIT IGNORÉES — {', '.join(extra_codes)}")
     except ProviderError as exc:
         catalogue_ok = False
         failed.append("CATALOGUE_FOOTBALL_DATA")
+        COMPETITIONS = list(FREE_TIER_COMPETITIONS)
         print(f"ÉCHEC — découverte des compétitions football-data.org : {exc}")
-        print("SÉCURITÉ — pas de pronostics tant que la liste des compétitions du compte n'est pas vérifiée.")
+        print("SÉCURITÉ — périmètre de secours utilisé pour collecteurs indépendants uniquement; pronostics bloqués.");
 
     print(f"UB200 production ingestion — {datetime.now(timezone.utc).isoformat()}")
     print(f"Base : {database_label()}")
