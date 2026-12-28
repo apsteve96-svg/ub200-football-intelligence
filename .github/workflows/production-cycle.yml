@@ -59,7 +59,7 @@ jobs:
       THE_ODDS_API_KEY: ${{ secrets.THE_ODDS_API_KEY }}
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       GEMINI_MODEL: gemini-3.5-flash-lite
-      UB200_GEMINI_GOOGLE_SEARCH_ENABLED: "true"
+      UB200_GEMINI_GOOGLE_SEARCH_ENABLED: "false"
       UB200_AI_RESEARCH_MAX_ARTICLES: "10"
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       TELEGRAM_BOT_TOKEN_LEGACY: ${{ secrets.BOT_TOKEN }}
