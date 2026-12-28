@@ -230,9 +230,12 @@ private fun UB200App() {
                             decision = apiGet(
                                 apiBase, apiToken, "/api/v1/matches/${fixture.id}/decision"
                             )
-                        } catch (_: Exception) {
-                            // A missing persisted pre-match decision is not a network success
-                            // and must never be upgraded into a validated recommendation.
+                        } catch (decisionError: Exception) {
+                            // Only a genuine 404 may fall back to an informational estimate.
+                            // Authentication, server, timeout and network failures stay visible.
+                            if (decisionError.message?.contains("Erreur API 404") != true) {
+                                throw decisionError
+                            }
                             val estimate = apiGet(
                                 apiBase, apiToken, "/api/v1/matches/${fixture.id}/analysis"
                             )
