@@ -34,6 +34,9 @@ from ub200_intelligence.providers.free_sources import (
     ExternalProviderError, FootballDataIOClient, SportmonksClient,
 )
 from ub200_intelligence.providers.sportmonks_sync import sync_sportmonks
+from ub200_intelligence.providers.football_data_io_reconcile import (
+    reconcile_football_data_io_fixtures,
+)
 from ub200_intelligence.providers.rss_news import RSSNewsCollector
 from ub200_intelligence.providers.public_collection import (
     DEFAULT_ARCHIVE_SEASONS, collect_open_datasets,
@@ -404,10 +407,9 @@ def main() -> int:
             print(f"SPORTMONKS — fournisseur indisponible : {exc}")
     else:
         print("SPORTMONKS — SPORTMONKS_API_KEY absente ; enrichissement ignoré.")
-    # football-data.io is retained as an independent corroboration feed. Its
-    # payload is archived with provenance first; it is NOT promoted into the
-    # canonical fixture table until IDs, timestamps, status and score semantics
-    # have passed a dedicated cross-provider reconciliation test.
+    # FootballData.io is a second, read-only fixture source. Exact team/date
+    # matches are linked to canonical fixtures; ambiguity and score conflicts
+    # are reported. This source never overwrites canonical scores or model inputs.
     if os.getenv("FOOTBALLDATA_IO_API", "").strip():
         try:
             archive_cache_id = f"upcoming:{date_from.isoformat()}:{date_to.isoformat()}"
@@ -425,23 +427,41 @@ def main() -> int:
                 )
                 payload_data = payload.data
                 payload_source = "API"
+                payload_retrieved_at = payload.retrieved_at
             else:
                 payload_data = corroboration.get("data")
                 payload_source = "cache"
-            if isinstance(payload_data, list):
-                item_count = len(payload_data)
-            elif isinstance(payload_data, dict):
-                candidate = payload_data.get("data", payload_data.get("fixtures"))
-                item_count = len(candidate) if isinstance(candidate, list) else 0
-            else:
-                item_count = 0
+                payload_retrieved_at = str(corroboration.get("retrieved_at") or datetime.now(timezone.utc).isoformat())
+
+            canonical_matches = []
+            for competition in collected_competitions:
+                canonical_matches.extend(
+                    store.upcoming_fixtures(
+                        competition, after=datetime.now(timezone.utc), limit=200
+                    )
+                )
+            reconciliation = reconcile_football_data_io_fixtures(
+                payload_data, canonical_matches
+            )
+            reconciliation_key = f"reconciliation:{date_from.isoformat()}:{date_to.isoformat()}"
+            store.upsert_provider_payload(
+                "footballdata.io", reconciliation_key,
+                {"data": reconciliation, "source_cache_key": archive_cache_id},
+                payload_retrieved_at,
+            )
             print(
-                f"FOOTBALL-DATA.IO — {item_count} éléments archivés "
-                f"(source={payload_source}); corroboration uniquement, "
-                "aucune donnée brute injectée dans les probabilités."
+                f"FOOTBALL-DATA.IO — source={payload_source}; "
+                f"reçues={reconciliation['records_received']} ; "
+                f"appariées sans ambiguïté={reconciliation['matches_linked']} ; "
+                f"non rapprochées={reconciliation['unmatched']} ; "
+                f"ambiguës={reconciliation['ambiguous']} ; "
+                f"conflits de scores={reconciliation['score_conflicts']} ; "
+                "corroboration uniquement, aucune substitution des données canoniques."
             )
         except ExternalProviderError as exc:
             print(f"FOOTBALL-DATA.IO — source complémentaire indisponible : {exc}")
+        except (ValueError, TypeError, KeyError) as exc:
+            print(f"FOOTBALL-DATA.IO — rapprochement impossible : {type(exc).__name__}: {str(exc)[:160]}")
     else:
         print("FOOTBALL-DATA.IO — clé absente ; source complémentaire ignorée.")
 
