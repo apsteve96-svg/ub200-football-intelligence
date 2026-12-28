@@ -1,4 +1,4 @@
-name: UB200 top-five pre-match refresh
+name: UB200 football-data.org account-wide pre-match refresh
 
 on:
   push:
@@ -7,8 +7,6 @@ on:
       - '.github/workflows/pre-match-refresh.yml'
       - 'scripts/pre_match_refresh.py'
       - 'src/ub200_intelligence/providers/football_data.py'
-      - 'src/ub200_intelligence/providers/api_football_daily.py'
-      - 'src/ub200_intelligence/providers/api_football_sync.py'
       - 'src/ub200_intelligence/storage.py'
       - 'src/ub200_intelligence/postgres_store.py'
       - 'supabase/migrations/**'
@@ -31,10 +29,10 @@ jobs:
     timeout-minutes: 20
     env:
       FOOTBALL_DATA_API_KEY: ${{ secrets.FOOTBALL_DATA_API_KEY }}
-      API_FOOTBALL_KEY: ${{ secrets.API_FOOTBALL_KEY }}
       UB200_DATABASE_URL: ${{ secrets.UB200_DATABASE_URL }}
       UB200_ENV: production
       UB200_PREMATCH_FIXTURE_CACHE_HOURS: "1.75"
+      UB200_PREMATCH_LOOKAHEAD_DAYS: "7"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -47,5 +45,5 @@ jobs:
         run: test -n "$UB200_DATABASE_URL"
       - name: Apply versioned PostgreSQL migrations
         run: python scripts/apply_postgres_migrations.py
-      - name: Refresh fixtures for the next three local days
+      - name: Refresh all account-visible fixtures and standings for the next seven local days
         run: python scripts/pre_match_refresh.py
