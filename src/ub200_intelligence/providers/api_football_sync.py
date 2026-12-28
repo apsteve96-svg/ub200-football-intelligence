@@ -328,10 +328,12 @@ def sync_competition(
     standing_rows = _standings(standings, competition, season)
     standings_saved = store.upsert_standings(standing_rows) if standing_rows and not standings_cached else 0
 
-    # Enrich the teams from the first four upcoming fixtures (max eight teams
-    # per league/day), keeping the free-tier request budget predictable.
+    # Enrich only the next upcoming fixture (two teams per competition/day).
+    # Across 12 competitions this caps the expected API-Football daily workload
+    # near 72 calls: 4 league-level requests + 2 team-stat requests per league.
+    # This preserves quota headroom and can be expanded only after quota telemetry.
     local_fixtures = store.upcoming_fixtures(
-        competition, after=datetime(today.year, today.month, today.day, tzinfo=timezone.utc), limit=4
+        competition, after=datetime(today.year, today.month, today.day, tzinfo=timezone.utc), limit=1
     )
     from ..identity import build_canonical_team_name_index
     local_by_name = build_canonical_team_name_index(local_teams.items())
