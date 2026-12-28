@@ -155,6 +155,24 @@ def database_label() -> str:
     return os.getenv("UB200_DB_PATH", "data/ub200_intelligence.db")
 
 
+def odds_markets_for_competition(competition: str) -> str:
+    """Allocate the free monthly odds quota while preserving 1X2 coverage.
+
+    The default ceiling is 15 market-credits/day across twelve competitions:
+    1X2 for all, totals for PL/PD/SA, and handicap for PL. The provider charges
+    only markets actually returned. An explicit repository variable can override
+    this conservative allocation.
+    """
+    configured = os.getenv("UB200_ODDS_MARKETS", "").strip()
+    if configured and configured.lower() not in {"auto", "default"}:
+        return configured
+    return {
+        "PL": "h2h,spreads,totals",
+        "PD": "h2h,totals",
+        "SA": "h2h,totals",
+    }.get(competition.strip().upper(), "h2h")
+
+
 @tracked_job("production_cycle", max_attempts=2)
 def main() -> int:
     global COMPETITIONS
@@ -573,14 +591,22 @@ def main() -> int:
                     )
                     if checked is None:
                         # Quota-safe default; broader markets can be enabled per account plan.
-                        markets = os.getenv("UB200_ODDS_MARKETS", "h2h,totals").strip() or "h2h"
+                        markets = odds_markets_for_competition(competition)
                         estimated_cost = len(markets.split(","))
                         remaining = (
                             int(odds_client.quota_remaining)
                             if odds_client.quota_remaining and str(odds_client.quota_remaining).isdigit()
                             else None
                         )
-                        if remaining is not None and remaining < estimated_cost:
+                        # Reserve one h2h credit for every later competition before
+                        # spending credits on extra markets in the current league.
+                        remaining_competitions = max(
+                            0, len(COMPETITIONS) - COMPETITIONS.index(competition) - 1
+                        )
+                        if remaining is not None and remaining < estimated_cost + remaining_competitions:
+                            markets = "h2h"
+                            estimated_cost = 1
+                        if remaining is not None and remaining < estimated_cost + remaining_competitions:
                             store.upsert_provider_payload(
                                 "the-odds-api", check_key,
                                 {"status": "skipped_quota", "markets": markets},
