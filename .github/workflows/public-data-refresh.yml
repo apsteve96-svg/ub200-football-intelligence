@@ -42,10 +42,25 @@ jobs:
       - name: Refresh eligible CC0 public football archives
         env:
           UB200_PUBLIC_SEASONS: ${{ inputs.seasons || '2022-23,2023-24,2024-25,2025-26,2026-27' }}
-        run: python scripts/ingest_public_datasets.py
+        run: |
+          set -o pipefail
+          python scripts/ingest_public_datasets.py | tee public-data-refresh-report.txt
       - name: Refresh independent OpenLigaDB match archive with attribution
-        run: python scripts/ingest_openligadb.py
+        run: |
+          set -o pipefail
+          python scripts/ingest_openligadb.py | tee -a public-data-refresh-report.txt
       - name: Collect RSS and Atom team-news feeds (reported evidence only)
-        run: python scripts/collect_rss_news.py
+        run: |
+          set -o pipefail
+          python scripts/collect_rss_news.py | tee -a public-data-refresh-report.txt
       - name: Verify database and archive persistence
+        if: always()
         run: python scripts/postgres_health.py
+      - name: Save public data refresh report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ub200-public-data-refresh-report
+          path: public-data-refresh-report.txt
+          if-no-files-found: ignore
+          retention-days: 30
