@@ -19,7 +19,11 @@ class APIFootballError(RuntimeError):
     """Sanitized API-Football error; never includes credentials or full request URLs."""
 
 
-LEAGUE_IDS = {"PL": 39, "PD": 140, "SA": 135, "BL1": 78, "FL1": 61}
+LEAGUE_IDS = {
+    "PL": 39, "ELC": 40, "BL1": 78, "SA": 135, "PD": 140,
+    "FL1": 61, "DED": 88, "PPL": 94, "BSA": 71,
+    "CL": 2, "WC": 1, "EC": 4,
+}
 
 
 @dataclass(frozen=True, slots=True)
