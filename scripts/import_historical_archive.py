@@ -55,27 +55,40 @@ def load_archive(path: Path) -> list[Match]:
 
 
 def reconcile_archive(store: SQLiteStore, archive_matches: list[Match]) -> tuple[list[Match], dict[str, int]]:
-    """Keep canonical fixtures authoritative and audit duplicates/conflicts before import."""
+    """Keep canonical fixtures authoritative and audit duplicates/conflicts before import.
+
+    Read the relevant canonical fixtures through one database connection, then reconcile
+    the archive in memory. This avoids opening one PostgreSQL connection per archive row.
+    """
     to_write: list[Match] = []
     counts = {"new_archive_rows": 0, "matched_existing": 0, "filled_missing_scores": 0,
               "score_conflicts": 0, "ambiguous_matches": 0}
     audit_rows = []
+    existing_by_key: dict[tuple[str, str, str, str], list[object]] = {}
+
+    placeholders = ",".join("?" for _ in ALLOWED_COMPETITIONS)
+    query = f"""SELECT match_id,kickoff,home_score,away_score,status,
+                       competition_id,home_team_id,away_team_id
+                FROM matches
+                WHERE competition_id IN ({placeholders})"""
+    with store.connect() as con:
+        existing_rows = con.execute(query, tuple(sorted(ALLOWED_COMPETITIONS))).fetchall()
+
+    for row in existing_rows:
+        kickoff = datetime.fromisoformat(str(row["kickoff"]))
+        if kickoff.tzinfo is None or kickoff.utcoffset() is None:
+            kickoff = kickoff.replace(tzinfo=timezone.utc)
+        day = kickoff.astimezone(timezone.utc).date().isoformat()
+        key = (
+            str(row["competition_id"]), str(row["home_team_id"]),
+            str(row["away_team_id"]), day,
+        )
+        existing_by_key.setdefault(key, []).append(row)
+
     for item in archive_matches:
         day = item.kickoff.astimezone(timezone.utc).date().isoformat()
-        with store.connect() as con:
-            rows = con.execute(
-                """SELECT match_id,kickoff,home_score,away_score,status
-                   FROM matches
-                   WHERE competition_id=? AND home_team_id=? AND away_team_id=?""",
-                (item.competition_id, item.home_team_id, item.away_team_id),
-            ).fetchall()
-        candidates = []
-        for row in rows:
-            kickoff = datetime.fromisoformat(str(row["kickoff"]))
-            if kickoff.tzinfo is None or kickoff.utcoffset() is None:
-                kickoff = kickoff.replace(tzinfo=timezone.utc)
-            if kickoff.astimezone(timezone.utc).date().isoformat() == day:
-                candidates.append(row)
+        key = (item.competition_id, item.home_team_id, item.away_team_id, day)
+        candidates = existing_by_key.get(key, [])
 
         decision = "new_archive_row"
         matched_id = None
@@ -125,8 +138,6 @@ def reconcile_archive(store: SQLiteStore, archive_matches: list[Match]) -> tuple
     if audit_rows:
         store.upsert_legacy_archive_records(audit_rows)
     return to_write, counts
-
-
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--csv", type=Path, default=Path("data/import/pronos_historical_matches.csv"))
