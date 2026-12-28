@@ -225,9 +225,26 @@ private fun UB200App() {
             decision = null
             try {
                 when (target) {
-                    Screen.MARKETS -> decision = apiGet(
-                        apiBase, apiToken, "/api/v1/matches/${fixture.id}/decision"
-                    )
+                    Screen.MARKETS -> {
+                        try {
+                            decision = apiGet(
+                                apiBase, apiToken, "/api/v1/matches/${fixture.id}/decision"
+                            )
+                        } catch (_: Exception) {
+                            // A missing persisted pre-match decision is not a network success
+                            // and must never be upgraded into a validated recommendation.
+                            val estimate = apiGet(
+                                apiBase, apiToken, "/api/v1/matches/${fixture.id}/analysis"
+                            )
+                            decision = JSONObject().apply {
+                                put("status", "no_persisted_decision")
+                                put("explanations", JSONArray().put(
+                                    "Aucune décision pré-match persistée pour cette rencontre. Les estimations ci-dessous sont informatives et ne constituent pas des marchés validés."
+                                ))
+                                put("analysis_estimate", estimate)
+                            }
+                        }
+                    }
                     else -> analysis = apiGet(
                         apiBase, apiToken, "/api/v1/matches/${fixture.id}/analysis"
                     )
@@ -417,7 +434,7 @@ private fun DashboardScreen(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 MetricCard("À venir", fixtures.size.toString(), Modifier.weight(1f))
                 MetricCard("Compétitions", "12", Modifier.weight(1f))
-                MetricCard("Source", "Football-data", Modifier.weight(1f))
+                MetricCard("Source", "football-data.org", Modifier.weight(1f))
             }
         }
         item {
@@ -560,7 +577,7 @@ private fun AnalysisScreen(
                     ProbabilityRow("Extérieur", probs?.optDouble("away_win") ?: 0.0)
                 }
                 item {
-                    Text("Buts attendus (xG du modèle)", style = MaterialTheme.typography.titleMedium)
+                    Text("Buts attendus (modèle statistique)", style = MaterialTheme.typography.titleMedium)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         MetricCard("Domicile", "%.2f".format(goals?.optDouble("home") ?: 0.0), Modifier.weight(1f))
                         MetricCard("Extérieur", "%.2f".format(goals?.optDouble("away") ?: 0.0), Modifier.weight(1f))
@@ -616,7 +633,56 @@ private fun MarketsScreen(
             }
         }
         if (loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-        if (decision != null) {
+        if (decision != null && decision.optString("status") == "no_persisted_decision") {
+            val estimate = decision.optJSONObject("analysis_estimate")
+            item {
+                StatusCard(
+                    "Aucune décision pré-match enregistrée",
+                    decision.optJSONArray("explanations")?.joinStrings()
+                        ?: "Les données ne permettent pas de confirmer une décision.",
+                    false
+                )
+            }
+            if (estimate?.optBoolean("ready") == true) {
+                val probs = estimate.optJSONObject("probabilities")
+                item {
+                    Text("Estimations statistiques — non validées", style = MaterialTheme.typography.titleMedium)
+                    ProbabilityRow("Domicile", probs?.optDouble("home_win") ?: 0.0)
+                    ProbabilityRow("Nul", probs?.optDouble("draw") ?: 0.0)
+                    ProbabilityRow("Extérieur", probs?.optDouble("away_win") ?: 0.0)
+                    ProbabilityRow("BTTS", probs?.optDouble("btts") ?: 0.0)
+                    ProbabilityRow("Plus de 2,5 buts", probs?.optDouble("over_25") ?: 0.0)
+                    Text(
+                        "Ces valeurs proviennent du modèle statistique de buts. Elles ne sont ni une décision enregistrée, ni une recommandation, ni une preuve de valeur. Aucun pari ne doit être déduit de ces estimations.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+                val readiness = estimate.optJSONObject("market_readiness")
+                val reasons = estimate.optJSONObject("market_reasons")
+                item {
+                    Text("Contrôles par marché", style = MaterialTheme.typography.titleMedium)
+                    listOf("1X2", "BTTS", "total_goals").forEach { market ->
+                        val ready = readiness?.optBoolean(market, false) ?: false
+                        val why = reasons?.optJSONArray(market)?.joinStrings()
+                            ?: "calibration_hors_echantillon_absente"
+                        StatusCard(
+                            "$market : ${if (ready) "validé" else "non validé"}",
+                            if (ready) "Les contrôles spécifiques à ce marché sont satisfaits."
+                            else why.replace("_", " "),
+                            ready
+                        )
+                    }
+                }
+            } else if (estimate != null) {
+                item {
+                    EmptyState(
+                        "Analyse statistique indisponible",
+                        estimate.optJSONArray("reasons")?.joinStrings()
+                            ?: "Historique ou données nécessaires insuffisants. Le système s'abstient."
+                    )
+                }
+            }
+        } else if (decision != null) {
             val status = decision.optString("status", "indisponible")
             val modal = decision.optJSONObject("most_likely_result")
             val best = decision.optJSONObject("best_value")
@@ -680,8 +746,8 @@ private fun MarketsScreen(
         } else if (!loading && selected != null) {
             item {
                 EmptyState(
-                    "Aucune décision enregistrée disponible",
-                    "Le moteur ne possède peut-être pas encore de prédiction pré-match et de probabilités persistées pour cette rencontre."
+                    "Décision indisponible",
+                    "Aucune décision exploitable n'a été retournée. Vérifiez la connexion puis actualisez."
                 )
             }
         }
@@ -923,8 +989,14 @@ private fun MetricCard(label: String, value: String, modifier: Modifier = Modifi
         colors = CardDefaults.cardColors(containerColor = Color.White),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)) {
         Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text(value, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold,
-                color = Color(0xFF073B2E))
+            Text(
+                value,
+                style = if (value.length > 10) MaterialTheme.typography.bodyLarge
+                    else MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.ExtraBold,
+                color = Color(0xFF073B2E),
+                maxLines = 2
+            )
             Text(label, style = MaterialTheme.typography.labelSmall, color = Color(0xFF64736C))
         }
     }
