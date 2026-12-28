@@ -1,20 +1,22 @@
-"""Quota-aware refresh of the five major leagues before near-term kickoffs."""
+"""Quota-aware pre-match refresh using the authenticated football-data.org catalogue."""
 from __future__ import annotations
 
-import json
 import os
+from dataclasses import asdict
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from ub200_intelligence.domain import Match
-from ub200_intelligence.providers.football_data import FootballDataClient, ProviderError
-from ub200_intelligence.storage import SQLiteStore
+from ub200_intelligence.providers.football_data import (
+    FREE_TIER_COMPETITIONS, FootballDataClient, ProviderError, StandingRow,
+    free_tier_competition_codes,
+)
 from ub200_intelligence.postgres_store import open_store
 from ub200_intelligence.operations import tracked_job
 
-TOP_FIVE = ("PL", "PD", "SA", "BL1", "FL1")
 LOCAL_TZ = ZoneInfo("Africa/Porto-Novo")
+CATALOGUE_CACHE_HOURS = 20.0
+STANDINGS_CACHE_HOURS = 20.0
 
 
 def _restore_matches(rows: list[dict]) -> list[Match]:
@@ -30,28 +32,74 @@ def _restore_matches(rows: list[dict]) -> list[Match]:
     ]
 
 
+def _discover_competitions(store, client: FootballDataClient) -> tuple[list[dict], str]:
+    cached = store.get_provider_payload(
+        "football-data.org", "account-competitions", max_age_hours=CATALOGUE_CACHE_HOURS
+    )
+    if cached and isinstance(cached.get("data"), list) and cached["data"]:
+        return cached["data"], "cache"
+    catalogue = client.get_competitions()
+    if not catalogue:
+        raise ProviderError("football-data.org account returned no accessible competitions")
+    retrieved = datetime.now(timezone.utc).isoformat()
+    store.upsert_provider_payload(
+        "football-data.org", "account-competitions", {"data": catalogue}, retrieved
+    )
+    return catalogue, "API"
+
+
 @tracked_job("pre_match_refresh", max_attempts=2)
 def main() -> int:
     now = datetime.now(timezone.utc)
     local_today = now.astimezone(LOCAL_TZ).date()
     date_from = local_today
-    date_to = local_today + timedelta(days=3)
+    date_to = local_today + timedelta(days=max(3, min(
+        int(os.getenv("UB200_PREMATCH_LOOKAHEAD_DAYS", "7")), 14
+    )))
     cache_hours = max(0.25, float(os.getenv("UB200_PREMATCH_FIXTURE_CACHE_HOURS", "1.75")))
     store = open_store()
-    client = FootballDataClient(min_interval_seconds=9.0)
-    successes = 0
-    failures = []
+    # Free plan permits 10 requests/minute; 6.2s spacing leaves a safety margin.
+    client = FootballDataClient(min_interval_seconds=6.2)
 
+    try:
+        catalogue, catalogue_source = _discover_competitions(store, client)
+    except ProviderError as exc:
+        print(f"PRE-MATCH ERROR — catalogue football-data.org: {exc}")
+        print("PRONOSTICS — arrêt sûr : aucune compétition du compte n'a pu être vérifiée.")
+        return 1
+
+    competitions = [
+        str(item.get("code") or "").strip().upper()
+        for item in catalogue
+        if str(item.get("code") or "").strip()
+        and str(item.get("type") or "").upper() in {"LEAGUE", "CUP"}
+    ]
+    competitions = list(dict.fromkeys(competitions))
+    if not competitions:
+        print("PRE-MATCH ERROR — aucune compétition exploitable dans le catalogue du compte.")
+        return 1
+
+    free_visible = free_tier_competition_codes(catalogue)
     print(
-        f"UB200 PRE-MATCH REFRESH — collected_at={now.isoformat()} "
-        f"local_window={date_from}..{date_to} competitions={','.join(TOP_FIVE)}"
+        f"UB200 PRE-MATCH REFRESH — source=football-data.org "
+        f"catalogue={catalogue_source} competitions={len(competitions)} "
+        f"free_catalogue_visible={len(free_visible)}/12 "
+        f"local_window={date_from}..{date_to}"
     )
-    for competition in TOP_FIVE:
+    if len(free_visible) < len(FREE_TIER_COMPETITIONS):
+        missing = sorted(set(FREE_TIER_COMPETITIONS) - set(free_visible))
+        print(f"COMPÉTITIONS GRATUITES NON EXPOSÉES PAR CE COMPTE — {','.join(missing)}")
+
+    successes = 0
+    failures: list[str] = []
+    standings_saved = 0
+
+    for competition in competitions:
         key = f"pre-match:{competition}:{date_from.isoformat()}:{date_to.isoformat()}"
-        cached = store.get_provider_payload(
-            "football-data.org", key, max_age_hours=cache_hours
-        )
         try:
+            cached = store.get_provider_payload(
+                "football-data.org", key, max_age_hours=cache_hours
+            )
             if cached is not None and isinstance(cached.get("data"), list):
                 matches = _restore_matches(cached["data"])
                 source = "cache"
@@ -93,34 +141,43 @@ def main() -> int:
             failures.append(competition)
             print(f"PRE-MATCH ERROR — {competition}: {exc}")
             if "rate limit reached" in str(exc).lower():
-                print("PRE-MATCH STOP — provider quota limit reached; remaining leagues deferred.")
+                print("PRE-MATCH STOP — quota football-data.org atteinte; compétitions restantes différées.")
                 break
 
-    # Optional injury/odds enrichment. It is deliberately skipped without a configured key.
-    if os.getenv("API_FOOTBALL_KEY", "").strip():
+    # Standings are included in the free plan. Cache them to respect the 10 calls/minute limit.
+    for competition in competitions:
+        standings_key = f"standings:{competition}"
+        cached = store.get_provider_payload(
+            "football-data.org", standings_key, max_age_hours=STANDINGS_CACHE_HOURS
+        )
         try:
-            from ub200_intelligence.providers.api_football import APIFootballClient
-            from ub200_intelligence.providers.api_football_daily import sync_api_football_matchday
-
-            api_client = APIFootballClient()
-            report = sync_api_football_matchday(
-                store, api_client, TOP_FIVE, now=now
+            if cached is not None and isinstance(cached.get("data"), list):
+                rows = [StandingRow(**row) for row in cached["data"]]
+                source = "cache"
+            else:
+                rows = client.get_standings(competition)
+                retrieved = datetime.now(timezone.utc).isoformat()
+                store.upsert_provider_payload(
+                    "football-data.org", standings_key,
+                    {"data": [asdict(row) for row in rows]}, retrieved,
+                )
+                source = "API"
+            saved = store.upsert_standings(rows)
+            standings_saved += saved
+            print(
+                f"PRE-MATCH STANDINGS — {competition}: rows={len(rows)} "
+                f"saved={saved} source={source}"
             )
-            print("API-FOOTBALL PRE-MATCH — " + json.dumps(report, ensure_ascii=False, sort_keys=True))
-            from ub200_intelligence.providers.context_data import sync_api_football_context
-
-            context_report = sync_api_football_context(store, api_client, now=now)
-            print("CONTEXT ANALYST DATA — " + json.dumps(
-                context_report, ensure_ascii=False, sort_keys=True
-            ))
-        except Exception as exc:
-            print(f"API-FOOTBALL PRE-MATCH — enrichment unavailable: {type(exc).__name__}: {str(exc)[:180]}")
-    else:
-        print("API-FOOTBALL PRE-MATCH — skipped; API_FOOTBALL_KEY is not configured.")
+        except (ProviderError, ValueError, TypeError) as exc:
+            print(f"PRE-MATCH STANDINGS — {competition}: unavailable ({exc})")
+            if "rate limit reached" in str(exc).lower():
+                print("PRE-MATCH STOP — quota atteinte pendant les classements.")
+                break
 
     print(
-        f"PRE-MATCH SUMMARY — competitions_ok={successes}/{len(TOP_FIVE)} "
-        f"failed={','.join(failures) if failures else 'none'}"
+        f"PRE-MATCH SUMMARY — competitions_ok={successes}/{len(competitions)} "
+        f"failed={','.join(failures) if failures else 'none'} "
+        f"standings_saved={standings_saved} provider=football-data.org"
     )
     return 1 if successes == 0 else 0
 
