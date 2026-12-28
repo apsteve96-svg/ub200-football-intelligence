@@ -3,7 +3,9 @@ from datetime import datetime, timezone
 from ub200_intelligence.domain import Match
 from ub200_intelligence.providers.public_datasets import PublicMatch, persist_public_matches
 from ub200_intelligence.storage import SQLiteStore
-from scripts.ingest_statsbomb_open_data import _compact_lineups, _event_stats, _utc_kickoff
+from scripts.ingest_statsbomb_open_data import (
+    _compact_lineups, _competition_targets, _event_stats, _utc_kickoff,
+)
 
 
 def test_event_stats_extracts_team_scoped_metrics_without_guessing():
@@ -79,3 +81,20 @@ def test_statsbomb_advanced_stats_are_persisted_as_namespaced_research_data(tmp_
     assert '"home_xg": 1.2' in row["stats_json"]
     assert '"lineups_status": "available"' in row["stats_json"]
     assert '"match_id": 123' in row["raw_json"]
+
+
+
+def test_competition_targets_accept_current_flat_statsbomb_manifest():
+    rows = _competition_targets([{
+        "competition_id": 1267, "season_id": 107,
+        "competition_name": "African Cup of Nations", "season_name": "2023",
+    }])
+    assert rows == [(1267, 107, "African Cup of Nations", "2023")]
+
+
+def test_competition_targets_keep_legacy_nested_manifest_compatibility():
+    rows = _competition_targets([{
+        "competition_id": 16, "competition_name": "Champions League",
+        "seasons": [{"season_id": 4, "season_name": "2018/2019"}],
+    }])
+    assert rows == [(16, 4, "Champions League", "2018/2019")]
