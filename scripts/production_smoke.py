@@ -142,16 +142,20 @@ def check_telegram() -> None:
 
 
 def main() -> int:
-    print("UB200 Nation — contrôles réels, lecture seule")
+    print("UB200 — contrôles réels, lecture seule")
+    publication_disabled = os.getenv("UB200_DISABLE_PUBLICATION", "true").strip().lower() in {
+        "1", "true", "yes", "on",
+    }
     failures: list[str] = []
-    checks = [
-        ("football-data.org", check_football_data, True),
-        ("Metricool", check_metricool, False),
-        ("Telegram", check_telegram, True),
-    ]
+    checks = [("football-data.org", check_football_data, True)]
+    if publication_disabled:
+        print("IGNORÉ — Telegram et Metricool : publications désactivées en production.")
+    else:
+        checks.extend([
+            ("Metricool", check_metricool, False),
+            ("Telegram", check_telegram, True),
+        ])
     for name, check, required in checks:
-        if check is None:
-            continue
         try:
             check()
         except (RuntimeError, requests.RequestException, ValueError) as exc:
@@ -162,12 +166,13 @@ def main() -> int:
     if failures:
         print("ÉCHEC — contrôles obligatoires : " + ", ".join(failures), file=sys.stderr)
         return 1
-    for name in ("FOOTBALLDATA_IO_API", "SPORTMONKS_API_KEY", "THE_ODDS_API_KEY",
-                 "GEMINI_API_KEY", "OPENAI_API_KEY", "TELEGRAM_API_ID", "TELEGRAM_API_HASH", "METRICOOL_API_TOKEN"):
+    for name in (
+        "FOOTBALLDATA_IO_API", "SPORTMONKS_API_KEY", "THE_ODDS_API_KEY",
+        "GEMINI_API_KEY", "OPENAI_API_KEY",
+    ):
         print(f"{'CONFIGURÉ' if os.getenv(name, '').strip() else 'ABSENT'} — {name}")
     print("OK — contrôles principaux terminés ; aucune publication effectuée")
     return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(main())
